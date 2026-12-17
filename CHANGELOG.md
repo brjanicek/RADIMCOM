@@ -4,6 +4,12 @@
 
 Test beta (GitHub branch `1.5beta1`; continues 1.4).
 
+### Fixes
+
+- **ACARS / VDL2 messages: big gaps between rows.** The fixed columns took all but 112 px of the table, so the Message
+  column wrapped even a short text or a CPDLC line into many lines and stretched the whole row (up to 320 px). The
+  Message column now has at least 440 px: rows 46–85 px. The same in **HFDL** (its Message column had 252 px).
+
 ## Ver. 1.4
 
 What is new against 1.3 (tested in the betas `1.4beta1` … `1.4beta4`).
@@ -93,10 +99,11 @@ What is new against 1.3 (tested in the betas `1.4beta1` … `1.4beta4`).
   fine waterfall computes its three spectra in one complex64 FFT (2.5× faster, ~3.5 → ~1.5 %); the spur filter and the
   32× / 64× waterfall section run without Python loops (2.7× faster). The output stays the same (differences at the
   float32 rounding level; GRAVES waterfall 0.003 % of the cells by one step of 255).
-- **Audio ~50 ms sooner**: the page's audio buffer starts at 100 ms instead of 150 (it still grows by itself after a
-  dropout, as before). With the faster DSP the gaps between the server's audio blocks are at most ~116 ms (was
-  ~175 ms); 11 one-minute recordings on 5 VFOs at once, replayed with the page's logic: 0 dropouts, latency ~170 →
-  ~120 ms. Checked live in Chrome (no dropout, no dropped block in 60 s).
+- **Audio buffer to choose**: SETTINGS › RADIMCOM › AUDIO LATENCY › BUFFER 100 / 150 (default) / 200 / 300 / 500 ms,
+  the least jitter buffer of the page, kept in the browser (it still grows by itself after a dropout and shrinks back
+  to it). 100 ms gives ~50 ms sooner sound: with the faster DSP the gaps between the server's audio blocks are at most
+  ~116 ms (was ~175 ms), 11 one-minute recordings on 5 VFOs replayed with the page's logic ran dry 0×; on the air,
+  FM broadcast still skipped audibly with it, so 150 ms stays the default.
 
 #### Spectrum and waterfall
 

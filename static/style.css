@@ -867,7 +867,7 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .satp-legend .dot.hi { background: var(--pass-hi); }
 .satp-tl { overflow-x: hidden; }
 .satp-svg { display: block; }
-.satp-svg text, .satp-elsvg text, .satp-polar text { font: 11px system-ui, sans-serif; }
+.satp-svg text, .satp-polar text { font: 11px system-ui, sans-serif; }
 .tl-grid { stroke: #1a2029; }
 .tl-day { stroke: var(--line2); }
 .tl-row { stroke: #10141a; }
@@ -908,14 +908,6 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .satp-facts { border-collapse: collapse; font-size: 12px; }
 .amsat-body.satp-on .satp-facts th { position: static; background: none; color: var(--muted); font-weight: normal; text-align: left; padding: 2px 10px 2px 0; }
 .satp-facts td { padding: 2px 8px 2px 0; }
-.satp-elchart { position: relative; margin-top: 8px; }
-.el-base { stroke: var(--line2); }
-.el-ax { fill: var(--muted); text-anchor: end; }
-.el-ax.t { text-anchor: middle; }
-.el-line { fill: none; stroke: var(--pass-mid); stroke-width: 2; stroke-linejoin: round; }
-.el-now { stroke: var(--yellow); stroke-width: 1.5; }
-.el-hover { stroke: var(--muted); stroke-dasharray: 3 3; }
-.el-hit { fill: transparent; }
 .satp-tip { position: absolute; top: -2px; padding: 3px 6px; border: 1px solid var(--line2); border-radius: 4px; background: #11161d; font-size: 12px; white-space: nowrap; pointer-events: none; }
 .satm { display: flex; flex-direction: column; gap: 8px; }
 .satm-chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
@@ -1284,7 +1276,9 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .acars td { vertical-align: top; }
 .acars td.tag { padding-right: 4px; }
 /* fixed column widths: the table looks the same whichever rows the filter shows */
-.acars table.acars-table { table-layout: fixed; min-width: 1520px; }
+/* the fixed columns take 1408 px; the Message column gets the rest, at least 440 px (it was 112 px: short texts
+   wrapped into many lines and stretched the whole row) */
+.acars table.acars-table { table-layout: fixed; min-width: 1848px; }
 .acars-table col.c-type { width: 76px; }
 .acars-table col.c-utc { width: 78px; }
 .acars-table col.c-freq { width: 76px; }
@@ -1561,7 +1555,9 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .hfdl .c-model { width: 160px; }
 .hfdl .c-fl { width: 56px; }
 .hfdl .c-spd { width: 60px; }
-.hfdl table.hfdl-table { min-width: 1700px; }
+/* the fixed columns take 1448 px; the data column gets the rest, at least 440 px (it was 252 px: texts wrapped into
+   many lines and stretched the whole row) */
+.hfdl table.hfdl-table { min-width: 1888px; }
 .hfdl td.reg, .hfdl td.flt, .hfdl td.model { white-space: normal; overflow-wrap: anywhere; }
 .hfdl td.reg a { color: var(--amber); }
 .hfdl td.flt a { color: var(--text); }
@@ -2479,10 +2475,9 @@ html.compact .r-bands .bands button { min-width: 36px; padding-left: 5px; paddin
 .satt-count { margin-left: auto; font-size: 22px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .satt-count b { color: var(--text); }
 .satt-count.live b { color: var(--green); }
-.satt-plots { flex-wrap: wrap; }
-.satt-plots .satp-elchart { flex: 1 1 260px; min-width: 0; margin-top: 0; }
-.satt-facts { display: flex; gap: 6px 24px; flex-wrap: wrap; margin-top: 6px; }
-.satt-facts .satp-facts { flex: 0 1 auto; }
+.satt-plots { flex-wrap: wrap; align-items: center; }
+.satt-plots .satp-polar { max-width: 100%; height: auto; aspect-ratio: 1; }     /* shrinks in a narrow block */
+.satt-plots .satt-facts { flex: 0 1 auto; min-width: 0; font-variant-numeric: tabular-nums; }     /* the facts beside the polar plot, under it when narrow */
 .satt-right { flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; }
 .satt-right .satp-detail { flex: none; }
 .satt h4 { margin: 2px 0 6px; color: var(--yellow); font-size: 12px; letter-spacing: 0.05em; }
@@ -2499,7 +2494,6 @@ html.compact .r-bands .bands button { min-width: 36px; padding-left: 5px; paddin
 .satt-live { font-variant-numeric: tabular-nums; }
 .sats-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 8px; }
 .sats-tabs .key .muted { margin-left: 4px; }
-.el-rot { fill: #ff4d4d; font: 700 11px system-ui, sans-serif; }
 
 /* =====================================================================================================
  * SKIN: brushed black anodized aluminium (variant 2 of data\ui_povrchy_nahlad.html).

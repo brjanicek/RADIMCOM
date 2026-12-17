@@ -4968,81 +4968,16 @@ function renderSatDetail() {
         <tr><th>Doppler</th><td colspan="2">±${(dop * 145.9 / 1000).toFixed(1)} kHz at 145.9 MHz, ±${(dop * 435 / 1000).toFixed(1)} kHz at 435 MHz</td></tr>
         <tr><th>Elements</th><td colspan="2">${((aos.t - d.tle_epoch) / 86400).toFixed(1)} days old at AOS</td></tr>
         <tr><th>Now</th><td colspan="2" id="satNowText">–</td></tr>`;
-  // polar plot and elevation chart side by side, the facts in two columns below (no scrolling to the chart), on PASSES and TRACK alike
+  // the polar plot with the facts beside it (one table, labels aligned), on PASSES and TRACK alike
   box.innerHTML = `<div class="satp-dh"><b>${escHtml(d.name)}</b> <span class="muted">NORAD ${d.norad} · ${satDay(aos.t)}</span>
-    ${track ? "" : `<button class="key small" id="satDetailTrack" data-norad="${d.norad}" title="Open this satellite on the TRACK page (Doppler, rotor)">TRACK</button>`}</div>
-    <div class="satp-dbody satt-plots">${polar}<div class="satp-elchart" id="satElChart"></div></div>
-    <div class="satt-facts"><table class="satp-facts">${rows1}</table><table class="satp-facts">${rows2}</table></div>
-    ${track ? `<p class="muted small" id="satPolarNote">Red cross: the antenna now. A click on the polar plot turns the antenna there, a click on the elevation chart sets only the elevation (not while TRACK moves the rotor).</p>`
+    ${track ? "" : `<button class="key small" id="satDetailTrack" data-norad="${d.norad}" title="Open this satellite on the TRACK page (Doppler, rotor); a double click on the pass also turns TRACK on">TRACK</button>`}</div>
+    <div class="satp-dbody satt-plots">${polar}<table class="satp-facts satt-facts">${rows1}${rows2}</table></div>
+    ${track ? `<p class="muted small" id="satPolarNote">Red cross: the antenna now. A click on the polar plot turns the antenna there (not while TRACK moves the rotor).</p>`
     : `<h4 class="satp-h">Transmitters</h4><div id="satDetailTx"></div>`}`;
-  renderSatElChart();
   satTickNow();
   satPolarRotor();
   if (amsatPage !== "track") satTxFill("satDetailTx", d.norad);
 }
-
-/** Elevation over the pass, hover shows time, elevation and azimuth. */
-function renderSatElChart() {
-  const box = $("satElChart"), d = satDetail;
-  if (!box || !d) return;
-  const track = amsatPage === "track", TOP = track ? 180 : 90;     // TRACK: the rotor goes up to 180 (looking back)
-  const s = d.samples, W = Math.max(box.clientWidth, 260), H = 220, L = 34, B = 18, T = 8;     // as high as the polar plot beside it
-  const t0 = s[0].t, t1 = s[s.length - 1].t;
-  const x = (t) => L + ((t - t0) / (t1 - t0)) * (W - L - 8), y = (el) => T + (1 - Math.min(Math.max(el, 0), TOP) / TOP) * (H - T - B);
-  let svg = `<svg width="${W}" height="${H}" class="satp-elsvg">`;
-  for (const g of track ? [0, 30, 60, 90, 120, 150, 180] : [0, 30, 60, 90]) svg += `<line class="${g ? "tl-grid" : "el-base"}" x1="${L}" x2="${W - 8}" y1="${y(g)}" y2="${y(g)}"/><text class="el-ax" x="${L - 4}" y="${y(g) + 4}">${g}°</text>`;
-  const n = Math.min(6, Math.max(2, Math.floor((W - L) / 70)));
-  for (let i = 0; i <= n; i++) {
-    const t = t0 + ((t1 - t0) * i) / n;
-    svg += `<text class="el-ax t" x="${x(t)}" y="${H - 4}">${satTime(t)}</text>`;
-  }
-  svg += `<polyline class="el-line" points="${s.map((p) => `${x(p.t).toFixed(1)},${y(p.el).toFixed(1)}`).join(" ")}"/>`;
-  svg += `<line class="el-now" id="satElNow" y1="${T}" y2="${H - B}" visibility="hidden"/>`;
-  svg += `<line class="el-hover" id="satElHover" y1="${T}" y2="${H - B}" visibility="hidden"/>`;
-  if (track) svg += `<text class="el-rot" id="satElRotT" visibility="hidden"></text><g class="pg-rot" id="satElRotX" visibility="hidden"><line x1="-5" y1="-5" x2="5" y2="5"/><line x1="-5" y1="5" x2="5" y2="-5"/></g><g class="pg-aim" id="satElAimX" visibility="hidden"><line x1="-5" y1="-5" x2="5" y2="5"/><line x1="-5" y1="5" x2="5" y2="-5"/></g>`;
-  svg += `<rect class="el-hit" x="${L}" y="0" width="${W - L - 8}" height="${H}"/></svg>`;
-  box.innerHTML = svg + '<div class="satp-tip" id="satElTip" hidden></div>';
-  box._x = x; box._t = (px) => t0 + ((px - L) / (W - L - 8)) * (t1 - t0);
-  box._y = y; box._el = (py) => Math.round(Math.min(Math.max((1 - (py - T) / (H - T - B)) * TOP, 0), TOP));
-  box._t0 = t0; box._t1 = t1;
-  satPolarRotor();
-}
-
-$("amsatBody").addEventListener("mousemove", (e) => {
-  const box = $("satElChart");
-  if (!box || !satDetail || !e.target.classList.contains("el-hit")) return;
-  const rect = box.getBoundingClientRect(), px = e.clientX - rect.left, t = box._t(px);
-  const p = satDetail.samples.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
-  const line = $("satElHover"), tip = $("satElTip");
-  line.setAttribute("x1", box._x(p.t)); line.setAttribute("x2", box._x(p.t)); line.setAttribute("visibility", "visible");
-  tip.hidden = false;
-  tip.textContent = `${satTime(p.t)}  el ${p.el.toFixed(1)}°  az ${Math.round(p.az)}°  ${Math.round(p.range)} km`;
-  tip.style.left = `${Math.min(Math.max(box._x(p.t) - 80, 0), rect.width - 200)}px`;
-  const aim = $("satElAimX");
-  if (aim) {     // TRACK: the elevation a click would set
-    const py = e.clientY - rect.top, el = box._el(py), refusal = satDialRefusal(satInfo);
-    aim.setAttribute("visibility", refusal ? "hidden" : "visible");
-    aim.setAttribute("transform", `translate(${px.toFixed(1)},${box._y(el).toFixed(1)})`);
-    tip.textContent += refusal ? `  ·  ${refusal}` : `  ·  click: antenna EL ${el}°`;
-    e.target.style.cursor = refusal ? "not-allowed" : "crosshair";
-  }
-});
-$("amsatBody").addEventListener("click", (e) => {
-  const box = $("satElChart");
-  if (!box || !$("satElAimX") || !e.target.classList.contains("el-hit")) return;
-  const el = box._el(e.clientY - box.getBoundingClientRect().top), refusal = satDialRefusal(satInfo);
-  if (refusal) { amsatInfo(refusal, true); return; }
-  const az = satInfo.target ? satInfo.target[0] : satInfo.az;     // the azimuth stays, as before
-  rotorPost({ goto: [Math.round(az), el] });
-  amsatInfo(`Antenna to EL ${el}° (AZ stays ${Math.round(az)}°)`);
-});
-$("amsatBody").addEventListener("mouseout", (e) => {
-  if (!e.target.classList || !e.target.classList.contains("el-hit")) return;
-  const line = $("satElHover"), tip = $("satElTip");
-  if (line) line.setAttribute("visibility", "hidden");
-  if (tip) tip.hidden = true;
-  if ($("satElAimX")) $("satElAimX").setAttribute("visibility", "hidden");
-});
 
 /** The antenna on the polar plot (red cross); above 90 degrees of elevation it looks back over the top. */
 function satPolarRotor() {
@@ -5050,25 +4985,11 @@ function satPolarRotor() {
   if (!x) return;
   if (!info || info.az == null || info.el == null) {
     x.setAttribute("visibility", "hidden");
-    for (const id of ["satElRotX", "satElRotT"]) if ($(id)) $(id).setAttribute("visibility", "hidden");
     return;
   }
   const back = info.el > 90, [px, py] = satPolarXY(back ? (info.az + 180) % 360 : info.az, back ? 180 - info.el : info.el, 100);
   x.setAttribute("transform", `translate(${px.toFixed(1)},${py.toFixed(1)})`);
   x.setAttribute("visibility", "visible");
-  const ex = $("satElRotX"), box = $("satElChart");
-  if (ex && box && box._x) {     // the elevation the antenna looks at now (flipped: 180 − el, over the top), at the time now
-    const lookEl = back ? 180 - info.el : info.el;
-    const now = Math.min(Math.max(Date.now() / 1000, box._t0), box._t1), X = box._x(now), Y = box._y(lookEl);
-    ex.setAttribute("transform", `translate(${X.toFixed(1)},${Y.toFixed(1)})`);
-    ex.setAttribute("visibility", "visible");
-    const t = $("satElRotT");      // the elevation it looks at; flipped: the real elevation of the rotor in brackets
-    if (t) {
-      t.textContent = back ? `EL ${Math.round(lookEl)}° (flipped ${Math.round(info.el)}°)` : `EL ${Math.round(info.el)}°`;
-      t.setAttribute("x", (X + 9).toFixed(1)); t.setAttribute("y", (Y - 7).toFixed(1));
-      t.setAttribute("visibility", "visible");
-    }
-  }
 }
 
 /** Polar plot point -> [az, el] in whole degrees, null outside the horizon. */
@@ -5124,8 +5045,6 @@ function satTickNow() {
   const passB = $("sattPassB");      // TRACK: the PASS block lit while the satellite is above the horizon
   if (passB) passB.classList.toggle("lit", on);
   dot.setAttribute("visibility", on ? "visible" : "hidden");
-  const line = $("satElNow"), box = $("satElChart");
-  if (line) line.setAttribute("visibility", on ? "visible" : "hidden");
   if (!on) {
     $("satNowText").textContent = count ? "below the horizon" : now < s[0].t ? `AOS ${satUntil(s[0].t)}` : "the pass is over";
     return;
@@ -5135,7 +5054,6 @@ function satTickNow() {
   const az = a.az + ((((b.az - a.az + 540) % 360) - 180) * f), el = a.el + (b.el - a.el) * f;
   const [x, y] = satPolarXY(((az % 360) + 360) % 360, el, 100);
   dot.setAttribute("cx", x.toFixed(1)); dot.setAttribute("cy", y.toFixed(1));
-  if (line && box._x) { line.setAttribute("x1", box._x(now)); line.setAttribute("x2", box._x(now)); }
   const rate = a.rate + (b.rate - a.rate) * f;
   // TRACK shows LOS in big letters (satCount): not again here
   $("satNowText").textContent = `az ${Math.round(((az % 360) + 360) % 360)}°, el ${el.toFixed(1)}°, ${rate < 0 ? "approaching" : "going away"}` +
@@ -5171,6 +5089,16 @@ async function satOpenTrack(norad) {
   store("amsatPage", amsatPage);
   renderSatTab();
 }
+
+// PASSES: a double click on a pass (timeline or list) opens the satellite on TRACK and turns TRACK on (left on when it already tracks it)
+$("amsatBody").addEventListener("dblclick", async (e) => {
+  const pass = amsatPage === "passes" && e.target.closest(".tl-pass, .satp-list tr[data-norad]");
+  if (!pass) return;
+  const norad = Number(pass.dataset.norad);
+  await satOpenTrack(norad);
+  satRot = await satFetch("/api/sat/rotor", undefined, rotorBase()).catch(() => satRot);
+  if (!(satRot && satRot.on && satRot.norad === norad)) await satTrackToggle();
+});
 let satTx = null;            // /api/sat/transmitters of satTrackNorad
 let satDop = null;           // /api/sat/doppler
 let satDopBusy = false;
@@ -5649,8 +5577,7 @@ $("amsatBody").addEventListener("input", (e) => {
 });
 
 window.addEventListener("resize", () => {
-  if (bodyTab === "sat" && amsatPage === "passes" && satData) { renderSatTimeline(); renderSatElChart(); satTickNow(); }
-  if (bodyTab === "sat" && amsatPage === "track" && satData) { renderSatElChart(); satTickNow(); }     // the chart fills the space beside the polar plot
+  if (bodyTab === "sat" && amsatPage === "passes" && satData) renderSatTimeline();
 });
 
 // ---------- SATELLITES tab: MAP page (world map, footprints, ground track) and the station on an OpenStreetMap map ----------
@@ -15978,20 +15905,23 @@ async function pumpStream(ctx, base, me, isMain) {
         for (let i = 0; i < n; i++) ch[i] = dv.getInt16(i * frame + c * 2, true) / 32768;
       }
       const now = ctx.currentTime;
-      // Adaptive buffer against dropouts (as the SpyServer source of SDR#): 100 ms; each time the sound ran dry (the
+      // Adaptive buffer against dropouts (as the SpyServer source of SDR#): 150 ms; each time the sound ran dry (the
       // samples come in bursts, e.g. a SpyServer over the internet; or the page was busy) it grows by 250 ms up to 2 s,
-      // after 10 s without a dropout it shrinks by 50 ms (600 -> 100 ms in ~100 s; it was 30 s, 5 min, while the cut
+      // after 10 s without a dropout it shrinks by 50 ms (650 -> 150 ms in ~100 s; it was 30 s, 5 min, while the cut
       // below did not exist). If latency builds up over the buffer, it is cut out (below).
       // (A 60 ms low-latency buffer for local dongles was tried in 1.4beta4 and removed: the server's own 64 ms blocks
       // came with gaps up to ~175 ms, so it ran dry ~7× and dropped ~80 blocks a minute, audible; playing the surplus
       // 5 % faster shifted the pitch and a CW tone wobbled. After the DSP speed-up of 1.4beta4 the gaps are at most
-      // ~116 ms: 100 ms instead of 150 ran dry 0× in 11 recordings of 60 s on 5 VFOs, ~50 ms less latency.)
-      if (me.jbuf == null) { me.jbuf = 0.10; me.calmAt = now; }
+      // ~116 ms: 100 ms instead of 150 ran dry 0× in 11 recordings of 60 s on 5 VFOs, ~50 ms less latency; but on
+      // the air, FM broadcast audibly skipped with 100 ms, so it is back at 150 ms.)
+      // the least buffer is chosen in SETTINGS › RADIMCOM › AUDIO LATENCY (audiolat.js), 150 ms by default
+      const jmin = typeof audioBufMin === "function" ? audioBufMin() : 0.15;
+      if (me.jbuf == null) { me.jbuf = jmin; me.calmAt = now; }
       if (me.playTime < now + 0.03) {
         if (me.playTime) { me.jbuf = Math.min(2, me.jbuf + 0.25); me.calmAt = now; }
         me.playTime = now + me.jbuf;
-      } else if (now - me.calmAt > 10 && me.jbuf > 0.10) {
-        me.jbuf = Math.max(0.10, me.jbuf - 0.05); me.calmAt = now;
+      } else if (now - me.calmAt > 10 && me.jbuf > jmin) {
+        me.jbuf = Math.max(jmin, me.jbuf - 0.05); me.calmAt = now;
       }
       // A surplus over the buffer (a burst after the page was busy, e.g. while it loaded, or after a dropout) would stay
       // as latency for good: nothing else shrinks the queue (SETTINGS › RADIMCOM › AUDIO LATENCY showed 500–700 ms).
