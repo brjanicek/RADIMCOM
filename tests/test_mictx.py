@@ -191,6 +191,22 @@ class TestFlow(Base):
         self.assertTrue(self.streams[0].closed)                       # closed with MIC off
         self.assertEqual(len(self.streams), 1)                        # one stream for the whole armed time
 
+    def test_new_press_after_tx_ended(self):
+        """The radio stopped while PTT was held (HIGH SWR): WAIT until released; the page then sends no block, only
+        /api/mictx/stop, and the next press goes on the air again (seen 2026-12-17: WAIT on every press after it)."""
+        f, mic = self.make("USB")
+        mic.arm(True)
+        self.run_steps(f)
+        f.ptt(True)
+        self.assertTrue(mic.audio(self.pcm(), 16000)["on_air"])
+        f.rig.stop_tx("HIGH SWR")
+        self.clock.t += mictx.STALE_S + 0.1
+        self.assertFalse(mic.audio(self.pcm(), 16000)["on_air"])     # ended: WAIT while held
+        f.ptt(False)
+        mic.release()                                                 # the page's PTT up
+        f.ptt(True)
+        self.assertTrue(mic.audio(self.pcm(), 16000)["on_air"])      # a new press: on the air again
+
     def test_card_changed_while_armed(self):
         """A new output chosen while MIC is armed: the next block asks the page for the new rate, the voice then goes
         to the new card and the old one is closed (seen 2026-12-06: the voice kept going to Remote Audio)."""

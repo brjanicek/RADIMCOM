@@ -58,9 +58,10 @@ TX_TAIL_S = 0.15
 STEP_S = 0.1          # holder: how often the VFO is compared with what was sent
 RELOAD_S = 1.0        # every VFO: how often the settings file is looked at
 POLL_S = 1.0          # holder: the radio's frequency, mode and S-meter
-SWR_POLL_S = 0.2      # holder, while transmitting: the TX status (HIGH SWR ends TX within ~0.25 s; ~3 ms CAT each)
+SWR_POLL_S = 0.2      # holder, while transmitting: the TX status (HIGH SWR ends TX ~SWR_GRACE_S after it; ~3 ms CAT each)
 SWR_CONFIRM = 3       # HIGH SWR ends TX only when seen in this many sane reads in a row (garbled bytes in keyed CW)
 SWR_CONFIRM_GAP_S = 0.03
+SWR_GRACE_S = 3.0     # HIGH SWR ends TX only after it stayed this long: an automatic tuner tunes on the high SWR itself
 RETRY_S = 3.0        # after an error the port is opened again this much later
 # Receive ranges of the FT-897 (Operating Manual, specifications); the WFM broadcast band 76-108 MHz is receive-only.
 RX_RANGES = ((100_000, 56_000_000), (76_000_000, 108_000_000), (118_000_000, 164_000_000), (420_000_000, 470_000_000))
@@ -181,6 +182,7 @@ class RigFollow:
         self.next_poll = self.retry_at = self.next_reload = 0.0
         self.next_swr = 0.0
         self.swr_fault = None             # {"t", "msg"}: HIGH SWR ended a transmission; no TX until the page's OK
+        self.swr_since = None             # clock() of the first confirmed HIGH SWR of the flag now set (SWR_GRACE_S)
         self.tune_hold = False            # a TUNE carrier runs (an antenna tuner needs the high SWR for a while)
         self.lock = threading.RLock()
         self._stop = threading.Event()
@@ -263,6 +265,8 @@ class RigFollow:
                 if self.rig.tx_on and now >= self.next_swr:
                     self.next_swr = now + SWR_POLL_S
                     self._swr_check()
+                elif not self.rig.tx_on:
+                    self.swr_since = None     # every transmission (page PTT, FT8, CW, DVK) gets its own SWR_GRACE_S
                 if now >= self.next_poll:
                     self.next_poll = now + POLL_S
                     hz, mode = self.rig.read_freq_mode()
@@ -298,13 +302,17 @@ class RigFollow:
         self.changed()
 
     def _swr_check(self):
-        """While transmitting, every SWR_POLL_S: the radio's HIGH SWR flag ends the transmission at once (not during
-        TUNE) and blocks TX until the page's OK (swr_ok)."""
+        """While transmitting, every SWR_POLL_S: the radio's HIGH SWR flag, set for SWR_GRACE_S in a row (an automatic
+        tuner tunes on it meanwhile), ends the transmission (not during TUNE) and blocks TX until the page's OK
+        (swr_ok)."""
         tx = self.rig.tx_status()
         if not tx or not tx["ptt"]:       # the radio not (yet) on the air / no reply: the flag means nothing
             return
         self.radio.update(tx=True, po=tx["po"], high_swr=tx["high_swr"])
         if not tx["high_swr"] or self.tune_hold:
+            if self.swr_since is not None and not self.tune_hold:
+                self.cat.note(f"HIGH SWR gone after {self.clock() - self.swr_since:.1f} s (the tuner): TX goes on", True)
+            self.swr_since = None
             return
         # Keyed CW (cwtx.py) gets single garbled F7 bytes (seen 2026-12-11 on 20 m, SWR fine): HIGH SWR, "split on"
         # with split off and "not keyed" while keyed, each in one read only. So the flag counts only in a byte that is
@@ -316,6 +324,13 @@ class RigFollow:
             if not tx or not tx["ptt"] or not tx["high_swr"] or tx["split"]:
                 self.cat.note(f"HIGH SWR flag not confirmed (read {i + 1} of {SWR_CONFIRM}): ignored", None)
                 return
+        now = self.clock()
+        if self.swr_since is None:
+            self.swr_since = now
+            self.cat.note(f"HIGH SWR: PTT off unless it is gone within {SWR_GRACE_S:.0f} s (the tuner)", False)
+        if now - self.swr_since < SWR_GRACE_S:
+            return
+        self.swr_since = None
         self.rig.stop_tx("HIGH SWR")
         hz = self.radio.get("hz")
         msg = f"HIGH SWR{f' on {hz / 1e6:.3f} MHz' if hz else ''} at {time.strftime('%H:%M:%S', time.gmtime())} UTC: " \

@@ -9,6 +9,23 @@ Test beta (GitHub branch `1.5beta1`; continues 1.4).
 - **ACARS / VDL2 messages: big gaps between rows.** The fixed columns took all but 112 px of the table, so the Message
   column wrapped even a short text or a CPDLC line into many lines and stretched the whole row (up to 320 px). The
   Message column now has at least 440 px: rows 46–85 px. The same in **HFDL** (its Message column had 252 px).
+- **Audio skipped now and then (heard on FM broadcast).** The page cut a surplus of queued sound out once it stayed over
+  40 ms; when the sound card's clock runs a little slower than the server's, the surplus builds up all the time, so a
+  piece of sound was cut out every few tens of seconds. A surplus that stays is now played away up to 0.3 % faster
+  (5 cents, not heard; at most 3 ms a second); only a surplus over 300 ms (after the page was busy) is still cut out.
+  After a dropout the buffer shrinks back by 30 ms per 10 s (was 50), as fast as the surplus is played away. Checked in
+  Chrome on WFM: a surplus of 150 ms played away in ~80 s with no cut and no dropout; the skips are gone on the air.
+- **Tooltips of the AUDIO LATENCY block blinked black and white** over a part of the bar, a chip or BUFFER: the block's
+  own title was set back every second and the browser showed it too.
+
+### Changes
+
+- **AUDIO LATENCY › BUFFER** (SETTINGS › RADIMCOM): the least audio buffer of the page to choose, 100 / **150**
+  (default) / 200 / 300 / 500 ms, kept in the browser (it still grows by itself after a dropout and shrinks back to
+  it). Back at 150 ms by default: with the 100 ms of 1.4 FM broadcast skipped audibly. More = a short silence once,
+  less = the surplus played away faster.
+- **AUDIO LATENCY › CUT n** chip: how many times a surplus was cut out of the sound in the last minute (beside
+  DROPOUT n). Cost of the whole change: nothing measurable (a few operations per 64 ms audio chunk).
 
 ## Ver. 1.4
 
@@ -99,11 +116,10 @@ What is new against 1.3 (tested in the betas `1.4beta1` … `1.4beta4`).
   fine waterfall computes its three spectra in one complex64 FFT (2.5× faster, ~3.5 → ~1.5 %); the spur filter and the
   32× / 64× waterfall section run without Python loops (2.7× faster). The output stays the same (differences at the
   float32 rounding level; GRAVES waterfall 0.003 % of the cells by one step of 255).
-- **Audio buffer to choose**: SETTINGS › RADIMCOM › AUDIO LATENCY › BUFFER 100 / 150 (default) / 200 / 300 / 500 ms,
-  the least jitter buffer of the page, kept in the browser (it still grows by itself after a dropout and shrinks back
-  to it). 100 ms gives ~50 ms sooner sound: with the faster DSP the gaps between the server's audio blocks are at most
-  ~116 ms (was ~175 ms), 11 one-minute recordings on 5 VFOs replayed with the page's logic ran dry 0×; on the air,
-  FM broadcast still skipped audibly with it, so 150 ms stays the default.
+- **Audio ~50 ms sooner**: the page's audio buffer starts at 100 ms instead of 150 (it still grows by itself after a
+  dropout, as before). With the faster DSP the gaps between the server's audio blocks are at most ~116 ms (was
+  ~175 ms); 11 one-minute recordings on 5 VFOs at once, replayed with the page's logic: 0 dropouts, latency ~170 →
+  ~120 ms. Checked live in Chrome (no dropout, no dropped block in 60 s).
 
 #### Spectrum and waterfall
 

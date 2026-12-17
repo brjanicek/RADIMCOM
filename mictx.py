@@ -453,6 +453,14 @@ class MicTx:
             if s is not None:             # the card's stream stays open (silence) while MIC is armed
                 self._keep_last(s)
 
+    def release(self):
+        """The page released PTT (/api/mictx/stop): the transmission ends and the next press may start a new one. The
+        page sends no block while PTT is up, so `ended` (set when the radio stopped while PTT was held: HIGH SWR,
+        watchdog) is cleared here, else every later press stayed WAIT (seen 2026-12-17 after a HIGH SWR on 80 m)."""
+        with self.lock:
+            self.ended = False
+        self.stop()
+
     def _keep_last(self, s):
         """The last transmission for checking it: data\\mictx_last.wav (left = the microphone as it came, right = what
         went to the card before the level and the ×3) and self.last (blocks, gaps, underruns, levels)."""
@@ -690,7 +698,7 @@ def register(app, mic, same_host):
 
     @app.route("/api/mictx/stop", methods=["POST"])
     def api_mictx_stop():
-        mic.stop()
+        mic.release()
         return jsonify(mic.status())
 
     @app.route("/api/mictx/settings", methods=["GET", "POST"])

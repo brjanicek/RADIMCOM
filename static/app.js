@@ -15907,8 +15907,8 @@ async function pumpStream(ctx, base, me, isMain) {
       const now = ctx.currentTime;
       // Adaptive buffer against dropouts (as the SpyServer source of SDR#): 150 ms; each time the sound ran dry (the
       // samples come in bursts, e.g. a SpyServer over the internet; or the page was busy) it grows by 250 ms up to 2 s,
-      // after 10 s without a dropout it shrinks by 50 ms (650 -> 150 ms in ~100 s; it was 30 s, 5 min, while the cut
-      // below did not exist). If latency builds up over the buffer, it is cut out (below).
+      // after 10 s without a dropout it shrinks by 30 ms (650 -> 150 ms in ~170 s; it was 30 s, 5 min, while nothing
+      // below took the surplus away), as fast as the faster play below takes the surplus away.
       // (A 60 ms low-latency buffer for local dongles was tried in 1.4beta4 and removed: the server's own 64 ms blocks
       // came with gaps up to ~175 ms, so it ran dry ~7× and dropped ~80 blocks a minute, audible; playing the surplus
       // 5 % faster shifted the pitch and a CW tone wobbled. After the DSP speed-up of 1.4beta4 the gaps are at most
@@ -15921,27 +15921,31 @@ async function pumpStream(ctx, base, me, isMain) {
         if (me.playTime) { me.jbuf = Math.min(2, me.jbuf + 0.25); me.calmAt = now; }
         me.playTime = now + me.jbuf;
       } else if (now - me.calmAt > 10 && me.jbuf > jmin) {
-        me.jbuf = Math.max(jmin, me.jbuf - 0.05); me.calmAt = now;
+        me.jbuf = Math.max(jmin, me.jbuf - 0.03); me.calmAt = now;
       }
       // A surplus over the buffer (a burst after the page was busy, e.g. while it loaded, or after a dropout) would stay
       // as latency for good: nothing else shrinks the queue (SETTINGS › RADIMCOM › AUDIO LATENCY showed 500–700 ms).
-      // It is cut out at one place when it is over 150 ms, or when it stays: the least surplus of the last 3 s over
-      // 40 ms (the normal jitter takes it under 0 within 3 s). Whole chunks are dropped until the rest is shorter than
-      // one, the rest is cut from the start of the next chunk and joined to the scheduled sound with an 8 ms crossfade
-      // (no pitch change as with a faster playbackRate, one soft joint instead of many drops).
+      // A surplus that stays (the least surplus of the last 3 s: the sound card's clock a little slower than the
+      // server's, or the buffer shrinking after a dropout) is played away up to 0.3 % faster (5 cents, not heard; the
+      // 5 % of the 60 ms try made a CW tone wobble): 3 ms a second. Cutting it out every few tens of seconds (as in 1.4,
+      // at over 40 ms) was heard on FM broadcast as a skip. Only a big surplus, over 300 ms (a burst after
+      // the page was busy), is cut out at one place: whole chunks are dropped until the rest is shorter than one, the
+      // rest is cut from the start of the next chunk and joined to the scheduled sound with an 8 ms crossfade.
       const excess = me.playTime - (now + me.jbuf);
       if (me.exAt == null || now - me.exAt > 3) {
-        if (me.exMin > 0.04) me.cut = me.exMin;
+        me.exHold = me.exMin > 0 ? me.exMin : 0;
         me.exMin = excess; me.exAt = now;
       } else me.exMin = Math.min(me.exMin, excess);
-      if (excess > 0.15) me.cut = excess;
+      if (excess > 0.3) me.cut = excess;
       if (me.cut > excess) me.cut = Math.max(0, excess);   // never more than is over the buffer now
       let skip = 0;
       if (me.cut) {
         if (me.cut >= buf.duration) { me.cut -= buf.duration; continue; }
         if (me.cut > 0.02) skip = Math.floor(me.cut * rate);
-        me.cut = 0; me.exAt = null;
+        me.cut = 0; me.exAt = null; me.exHold = 0;
       }
+      // the faster play of a staying surplus: 0.03 per second of surplus (40 ms → 0.12 %), at most 0.3 %
+      const speed = 1 + Math.min(0.003, (me.exHold || 0) * 0.03);
       const XF = 0.008;
       let play = buf, start = me.playTime;
       if (skip && me.lastG && n - skip > XF * rate) {
@@ -15954,6 +15958,7 @@ async function pumpStream(ctx, base, me, isMain) {
       if (isMain && typeof audioLatPlay === "function") audioLatPlay(me, base, me.rx - bytes.length + skip * frame, even - skip * frame, now, ctx, start);   // audiolat.js
       const src = ctx.createBufferSource();
       src.buffer = play;
+      if (speed !== 1) src.playbackRate.value = speed;
       const g = ctx.createGain();                    // each chunk its own gain: the crossfade of a later cut needs it
       if (skip) { g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(1, start + XF); }
       src.connect(g);
@@ -15961,7 +15966,7 @@ async function pumpStream(ctx, base, me, isMain) {
       src.onended = () => g.disconnect();
       src.start(start);
       me.lastG = g;
-      me.playTime = start + play.duration;
+      me.playTime = start + play.duration / speed;
     }
   } catch (e) {
     if (e.name === "AbortError") return true;

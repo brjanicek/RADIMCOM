@@ -42,8 +42,8 @@ function audioBufSet(ms) {
   const add = ms / 1000 - old;
   me.jbuf = Math.max(ms / 1000, me.jbuf + add);
   if (alat.me === me) alat.jbuf = me.jbuf;          // not a dropout (audioLatPlay counts a grown buffer as one)
-  // more: the queue is lengthened now by a short silence (else only after the next dropout); less: the surplus cut of
-  // pumpStream takes it out
+  // more: the queue is lengthened now by a short silence (else only after the next dropout); less: pumpStream plays
+  // the surplus away a little faster (over 300 ms: cut out)
   if (add > 0 && me.playTime) me.playTime += add;
 }
 const alatBufSel = () => `<label class="alat-buf">BUFFER<select class="alat-sel" title="BUFFER: the least jitter buffer of this page. Less = sooner ` +
@@ -158,9 +158,9 @@ function audioLatHtml() {
 /** Sets a title in place: under the mouse tooltip.js has taken it off and watches it, so the open tooltip just changes. */
 function alatTitle(el, t) {
   if (el.dataset.tip === t) return;
-  // a part of the bar under the mouse: tooltip.js took the block's title off for it; set back now, the browser would
-  // show it as its own tooltip too
-  if (el.classList.contains("k-lat") && el.querySelector(".alat-bar > i:hover")) return;
+  // anything inside the block under the mouse (a part of the bar, a chip, BUFFER): tooltip.js took the block's title
+  // off for it; set back now, the browser would show it as its own (white) tooltip, blinking with the black one
+  if (el.classList.contains("k-lat") && el.querySelector(":hover")) return;
   el.dataset.tip = t;
   el.setAttribute("title", t);
 }

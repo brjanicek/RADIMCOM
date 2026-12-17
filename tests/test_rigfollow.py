@@ -387,13 +387,22 @@ class TestHighSwr(Base):
         self.assertTrue(self.radio.ptt)
         return f
 
+    def held(self, f, s):
+        """The page holds PTT for s seconds (keepalive every 0.3 s, as the page)."""
+        for _ in range(int(round(s / 0.3))):
+            if f.transmitting():
+                f.ptt(True)
+            self.run_steps(f, 3, dt=0.1)
+
     def test_ptt_off_and_blocked(self):
         f = self.keyed()
         self.run_steps(f, 3)
         self.assertTrue(self.radio.ptt)                      # SWR fine: stays keyed
         f.ptt(True)
         self.radio.meter = 0x40 | 0x05                       # HIGH SWR flag
-        self.run_steps(f, 3, dt=0.1)
+        self.held(f, rigfollow.SWR_GRACE_S - 0.6)
+        self.assertTrue(self.radio.ptt)                      # the tuner's time: still keyed
+        self.held(f, 0.9)
         self.assertFalse(self.radio.ptt)
         self.assertFalse(f.transmitting())
         self.assertEqual(f.rig.tx_reason, "HIGH SWR")
@@ -409,6 +418,28 @@ class TestHighSwr(Base):
         self.radio.meter = 0x05
         f.ptt(True)
         self.assertTrue(self.radio.ptt)
+
+    def test_tuner_tunes_within_grace(self):
+        """An automatic tuner tunes on the high SWR: the flag gone within SWR_GRACE_S = TX goes on; a new high SWR has
+        its own SWR_GRACE_S again, and so has the next transmission."""
+        f = self.keyed()
+        self.radio.meter = 0x40 | 0x05
+        self.held(f, 2.1)
+        self.radio.meter = 0x05                              # tuned
+        self.held(f, 0.9)
+        self.assertTrue(self.radio.ptt)
+        self.assertIsNone(f.swr_fault)
+        self.radio.meter = 0x40 | 0x05                       # high again: the full SWR_GRACE_S from now
+        self.held(f, 2.1)
+        self.assertTrue(self.radio.ptt)
+        f.ptt(False)
+        self.run_steps(f, 2)
+        f.ptt(True)                                          # a new transmission, still high
+        self.held(f, 2.1)
+        self.assertTrue(self.radio.ptt)
+        self.held(f, 1.5)
+        self.assertFalse(self.radio.ptt)
+        self.assertIn("HIGH SWR", f.swr_fault["msg"])
 
     def test_single_garbled_flag_ignored(self):
         """Keyed CW: HIGH SWR in one read only, or in a byte with split on / not keyed (seen 2026-12-11) is no fault."""
