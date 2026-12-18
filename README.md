@@ -128,6 +128,7 @@ Up to four SDRs at once, each assigned to a VFO by its serial number; one dongle
 - **PRE-REC:** the last minute of IQ kept in RAM; Alt+click on the waterfall plays what was there, through the AUDIO chain of the VFO. → [PRE-REC](docs/controls.md#retro)
 - **IQ PLAYER:** an IQ file (SDR# / SDR++ / HDSDR WAV, HackRF `.C16`, `.cu8`, SigMF…) plays through a VFO as a virtual dongle, with the waterfall, demodulation and all the decoders; BACK TO VFO returns everything as it was (idea by Dano OM1ATS). → [Features](docs/features.md)
 - **NAVTEX:** maritime safety information on 518 / 490 / 4209.5 kHz and HF MSI, own SITOR-B decoder. → [NAVTEX](docs/decoders/navtex.md)
+- **CELLS:** the GSM, LTE and NB-IoT cells around (operator, area, cell id, channels) from what the base stations broadcast to every phone; a sweep of all the mobile bands with an RTL dongle, own decoder, no calls and no user data. → [CELLS](docs/decoders/cells.md)
 - **Remote RTL-SDR dongles over the network (rtl_tcp)**, e.g. several dongles on a Raspberry Pi, with an install script for the server and a SETTINGS › RTL_TCP SERVER page (link, CPU, power, dongles, restart, update); *by Brano*.
 - **Network sources:** rtl_tcp dongles and **Airspy SpyServers** (also picked from the public Airspy directory; a click on the network icon pauses a SpyServer VFO). → [Configuration](docs/configuration.md#network-sources-rtl_tcp-and-spyserver)
 - **SpyServer server:** each VFO shares its dongle with SDR#, SDR++ or SDR Console, optionally listed in the Airspy directory. → [SpyServer server](docs/configuration.md#spyserver-server-sharing-a-vfo)
@@ -218,7 +219,7 @@ Transmitting (LimeSDR) is off by default and legal only with a valid licence, se
 - [Shortwave (HF) with an upconverter](docs/hf-upconverter.md)
 - [Controls](docs/controls.md)
 - [Configuration](docs/configuration.md): `vfos.json`, chaining, setup, TX, EEPROM, SDR# import, HTTP API
-- Decoders: [Aircraft data link](docs/decoders/aircraft.md) · [ADS-B](docs/decoders/adsb.md) · [HFDL](docs/decoders/hfdl.md) · [AIS](docs/decoders/ais.md) · [Radiosondes](docs/decoders/sonde.md) · [POCSAG](docs/decoders/pocsag.md) · [CW](docs/decoders/cw.md) · [DAB / DAB+](docs/decoders/dab.md) · [DSD](docs/decoders/dsd.md) · [ISM](docs/decoders/ism.md)
+- Decoders: [Aircraft data link](docs/decoders/aircraft.md) · [ADS-B](docs/decoders/adsb.md) · [HFDL](docs/decoders/hfdl.md) · [AIS](docs/decoders/ais.md) · [Radiosondes](docs/decoders/sonde.md) · [POCSAG](docs/decoders/pocsag.md) · [CW](docs/decoders/cw.md) · [DAB / DAB+](docs/decoders/dab.md) · [DSD](docs/decoders/dsd.md) · [ISM](docs/decoders/ism.md) · [CELLS](docs/decoders/cells.md)
 - [Satellite tracking](docs/satellites.md)
 - [Development](docs/development.md): block diagram, files, `data\` folder, backup and upgrade
 - [HTTP API](API/API.md) · [Change log](CHANGELOG.md)

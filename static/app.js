@@ -2651,6 +2651,14 @@ for (const id of ["specOverlay", "wfOverlay"]) {
     cv.addEventListener("pointermove", (e) => audioBubbleMove(e, cv));
     cv.addEventListener("pointerleave", audioBubbleHide);
     cv.addEventListener("pointerdown", audioBubbleHide);
+    // right click on the passband label: save the tuned channel to memory (as MEM › EDITOR › ＋ SAVE CURRENT)
+    cv.addEventListener("contextmenu", (e) => {
+      const r = cv.getBoundingClientRect();
+      if (!st || !inPassLabel({ x: (e.clientX - r.left) / uiScale, y: (e.clientY - r.top) / uiScale })) return;
+      e.preventDefault();
+      audioBubbleHide();
+      $("medSaveCur").click();
+    });
   }
   cv.addEventListener("pointermove", (e) => hoverMove(e, cv));
   cv.addEventListener("pointerleave", hoverHide);
@@ -2696,7 +2704,8 @@ function resizeWaterfall() {
 // ---------- nastavenia ----------
 
 const DEVICE_NAMES = { lime: "LimeSDR", airspy: "Airspy", rtltcp: "rtl_tcp", spyserver: "SpyServer" };
-/** VDL2, DAB and ISM need the sample rates and raw samples of an RTL dongle (USB or rtl_tcp). */
+/** ISM needs the sample rates and raw samples of an RTL dongle (USB or rtl_tcp); DAB and VDL2 also run on a SpyServer
+ *  (resampled there; st.dab_na / st.vdl2_na say why not). */
 const noRtlDongle = (s) => !["rtl", "rtltcp"].includes(s.driver || "rtl");
 /** The Airspy gain is a preset 0–21, not dB. */
 const gainLabel = (s) => (s.driver === "airspy" ? `${Number(s.gain)} / 21` : `${Number(s.gain).toFixed(1)} dB`);
@@ -4361,7 +4370,7 @@ function setBodyTab(tab, save = true) {
 // order of the page keys; "|" = a vertical separator between the groups (HF digital, aircraft, ships, radiosondes, ISM)
 const DEC_LAYOUT = [
   { key: "cw", title: "CW" }, { key: "ft8", title: "FT8" }, { key: "packet", title: "PACKET" }, { key: "pocsag", title: "POCSAG" }, { key: "rtty", title: "RTTY" },
-  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, "|",
+  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, { key: "cellscan", title: "CELLS" }, "|",
   { key: "acars", title: "ACARS" }, { key: "adsb", title: "ADS-B" }, { key: "hfdl", title: "HFDL" }, { key: "vdl2", title: "VDL2" }, "|",
   { key: "ais", title: "AIS" }, "|",
   { key: "sonde", title: "SONDE" }, "|",
@@ -4453,11 +4462,12 @@ const DEC_RTL_ONLY = { vdl2: "VDL2", ism: "ISM" };
 
 /** Why the decoder of the page cannot run on the receiver of the active VFO ("" = it can). */
 function decUnavailable(key) {
-  if ((key === "hfdl" || key === "ais" || key === "adsb") && st && st.chain_owner) return `${key === "adsb" ? "ADS-B" : key.toUpperCase()} needs its own dongle: ${active ? `VFO ${active.name}` : "this VFO"} shares the dongle of VFO ${st.chain_owner}.`;
+  if ((key === "hfdl" || key === "ais" || key === "adsb" || key === "cellscan") && st && st.chain_owner) return `${key === "adsb" ? "ADS-B" : key === "cellscan" ? "CELLS" : key.toUpperCase()} needs its own dongle: ${active ? `VFO ${active.name}` : "this VFO"} shares the dongle of VFO ${st.chain_owner}.`;
   const name = DEC_RTL_ONLY[key];
   if (!name || !st) return "";
   const vfo = active ? `VFO ${active.name}` : "this VFO";
   if (st.chain_owner) return `${name} needs its own dongle: ${vfo} shares the dongle of VFO ${st.chain_owner}.`;
+  if (key === "vdl2") return st.vdl2_na ? `${st.vdl2_na} (${vfo}).` : "";   // VDL2 also on a SpyServer (server says)
   if (noRtlDongle(st)) return `${name} is not supported on ${DEVICE_NAMES[st.driver] || st.driver} (${vfo}): RTL-SDR only.`;
   return "";
 }
@@ -4618,7 +4628,7 @@ function decOnlyThis(key) {
   }
   if (key !== "ism" && st) st.ism = false;
 }
-for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn"]) {
+for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn", "cellscanOn"]) {
   $(id).addEventListener("change", (e) => {
     if (e.target.checked) decOnlyThis(id.slice(0, -2));
     renderDecTab();
@@ -5153,7 +5163,7 @@ async function renderSatTrack() {
       <small>The satellites of the timeline (SETUP). Doppler and rotor work on this VFO and go on when the page is closed.</small></div>
     <div class="sdg-b k-rot" id="sattRotB"><b>ROTOR</b>${ico("rot")}
       <div class="satt-rhead"><span class="flag dim satt-flag" id="satRotFlag">NOT TRACKING</span>
-        <button class="key small" id="satRotStart" title="On: plan the next pass of this satellite, turn the rotor to its start in time and follow it (turns the rotor link on). Off: tracking ends, the rotor stays">TRACK</button>
+        <button class="key small" id="satRotStart" title="On: plan the next pass of this satellite, turn the rotor to its start (AOS) at once, wait there and follow it (turns the rotor link on). Off: tracking ends, the rotor stays">TRACK</button>
         <span id="satPanelSlot"></span></div>
       <div class="satt-live satt-rot" id="satRotBox"></div></div>
     <div class="sdg-b k-dop" id="sattDopB"><b>DOPPLER · RECEIVE</b>${ico("dop")}
@@ -5304,7 +5314,7 @@ function renderSatRot() {
   }
   const p = d.pass, pl = d.plan, n = d.now || {};
   let html = `<table class="satp-facts"><tr><th>Tracking</th><td><b class="satt-sat">${escHtml(satShort(d.name))}</b> · ${escHtml(d.state)}${p ? `
-    · ${satDay(p.aos)} ${satClock(p.aos)} – ${satClock(p.los)}, max. ${p.max_el}°` : ""}${d.state === "waiting for the pass" && d.prep_at ? ` · turns to the start at ${satClock(d.prep_at)}` : ""}</td></tr>`;
+    · ${satDay(p.aos)} ${satClock(p.aos)} – ${satClock(p.los)}, max. ${p.max_el}°` : ""}</td></tr>`;
   if (p && pl) {
     const others = pl.options.filter((o, i, a) => o.mode !== pl.mode && a.findIndex((x) => x.mode === o.mode) === i);
     html += `<tr><th>Plan</th><td><span title="${escHtml(SAT_ROT_MODES[pl.mode] || pl.mode)}"><b>${escHtml(pl.mode)}</b></span>,
@@ -6658,11 +6668,11 @@ const dabWide = new Set(JSON.parse(recall("dabWide") || "[]"));
 
 const dabEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-/** DAB key in MODE: DAB on (the server tunes the VFO to the saved channel at 2.048 MS/s). */
+/** DAB key in MODE: DAB on (the server tunes the VFO to the saved channel at 2.048 MS/s; a SpyServer at its nearest
+ *  rate, resampled there; st.dab_na says why this VFO cannot). */
 function dabOn() {
-  if (noRtlDongle(st) || st.chain_owner) {
-    adError(st.chain_owner ? `DAB needs its own dongle (this VFO shares the dongle of VFO ${st.chain_owner})`
-      : `DAB is not supported on ${DEVICE_NAMES[st.driver]} (RTL-SDR only)`);
+  if (st.dab_na || st.chain_owner) {
+    adError(st.chain_owner ? `DAB needs its own dongle (this VFO shares the dongle of VFO ${st.chain_owner})` : st.dab_na);
     return;
   }
   if (!st.dab) {
@@ -7055,7 +7065,7 @@ function renderDabChannelMems() {
 }
 /** A DAB memory: DAB on, on its channel. Where DAB cannot run, dabOn says why. */
 function dabRecall(ch) {
-  if (!noRtlDongle(st) && !st.chain_owner) dabSetChannel(ch);
+  if (!st.dab_na && !st.chain_owner) dabSetChannel(ch);
   dabOn();
 }
 /** DAB off (another mode in MODE, a band button or a memory): the previous sample rate comes back. */
@@ -11280,7 +11290,9 @@ const adsbUtc = (t) => new Date(t * 1000).toISOString().slice(11, 19);
 const adsbAge = (t) => { const s = Date.now() / 1000 - t; return s < 90 ? `${Math.max(0, Math.round(s))} s` : `${Math.round(s / 60)} min`; };
 const adsbGlobe = (icao) => `https://globe.adsb.fi/?icao=${icao.toLowerCase()}`;
 const adsbLol = (a) => `https://adsb.lol/?icao=${a.icao.toLowerCase()}`;
-const adsbEmerg = (a) => !!a.emergency || ["7500", "7600", "7700"].includes(a.squawk);
+const adsbSqEmerg = (a) => !!a.emergency || ["7500", "7600", "7700"].includes(a.squawk);
+const adsbRa = (a) => !!(a.ra && !a.ra.ended && Date.now() / 1000 - a.ra.t < 60);   // TCAS RA in the last minute (ehs.py)
+const adsbEmerg = (a) => adsbSqEmerg(a) || adsbRa(a);
 
 function adsbFlag(icao) {
   const c = icaoCountry(icao);
@@ -11344,6 +11356,8 @@ function onAdsb(d) {
   for (const k of d.gone || []) adsbAc.delete(k);
   if (d.msgs && d.msgs.length) addAdsbMsgs(d.msgs);
   if (d.info) renderAdsbInfo(d.info);
+  if (d.wind) adsbWindTake(d.wind);
+  if (d.gnss && typeof gjTake === "function") gjTake(d.gnss);   // GNSS jamming watch (gnssjam.js)
   if ((d.ac && d.ac.length) || (d.gone && d.gone.length)) adsbViewLater();
 }
 
@@ -11356,17 +11370,31 @@ function adsbMsgVisible(tr) {
   return !q || tr.dataset.search.includes(q);
 }
 
+/** Colour group of a message (row class k-…): [class, name in the tooltip]. */
+function adsbMsgKind(m) {
+  const k = m.kind || "";
+  if (/TCAS/.test(k) || /squawk (7500|7600|7700)\b|EMERGENCY|HIJACK|RADIO FAILURE/i.test(m.text || "")) return ["k-ra", "TCAS RA / emergency"];
+  if (/^Comm-B 2,0|^Identification/.test(k)) return ["k-id", "identification"];
+  if (/^Comm-B/.test(k)) return ["k-ehs", "EHS register (Comm-B)"];
+  if (/position/.test(k)) return ["k-pos", "position"];
+  if (/^Velocity/.test(k)) return ["k-vel", "velocity"];
+  if (/^(All-call|Altitude|Air-air|Squawk)/.test(k) || [0, 4, 5, 11, 16, 20, 21].includes(m.df)) return ["k-srv", "radar reply"];
+  return ["k-st", "state / squawk / status"];
+}
+
 function addAdsbMsgs(msgs) {
   const tb = $("adsbMsgRows");
   const frag = document.createDocumentFragment();
   for (const m of msgs) {
     const tr = document.createElement("tr");
     const a = adsbAc.get(m.icao);
+    const [kc, kn] = adsbMsgKind(m);
+    tr.className = kc;
     tr.dataset.search = [m.icao, m.kind, m.text, m.hex, a && a.flight].join(" ").toLowerCase();
     tr.innerHTML = `<td>${adsbUtc(m.time)}</td><td class="num">${m.level == null ? "" : `${m.level.toFixed(0)} dB`}</td>` +
       `<td class="icao"><a href="${adsbGlobe(m.icao)}" target="_blank" rel="noopener" title="${escHtml((a && a.flight) || "")} · globe.adsb.fi">${m.icao}</a></td>` +
-      `<td class="num">${m.df}</td><td>${escHtml(m.kind)}${m.fixed ? ' <span class="muted" title="Corrected with the CRC">(fixed)</span>' : ""}</td>` +
-      `<td class="data">${escHtml(m.text)}</td><td class="hex">${m.hex}</td>`;
+      `<td class="num">${m.df}</td><td class="kind" title="${escHtml(`${m.kind} (${kn})`)}">${escHtml(m.kind)}${m.fixed ? ' <span class="muted" title="Corrected with the CRC">(fixed)</span>' : ""}</td>` +
+      `<td class="data">${escHtml(m.text)}</td>`;
     tr.hidden = !adsbMsgVisible(tr);
     frag.prepend(tr);
   }
@@ -11426,6 +11454,7 @@ function adsbViewLater() {
 function renderAdsbView() {
   if (adsbView === "ac") renderAdsbAcTable();
   else if (adsbView === "map") renderAdsbMap();
+  else if (adsbView === "wind" && typeof renderAdsbWind === "function") renderAdsbWind();   // adsbehs.js
 }
 
 function renderAdsbAcTable() {
@@ -11433,7 +11462,8 @@ function renderAdsbAcTable() {
   $("adsbAcRows").innerHTML = list.map((a) => {
     const p = adsbPos(a);
     const cls = [adsbEmerg(a) ? "emerg" : "", now - a.last > ADSB_OLD_S ? "old" : "", a.icao === adsbSel ? "sel" : ""].filter(Boolean).join(" ");
-    const sq = a.squawk ? `<span${adsbEmerg(a) ? ` class="sq-emerg" title="${esc(a.emergency || "emergency")}"` : ""}>${a.squawk}</span>` : (a.emergency ? `<span class="sq-emerg">${esc(a.emergency)}</span>` : "");
+    const sq = (a.squawk ? `<span${adsbSqEmerg(a) ? ` class="sq-emerg" title="${esc(a.emergency || "emergency")}"` : ""}>${a.squawk}</span>` : (a.emergency ? `<span class="sq-emerg">${esc(a.emergency)}</span>` : "")) +
+      (adsbRa(a) ? ` <span class="sq-emerg" title="TCAS resolution advisory: ${esc(a.ra.text)}${a.ra.threat ? ` · threat ${esc(a.ra.threat)}` : ""}">RA</span>` : "");
     return `<tr data-icao="${a.icao}" class="${cls}"><td class="cty">${adsbFlag(a.icao)}</td>` +
       `<td class="icao"><a href="${adsbGlobe(a.icao)}" target="_blank" rel="noopener" title="globe.adsb.fi${a.tisb ? " · TIS-B / ADS-R (relayed by the ground)" : ""}">${a.icao}</a>${a.tisb ? '<span class="muted"> T</span>' : ""}${fr24AdsbTag(a)}</td>` +
       `<td class="flt">${a.flight ? `<a href="${adsbLol(a)}" target="_blank" rel="noopener" title="adsb.lol">${esc(a.flight)}</a>` : (a.net && a.net.callsign ? `<span class="ext" title="Call sign from ${esc(a.net.src)}">${esc(a.net.callsign)}</span>` : "")}</td>` +
@@ -11443,6 +11473,7 @@ function renderAdsbAcTable() {
       `<td>${p ? `<a href="#" class="adsb-goto${p.net ? " ext" : ""}" title="${p.net ? `From ${esc(p.src)}: not received here. ` : ""}Show on the MAP">${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}</a> <span class="muted">${adsbAge(p.t)}</span>` : ""}</td>` +
       `<td class="num${p && p.net ? " ext" : ""}">${!p || p.dist == null ? "" : `${Math.round(p.dist)} km`}</td><td class="num${p && p.net ? " ext" : ""}">${!p || p.az == null ? "" : `${p.az}°`}</td>` +
       `<td title="${esc(a.cat || "")}">${esc(a.category || "")}</td><td class="num">${a.level == null ? "" : `${a.level.toFixed(0)} dB`}</td>` +
+      (typeof adsbTxoCell === "function" ? adsbTxoCell(a) : "<td></td>") +
       `<td class="num">${a.n}</td><td class="num">${adsbAge(a.last)}</td></tr>`;
   }).join("");
   $("adsbAcEmpty").hidden = list.length > 0;
@@ -11459,17 +11490,7 @@ function adsbIcon(a, sel, net) {
 function adsbPopup(a) {
   const esc = escHtml, c = icaoCountry(a.icao);
   const lines = [`<b>${esc(a.flight || a.icao)}</b> ICAO ${a.icao}${c ? ` · ${esc(c.name)}` : ""}`];
-  if (adsbRegType(a) || a.category) lines.push(esc([adsbRegType(a), a.net && a.net.desc, a.category].filter(Boolean).join(" · ")));
-  const nav = [a.squawk ? `squawk ${a.squawk}` : "", adsbAlt(a) ? `${adsbAlt(a)} ft` : "", a.vrate != null ? `${a.vrate > 0 ? "+" : ""}${a.vrate} ft/min` : "",
-    adsbSpd(a) ? `${adsbSpd(a)} kt` : "", adsbTrk(a)].filter(Boolean).join(" · ");
-  if (nav) lines.push(esc(nav));
-  if (a.emergency) lines.push(`<span class="sq-emerg">${esc(a.emergency.toUpperCase())}</span>`);
-  if (a.sel_alt != null || a.qnh != null) lines.push(esc([a.sel_alt != null ? `selected ${a.sel_alt} ft` : "", a.qnh != null ? `QNH ${a.qnh} hPa` : ""].filter(Boolean).join(" · ")));
-  const p = adsbPos(a);
-  if (p) lines.push(`${p.net ? `<span class="ext">position from ${esc(p.src)}</span>` : "position"} ${p.lat.toFixed(4)}, ${p.lon.toFixed(4)} (${adsbAge(p.t)} ago)${p.dist != null ? ` · ${Math.round(p.dist)} km, ${p.az}°` : ""}`);
-  if (p && p.net && a.net.alt != null && a.alt == null) lines.push(`<span class="ext">${a.net.alt.toLocaleString("en-US")} ft · ${a.net.gs != null ? Math.round(a.net.gs) : "?"} kt (${esc(a.net.src)})</span>`);
-  if (a.fr24) lines.push(`<span class="fr24-c">${a.n ? "also heard" : "only heard"} by the local ${fr24Name()} receiver</span>`);
-  lines.push(`last message ${adsbUtc(a.last)} UTC · ${a.n} msgs · <a href="${adsbGlobe(a.icao)}" target="_blank" rel="noopener">globe.adsb.fi</a> · <a href="${adsbLol(a)}" target="_blank" rel="noopener">adsb.lol</a>`);
+  lines.push(...adsbEhsLines(a));   // everything else in the detail tables: flight, aircraft, autopilot, systems… (adsbehs.js)
   return lines.join("<br>");
 }
 
@@ -11512,6 +11533,7 @@ async function renderAdsbMap() {
   adsbMap.invalidateSize();
   if (adsbRangeOn) await adsbRangeLoad(false);
   renderAdsbRange();
+  if (typeof gjMapDraw === "function") gjMapDraw();   // GNSS JAM layer (gnssjam.js)
   const lay = adsbMapLayers;
   lay.tracks.clearLayers();
   const list = adsbList().filter((a) => adsbPos(a));
@@ -11524,15 +11546,15 @@ async function renderAdsbMap() {
     const alt = adsbAlt(a) || (p.net && a.net.alt != null ? a.net.alt.toLocaleString("en-US") : "");
     const label = `${escHtml(adsbLabel(a))}${alt ? `<br>${alt}` : ""}`;
     if (!mk) {
-      mk = L.marker([p.lat, p.lon]).bindPopup("").bindTooltip("", { permanent: true, direction: "bottom", offset: [0, 8], className: "ais-label" }).addTo(lay.planes);
+      mk = L.marker([p.lat, p.lon]).bindTooltip("", { permanent: true, direction: "bottom", offset: [0, 8], className: "ais-label" }).addTo(lay.planes);
       mk.on("click", () => adsbSelect(a.icao, false));
       lay.marks.set(a.icao, mk);
     }
     mk.setLatLng([p.lat, p.lon]);
     mk.setIcon(adsbIcon(a, sel, p.net));
     mk.setTooltipContent(label);
-    mk.setPopupContent(adsbPopup(a));
   }
+  if (typeof adsbDetailDraw === "function") adsbDetailDraw();   // the detail panel of the selected aircraft (adsbehs.js)
   for (const [k, mk] of lay.marks) if (!keep.has(k)) { mk.remove(); lay.marks.delete(k); }
   if (!adsbMapFitted && lay.marks.size && !adsbQth) {
     adsbMapFitted = true;
@@ -11619,7 +11641,6 @@ function adsbSelect(icao, pan = true) {
     const mk = adsbMapLayers && adsbMapLayers.marks.get(icao);
     if (!mk) return;
     if (pan) adsbMap.setView(mk.getLatLng(), Math.max(adsbMap.getZoom(), 8));
-    mk.openPopup();
   });
 }
 
@@ -11630,7 +11651,9 @@ function setAdsbView(v) {
   $("adsbAcBox").hidden = v !== "ac";
   $("adsbMapBox").hidden = v !== "map";
   $("adsbMsgBox").hidden = v !== "msgs";
+  $("adsbWindBox").hidden = v !== "wind";
   $("adsbRangeOpt").hidden = $("adsbRangeClr").hidden = $("adsbFr24MapOpt").hidden = v !== "map";
+  $("adsbJamOpt").hidden = $("adsbJamWin").hidden = v !== "map";   // GNSS JAM layer (gnssjam.js)
   renderAdsbView();
 }
 
@@ -11677,6 +11700,8 @@ async function adsbLoad() {
     $("adsbMsgRows").innerHTML = "";
     addAdsbMsgs(d.messages || []);
     renderAdsbInfo(d);
+    if (typeof adsbWindTake === "function") adsbWindTake(d.wind || []);   // adsbehs.js
+    if (d.gnss && typeof gjTake === "function") gjTake(d.gnss);            // gnssjam.js
     renderAdsbView();
   } catch { /* an older receiver without ADS-B */ }
 }
@@ -13521,7 +13546,9 @@ function memStartDecoder(key) {
   if (!box || box.disabled) return;   // e.g. VDL2 on a dongle that cannot run it
   if (!box.checked) {
     box.checked = true;
+    box.dataset.mem = "1";               // switched on by a memory: CELLS then stays on its frequency (no sweep)
     box.dispatchEvent(new Event("change"));
+    delete box.dataset.mem;
   }
   setDecPage(key);
   setBodyTab("dec");
@@ -13553,7 +13580,7 @@ $("medSaveCur").addEventListener("click", () => {   // the tuned frequency, mode
 
 const RECORD_NAMES = { off: "OFF", on: "ON", sq: "SQ", asq: "ASQ" };   // RECORD of a memory: recording at recall
 const DECODER_NAMES = { "": "—", ft8: "FT8", wefax: "WEFAX", cw: "CW", rtty: "RTTY", sstv: "SSTV", packet: "PACKET", pocsag: "POCSAG", sonde: "SONDE",
-  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX" };
+  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX", cellscan: "CELLS" };
 const NO_GROUP = "\u0000none";   // value of "(no group)" in the group filters
 let memGroupList = [];           // [{name, note, count}] from /api/memory_groups
 let medTab = recall("medTab") || "channels";
@@ -14716,6 +14743,7 @@ function onStatus(s) {
   iqpStatus(s);      // IQ PLAYER bar (static/iqplay.js)
   bpskStatus(s);
   navtexStatus(s);
+  cellscanStatus(s);
   atcStatus(s);      // AUDIO › ATC key (static/atc.js)
   drmStatus(s);      // DRM mode: the DRM tab and the AD (static/drm.js)
   mtStatus(s);
@@ -14741,12 +14769,12 @@ function onStatus(s) {
   $("sstvCard").hidden = !s.sstv;
   $("acarsOn").checked = !!s.acars;
   $("vdl2On").checked = !!s.vdl2;
-  // VDL2 runs on RTL-SDR only: greyed out on a LimeSDR or Airspy VFO
-  const noVdl2 = noRtlDongle(s) || !!s.chain_owner;   // a chained VFO cannot set its own centre and sample rate
+  // VDL2 runs on RTL-SDR or a wide enough SpyServer: greyed out elsewhere
+  const noVdl2 = !!s.vdl2_na || !!s.chain_owner;   // a chained VFO cannot set its own centre and sample rate
   $("vdl2On").disabled = noVdl2;
   $("vdl2On").parentElement.classList.toggle("disabled", noVdl2);
   $("vdl2On").parentElement.title = s.chain_owner ? `VDL2 needs its own dongle (this VFO shares the dongle of VFO ${s.chain_owner})`
-    : noRtlDongle(s) ? `VDL2 is not supported on ${DEVICE_NAMES[s.driver]} (RTL-SDR only)` : VDL2_TITLE;
+    : s.vdl2_na || VDL2_TITLE;
   $("acarsCard").hidden = !(s.acars || s.vdl2);
   renderVdl2Info({ enabled: s.vdl2, error: s.vdl2_error });
   renderVdl2Region();
@@ -14927,6 +14955,8 @@ function connectEvents(v) {
   on("navtex", (m) => { navtexAdd(m, true); decActivity("navtex"); });
   on("navtextext", (d) => navtexText(d.t));
   on("navtexstate", (i) => navtexState(i));
+  on("cellscan", (c) => { cellscanAdd(c); decActivity("cellscan"); });
+  on("cellscanstate", (i) => cellscanState(i));
   on("atc", (d) => atcText(d));   // ATC speech to text (atc.js)
   on("meteor", (d) => { mtEvent(d); if (d.kind !== "plane") decActivity("meteor"); });
   on("wsprcycle", (d) => { wsprInfo(st, d.info); wsprProg = { ...wsprProg, ...d }; renderWsprProg(); });
@@ -15593,6 +15623,7 @@ async function selectVfo(v, keepTab) {
   drmReset();
   bpskReset();
   navtexReset();
+  cellscanReset();
   mtTarget();        // GRAVES: a reset only when the page shows another VFO now (it stays on the VFO where GRAVES runs)
   cwReset(); rttyOut.clear();
   packetReset();
@@ -15664,6 +15695,7 @@ async function loadDecoders() {
   await drmLoad(v);
   await bpskLoad(v);
   await navtexLoad(v);
+  await cellscanLoad(v);
   mtLoad(mtTarget());
   const ac = await fetch(vbase + "/api/acars").then((r) => r.json());
   const cp = await fetch(vbase + "/api/cpdlc").then((r) => r.json());
@@ -20583,10 +20615,10 @@ var sdg = { rotor: null, dop: {}, qth: null, at: 0, timer: null, html: "" };   /
 const SDG_DEC = [["ft8", "FT8"], ["cw", "CW"], ["rtty", "RTTY"], ["packet", "PACKET"], ["pocsag", "POCSAG"], ["sstv", "SSTV"],
   ["wefax", "WEFAX"], ["acars", "ACARS"], ["vdl2", "VDL2"], ["hfdl", "HFDL"], ["adsb", "ADS-B"], ["ais", "AIS"], ["ism", "ISM"],
   ["sonde", "SONDE"], ["dab", "DAB"], ["wspr", "WSPR"], ["msk144", "MSK144"], ["q65", "Q65/JT65"], ["meteor", "GRAVES"],
-  ["bpsk", "BPSK"], ["navtex", "NAVTEX"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
+  ["bpsk", "BPSK"], ["navtex", "NAVTEX"], ["cellscan", "CELLS"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
 // where a decoder takes its samples: the raw A/D samples of the whole band (IQ, before DC, NB and the channel filter),
 // otherwise the baseband of the channel or the demodulated audio (SSTV, DSD); SONDE MULTI works on the raw samples
-const SDG_RAW = new Set(["vdl2", "dab", "ism", "hfdl", "ais", "adsb"]);
+const SDG_RAW = new Set(["vdl2", "dab", "ism", "hfdl", "ais", "adsb", "cellscan"]);
 const sdgIsRaw = (k, s) => SDG_RAW.has(k) || (k === "sonde" && s.sonde_multi !== false);
 // the rest take the baseband after MIXER and SP, before the filter (app.py on_baseband); only these the demodulated audio
 const SDG_AUDIO_DEC = new Set(["sstv"]);
@@ -24256,12 +24288,12 @@ async function mtWfLoad(v) {
   if (mtWf.base !== v.base || mtWf.span !== span || mtWf.wide !== wide) mtWf = mtWfNew(v.base, span, wide);
   // one column per screen pixel of the waterfall (rounded to 100: a resize by a few pixels keeps the columns)
   const cv = document.getElementById("mtWf");
-  const px = cv && cv.clientWidth ? Math.round(cv.clientWidth * (window.devicePixelRatio || 1)) : 480;
+  const px = cv && typeof mtWfSize === "function" ? mtWfSize(cv)[0] : cv && cv.clientWidth ? Math.round(cv.clientWidth * (window.devicePixelRatio || 1)) : 480;
   const ncol = Math.max(100, Math.round(px / 100) * 100);
   mtWfBusy = true;
-  const perfAsk = performance.now();
+  const perfAsk = performance.now(), since = mtWf.last;
   try {
-    const j = await fetch(v.base + `/api/meteors/wf?span=${span}&since=${mtWf.last}&cols=${ncol}${wide !== "0" ? `&wide=${wide}` : ""}`).then((r) => r.json());
+    const j = await fetch(v.base + `/api/meteors/wf?span=${span}&since=${since}&cols=${ncol}${wide !== "0" ? `&wide=${wide}` : ""}`).then((r) => r.json());
     if (mtWf.base !== v.base || mtWf.span !== span || mtWf.wide !== wide) return;          // switched meanwhile
     if (j.hz.length) {               // the edges as they are (the wide one is narrower when the VFO band is)
       const lbl = (f) => (Math.abs(f) >= 1000 ? `${(f / 1000).toFixed(1).replace(/\.0$/, "")} kHz` : `${Math.round(f)} Hz`);
@@ -24271,7 +24303,10 @@ async function mtWfLoad(v) {
     }
     const hz = j.hz.length ? `${j.hz[0]}:${j.hz[j.hz.length - 1]}:${j.hz.length}` : "";
     let redo = !mtWf.img;
-    if (hz !== mtWf.hz || j.bucket_s !== mtWf.b) { mtWf.hz = hz; mtWf.b = j.bucket_s; mtWf.cols = new Map(); redo = true; }   // retuned: the old ones do not fit
+    if (hz !== mtWf.hz || j.bucket_s !== mtWf.b) {              // retuned or resized (other columns): the old ones do not fit
+      mtWf.hz = hz; mtWf.b = j.bucket_s; mtWf.cols = new Map(); redo = true;
+      if (since >= 0) { mtWf.last = -1; mtWf.img = null; return; }   // only the newest came: the whole history with the next ask
+    }
     const fresh = [];
     for (const [k, b] of j.cols) {
       const raw = atob(b), col = new Uint8Array(raw.length);
@@ -24362,12 +24397,14 @@ function mtWfGrid(nb, R) {
 }
 function mtWfRows() {
   const cv = document.getElementById("mtWf");
+  if (cv && typeof mtWfSize === "function") return mtWfSize(cv)[1];     // no forced layout (gravesgl.js)
   return cv && cv.clientHeight ? Math.round(cv.clientHeight * (window.devicePixelRatio || 1)) : 128;
 }
 /** The image of the waterfall as a ring: column k at x = k mod n (n: the shown span and some more), so a new column is
  *  only painted on its place and the image is never built again while it runs (only after a resize, new colours, a
  *  new span or width: keys = null). mtWfFrame draws the ring twice side by side, moved with the time. */
 function mtWfBuild(keys = null) {
+  if (typeof mtGlOn === "function" && mtGlOn(document.getElementById("mtWf"))) return mtGlBuild(keys);   // WebGL2 (gravesgl.js)
   const first = mtWf.cols.values().next().value, nb = first ? first.length : 128;
   const b = mtWf.b, W = Math.max(1, Math.round(mtSpan() / b)), n = W + 16 + Math.max(8, Math.ceil(W / 4));
   const xOf = (k) => ((k % n) + n) % n;
@@ -24428,11 +24465,19 @@ function mtWfFrame(frameMs) {
   mtWfRaf = requestAnimationFrame(mtWfFrame);
   mtWfDrawFrame(cv, frameMs);
 }
+var mtWfFrameMs = 0;          // the time of the last frame drawn (the chart and the bubbles are moved to the same moment)
 function mtWfDrawFrame(cv, frameMs) {
-  const w = Math.max(1, Math.round(cv.clientWidth * (window.devicePixelRatio || 1))), h = Math.max(1, Math.round(cv.clientHeight * (window.devicePixelRatio || 1)));
+  mtWfFrameMs = frameMs;
+  const [w, h] = typeof mtWfSize === "function" ? mtWfSize(cv) : [Math.max(1, Math.round(cv.clientWidth * (window.devicePixelRatio || 1))), Math.max(1, Math.round(cv.clientHeight * (window.devicePixelRatio || 1)))];
   if (cv.width !== w || cv.height !== h) {
     cv.width = w; cv.height = h;
     if (mtWf.img && mtWf.cols.size) mtWfBuild();            // resized: the rows of the image follow the pixels
+  }
+  if (typeof mtGlOn === "function" && mtGlOn(cv)) {           // WebGL2 (gravesgl.js)
+    if (!mtWf.srvNow) return mtGlDraw(w, h, 0, 1);
+    const t1 = mtWfClock(frameMs);
+    mtScopeShift(t1);
+    return mtGlDraw(w, h, (t1 - mtSpan()) / mtWf.b, w / (mtSpan() / mtWf.b));
   }
   const ctx = cv.getContext("2d");
   ctx.fillStyle = `rgb(${mtLut[0]},${mtLut[1]},${mtLut[2]})`;
@@ -24455,6 +24500,7 @@ function mtWfDrawFrame(cv, frameMs) {
 function mtWfDraw() {          // after a reset: an empty waterfall
   const cv = document.getElementById("mtWf");
   if (!cv) return;
+  if (typeof mtGlOn === "function" && mtGlOn(cv)) return mtGlClear();   // WebGL2 (gravesgl.js)
   const ctx = cv.getContext("2d");
   ctx.fillStyle = `rgb(${mtLut[0]},${mtLut[1]},${mtLut[2]})`;
   ctx.fillRect(0, 0, cv.width, cv.height);
@@ -24612,7 +24658,7 @@ function mtScope(d) {
   }
   $("mtScope").innerHTML = s;
   mtScopeAt = { now: t1, span, W };
-  const c = mtWfClock();
+  const c = mtWfClock(mtWfFrameMs || performance.now());       // the moment of the last frame: no jump back and forth
   if (c != null) mtScopeShift(c);
 }
 /** Moves the curve and the echo marks to the moment t1 (the clock of the waterfall). */

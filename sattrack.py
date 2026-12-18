@@ -608,8 +608,10 @@ class Doppler:
         except Exception:
             step = self.STEP_FINE_HZ
         with self.lock:
+            u = self.up
+            f_up = uplink_sat(self.f_sat, self.span[0], u["lo"], u.get("hi"), u.get("invert")) if u and self.f_sat is not None else None
             return {"on": self.on, "step": step, "norad": self.norad, "name": self.name, "label": self.label, "uuid": self.uuid,
-                    "f_nominal": self.f_nominal, "f_sat": self.f_sat, "span": list(self.span), "last_set": self.last_set,
+                    "f_nominal": self.f_nominal, "f_sat": self.f_sat, "f_up_sat": f_up, "span": list(self.span), "last_set": self.last_set,
                     "error": self.error, "stopped": self.stopped, **self.now}
 
     def uplink(self):

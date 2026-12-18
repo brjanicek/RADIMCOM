@@ -17,6 +17,12 @@ Test beta (GitHub branch `1.5beta1`; continues 1.4).
   Chrome on WFM: a surplus of 150 ms played away in ~80 s with no cut and no dropout; the skips are gone on the air.
 - **Tooltips of the AUDIO LATENCY block blinked black and white** over a part of the bar, a chip or BUFFER: the block's
   own title was set back every second and the browser showed it too.
+- **FT-897: CAT did not connect in packet mode** when the radio reports the mode as `FC` (seen on 70 cm); it is read as PKT.
+- **DSD, P25 phase 1:** the signalling of a trunked site (TDU, TDULC, TSBK) is no longer listed as a call; only HDU, LDU1 and
+  LDU2 are, and a terminator ends the running call.
+- **SpyServer:** the spectrum was flat after tuning away from the centre of the connection; it now follows the centre
+  asked for.
+- **VDL2:** when dumpvdl2 ends, the error shows the reason it printed.
 
 ### Changes
 
@@ -26,6 +32,63 @@ Test beta (GitHub branch `1.5beta1`; continues 1.4).
   less = the surplus played away faster.
 - **AUDIO LATENCY › CUT n** chip: how many times a surplus was cut out of the sound in the last minute (beside
   DROPOUT n). Cost of the whole change: nothing measurable (a few operations per 64 ms audio chunk).
+- **DAB and VDL2 on a SpyServer VFO**, when the server sends a band wide enough (DAB: at least 1.8 MS/s): the VFO runs at
+  a rate of the server with FULL IQ and the I/Q is resampled for the decoder (`iqresample.py`); the settings before come back
+  afterwards.
+- **HAMLOG: satellite QSOs.** SATELLITE, RX MHz, RX BAND and SAT MODE in the form, filled by themselves from the Doppler
+  correction or the rotor tracking (FREQ = the uplink); ADIF import and export with PROP_MODE SAT, SAT_NAME, FREQ_RX, BAND_RX and
+  SAT_MODE.
+- **SATELLITES › TRACK:** the rotor goes to the start of the pass at once and waits there for AOS (it used to leave just in
+  time).
+- **GRAVES › LIVE waterfall drawn with WebGL2** (the old way stays as the fallback); BUBBLES also at 2 M.
+- **Right click on the passband label** of the spectrum or waterfall saves the tuned channel to the memories.
+
+### ADS-B
+
+See [docs/decoders/adsb.md](docs/decoders/adsb.md).
+
+- **EHS (Comm-B registers).** The registers the radars read out of the aircraft (DF20 / DF21) are decoded too:
+  1,7 (the registers an aircraft supports), 2,0, 3,0, 4,0 (selected altitude, QNH), 4,4 (meteo report), 4,5 (meteo
+  hazards), 5,0 (track and turn), 5,1 / 5,2 (position) and 6,0 (heading and speed). A reply does not say which register
+  it is: one is accepted only when its values fit the aircraft's own ADS-B and, once known, its 1,7 list. 4,8, 5,4–5,6
+  and 5,F are not decoded (the layout is only in the non-public ICAO Doc 9871). Code written fresh, `ehs.py`.
+- **ADS-B › WIND.** Wind and temperature aloft over the station in 2000 ft layers over the last 30 minutes: true
+  airspeed and heading (magnetic + declination of WMM2025, `magdec.py`) against ground speed and track of each aircraft
+  flying straight; the temperature from TAS / Mach.
+- **TCAS RA.** Resolution advisories (CLIMB, DESCEND, LEVEL OFF…, with the threat) from Comm-B 3,0, DF16 and the ADS-B
+  RA broadcast: the aircraft turns red with **RA** by its squawk for a minute.
+- **TX kHz** column in AIRCRAFT: the transmit frequency of each transponder within 1090 ± 1 MHz, from the phase inside
+  the pulses (median of 48 messages, `adsbfreq.py`). The narrow humps beside 1090.000 on the spectrum are these carriers.
+- **Target state, operational status, accuracy** (`adsbstatus.py`): TC29 autopilot modes and selected altitude /
+  heading, TC31 ADS-B version and capabilities (TCAS, 1090ES IN, UAT IN, antenna), NIC with its radius of containment,
+  NACp, NACv, SIL, GVA, SDA, GNSS − baro altitude.
+- **Alert and IDENT (SPI)** from the radar replies, the ADS-B position and the ADS-B RECEIVER (SBS fields 19 / 21).
+- **GNSS jamming** (`gnssjam.py`, `gnssjam.js`): the **GNSS** chip beside the counters and the **GNSS JAM** layer of the
+  MAP, cells of about 28 km of the last hour or 24 hours coloured by the accuracy the aircraft report (as gpsjam.org).
+- **MAP: the detail panel.** The details of an aircraft are a panel in the top right corner of the map with its own
+  scroll bar (the bubble ran off the bottom of the map). A table with a fixed row for each value (FLIGHT, AIRCRAFT,
+  AUTOPILOT, SYSTEMS, AIR DATA, ACCURACY) and **COMM-B REGISTERS** to open, with a description of each register.
+- **MESSAGES** coloured by type (identification, position, velocity, state, EHS, radar replies, RA); the Hex column removed.
+- Cost, measured: TX kHz about 0.25 % of one core, the decoding of the rest 2–3 µs per message (below 0.1 % even at 300
+  messages a second); memory below 1 MB.
+
+### CELLS: GSM, LTE and NB-IoT cells
+
+See [docs/decoders/cells.md](docs/decoders/cells.md).
+
+- **New decoder CELLS** (DECODERS › UTILITY): the basic information the base stations broadcast to every phone, with an RTL
+  dongle; no calls, no messages and no data of users. Own decoder written from the 3GPP specifications (`cellscan.py`,
+  `cell_gsm.py`, `cell_lte.py`, `cell_nbiot.py`).
+  - **GSM:** operator, LAC, cell id, BSIC, traffic and neighbour channels, GPRS and the rules for phones.
+  - **LTE:** EARFCN, physical cell id, width, antenna ports. The operator is sent over the whole 10–20 MHz of the carrier,
+    more than an RTL dongle takes; it is estimated (≈) from the NB-IoT carrier of the same cell when there is one.
+  - **NB-IoT:** networks, TAC, cell id and base station (eNB), minimum level and quality.
+- **ON sweeps all the mobile bands** the VFO can tune (700 / 800 / 900 MHz with an R820T / R828D tuner: 83 steps, about
+  2 min 45 s) and tunes the VFO back; the SWEEP keys repeat one band or all. Tuning by hand ends a sweep.
+- **A click on a cell** opens a panel with all its details, each item explained in a tooltip, with TUNE and **＋ MEM**;
+  **＋ ADD ALL** stores all the cells shown in the memory group CELLS.
+- Cost, measured: nothing while off; about 5 % of one core watching one band; during a sweep the VFO process takes 42 %
+  (900 MHz) to 64 % (800 MHz) of one core and up to 110 MB more memory.
 
 ## Ver. 1.4
 

@@ -62,6 +62,7 @@ from msk144 import MSK144_FREQS, Msk144Decoder
 import q65 as q65_mod
 import bpsk as bpsk_mod
 import navtex as navtex_mod
+import cellscan as cellscan_mod
 import atc as atc_mod
 import iqplay
 import meteor
@@ -82,11 +83,13 @@ from wefax import WefaxDecoder
 from sstv import SstvDecoder
 from acars import ACARS_FREQS, AcarsDecoder
 from vdl2 import VDL2_CENTER, VDL2_RATE, VDL2_REGIONS, Vdl2Decoder, region_freqs
+from vdl2 import RS_GAP_HZ as VDL2_RS_GAP_HZ, RS_PASS_HZ as VDL2_RS_PASS_HZ, pick_rate as vdl2_pick_rate
 from dsd import PROTOCOLS as DSD_PROTOCOLS, SLOTS as DSD_SLOTS, DsdDecoder
 import drm as drm_mod
 from sdr import DRM_MODE
 from sdr import NOTCH_DB_MIN, NOTCH_DB_MAX, NOTCH_TAU_MIN_S, NOTCH_TAU_MAX_S   # NF card
-from dab import CHANNEL_HZ, DAB_CHANNELS, DAB_DEFAULT, DAB_RATE, DabDecoder
+from dab import CHANNEL_HZ, DAB_CHANNELS, DAB_DEFAULT, DAB_MIN_RATE, DAB_RATE, DabDecoder
+from dab import pick_rate as dab_pick_rate
 import ism as ism_mod
 from ism import ISM_DEFAULT, ISM_FREQS, ISM_RATE, IsmDecoder
 import hfdl as hfdl_mod
@@ -207,7 +210,7 @@ if "smart_agc" not in cfg and not cfg.get("chain"):
 # VDL2, DAB and ISM need the rates and raw samples of an RTL dongle (over USB or rtl_tcp)
 RTL_DONGLE = cfg.get("driver", "rtl") in ("rtl", "rtltcp")
 if not RTL_DONGLE:
-    cfg["vdl2"] = cfg["dab"] = cfg["ism"] = False
+    cfg["ism"] = False
 if cfg.get("driver") == "spyserver":
     # SpyServer: the rates its server allows (asked once at start; spyserver.py)
     import spyserver
@@ -216,6 +219,22 @@ if cfg.get("driver") in DRIVER_SAMPLE_RATES:
     SAMPLE_RATES = DRIVER_SAMPLE_RATES[cfg["driver"]]
     if cfg["sample_rate"] not in SAMPLE_RATES:
         cfg["sample_rate"] = SAMPLE_RATES[0]
+# DAB also on a SpyServer that sends a band wide enough (its rate resampled to 2.048 MS/s in dab.py, FULL IQ on)
+DAB_IN_RATE = DAB_RATE if RTL_DONGLE else dab_pick_rate(SAMPLE_RATES) if cfg.get("driver") == "spyserver" else None
+DAB_NA = ("" if DAB_IN_RATE else
+          f"DAB needs a SpyServer band of at least {DAB_MIN_RATE / 1e6:g} MS/s (this one allows up to "
+          f"{max(SAMPLE_RATES) / 1e6:g} MS/s)" if cfg.get("driver") == "spyserver" else
+          f"DAB is not supported on {cfg.get('driver')} (RTL-SDR or SpyServer only)")
+if not DAB_IN_RATE:
+    cfg["dab"] = False
+# VDL2 likewise: a SpyServer rate resampled to a multiple of 105 kS/s in vdl2.py
+VDL2_IN_RATE = VDL2_RATE if RTL_DONGLE else vdl2_pick_rate(SAMPLE_RATES) if cfg.get("driver") == "spyserver" else None
+VDL2_NA = ("" if VDL2_IN_RATE else
+           f"VDL2 needs a SpyServer band of at least {-(-(2 * VDL2_RS_PASS_HZ + VDL2_RS_GAP_HZ) // 105000) * 0.105:g} MS/s "
+           f"(this one allows up to {max(SAMPLE_RATES) / 1e6:g} MS/s)" if cfg.get("driver") == "spyserver" else
+           f"VDL2 is not supported on {cfg.get('driver')} (RTL-SDR or SpyServer only)")
+if not VDL2_IN_RATE:
+    cfg["vdl2"] = False
 if cfg.get("vdl2") and cfg.get("center_hz") == 136850000:
     cfg["center_hz"] = float(VDL2_CENTER)     # VDL2 left on with the centre of older versions: now a channel, on the DC spike
     cfg["tune_hz"] = float(VDL2_CENTER)
@@ -398,6 +417,7 @@ msk_dec = Msk144Decoder(on_decode=lambda d: decoder_event("msk144", d))
 q65_dec = q65_mod.Q65Decoder(on_decode=lambda d: decoder_event("q65", d), on_cycle=lambda i: hub.event("q65cycle", i))
 bpsk_dec = bpsk_mod.BpskDecoder(on_decode=lambda d: decoder_event("bpsk", d), on_stat=lambda d: hub.event("bpskstat", d))
 navtex_dec = navtex_mod.NavtexDecoder(on_event=decoder_event)
+cell_scan = cellscan_mod.CellScanner(on_event=decoder_event)
 atc_stt = atc_mod.AtcStt(on_event=decoder_event, on_state=lambda: hub.event("status", state()))   # ATC key: airband speech to text
 meteors = meteor.MeteorCounter(_tag, on_echo=lambda e: decoder_event("meteor", e))
 
@@ -470,9 +490,10 @@ vdl2 = Vdl2Decoder(on_acars=acars.accept_vdl2, on_atn=acars.accept_atn, on_state
 
 
 def dab_tune(hz):
-    """welle-cli asks for a DAB ensemble: the VFO goes there at 2.048 MS/s (called from the rtl_tcp thread)."""
-    if cfg.get("tune_hz") != hz or cfg.get("sample_rate") != DAB_RATE:
-        receiver.update({"sample_rate": DAB_RATE, "center_hz": float(hz), "tune_hz": float(hz)})
+    """welle-cli asks for a DAB ensemble: the VFO goes there at 2.048 MS/s, a SpyServer at DAB_IN_RATE (called from the
+    rtl_tcp thread)."""
+    if cfg.get("tune_hz") != hz or cfg.get("sample_rate") != DAB_IN_RATE:
+        receiver.update({"sample_rate": DAB_IN_RATE, "center_hz": float(hz), "tune_hz": float(hz)})
     cfg["dab_channel"] = dab.channel
     save_config_later()
 
@@ -508,8 +529,8 @@ def audio_muted():
 def state():
     capable = tx_capable()
     return rig_tx_state(dict(receiver.state(), ft8=ft8.enabled, ft8_error=ft8.error, wspr=wspr_dec.enabled, wspr_error=wspr_dec.error, wspr_info=wspr_dec.info, wspr_prog=wspr_dec.progress(), msk144=msk_dec.enabled, msk144_error=msk_dec.error, msk144_info=msk_dec.info, meteor=meteors.enabled, meteor_error=meteors.error, meteor_info=meteors.info, wefax=wefax.enabled, cw=cw.enabled, rtty=rtty.enabled, packet=packet.enabled, pocsag=pocsag.enabled, sonde=sonde.enabled, sonde_multi=sonde.multi,
-                sstv=sstv.enabled, acars=acars.enabled, vdl2=vdl2.enabled, vdl2_error=vdl2.error, vdl2_region=vdl2.region, cpdlc=acars.cpdlc_on,
-                dsd=dsd.info(), dab=dab.enabled, dab_error=dab.error, dab_channel=dab.channel, dab_sids=cfg.get("dab_sids") or {}, ism=ism.enabled, ism_error=ism.error, ism_raw=ism.raw, hfdl=hfdl.enabled, hfdl_error=hfdl.error, ais=ais.enabled, ais_error=ais.error, adsb=adsb.enabled, adsb_error=adsb.error, ism_hz=cfg.get("ism_hz", ISM_DEFAULT), audio_muted=audio_muted(), recording=recorder.state(), iq_rec=iq_recorder.state(), retro=retro.state(), **q65_dec.status(), **bpsk_dec.status(), **navtex_dec.status(), **atc_stt.status(), **drm_dec.status(),logs={k: log_on(k) for k in LOG_KEYS},
+                sstv=sstv.enabled, acars=acars.enabled, vdl2=vdl2.enabled, vdl2_error=vdl2.error, vdl2_na=VDL2_NA, vdl2_region=vdl2.region, cpdlc=acars.cpdlc_on,
+                dsd=dsd.info(), dab=dab.enabled, dab_error=dab.error, dab_na=DAB_NA, dab_channel=dab.channel, dab_sids=cfg.get("dab_sids") or {}, ism=ism.enabled, ism_error=ism.error, ism_raw=ism.raw, hfdl=hfdl.enabled, hfdl_error=hfdl.error, ais=ais.enabled, ais_error=ais.error, adsb=adsb.enabled, adsb_error=adsb.error, ism_hz=cfg.get("ism_hz", ISM_DEFAULT), audio_muted=audio_muted(), recording=recorder.state(), iq_rec=iq_recorder.state(), retro=retro.state(), **q65_dec.status(), **bpsk_dec.status(), **navtex_dec.status(), **cell_scan.status(), **atc_stt.status(), **drm_dec.status(),logs={k: log_on(k) for k in LOG_KEYS},
                 **doppler_trsp(), antenna=cfg.get("antenna", ""),
                 **(globals()["nc_session"].state() if "nc_session" in globals() else {}),   # NC (noisecancel.py)
                 spy=receiver.spy_server.brief() if receiver.spy_server else None,   # SpyServer clients: VFO display icon (spyshare.py)
@@ -691,6 +712,7 @@ msk_dec.set_enabled(cfg.get("msk144", False))
 q65_dec.configure(cfg)
 bpsk_dec.configure(cfg)
 navtex_dec.configure(cfg)
+cell_scan.configure(cfg)
 meteors.set_enabled(cfg.get("meteor", False))
 wefax.slant_ppm = float(cfg.get("wefax_slant_ppm", 0.0))
 wefax.afc_vfo = bool(cfg.get("wefax_afc_vfo", True))
@@ -723,6 +745,7 @@ def on_raw(raw, fs, center_hz):
     hfdl.feed_raw(raw, fs, center_hz)
     ais.feed_raw(raw, fs, center_hz)
     adsb.feed_raw(raw, fs, center_hz)
+    cell_scan.feed_raw(raw, fs, center_hz)
     if sonde.enabled and sonde.multi:
         sonde.feed_wide(raw, fs, center_hz, visible_view(fs, center_hz))
     if cw.enabled and cw.span == "visible":
@@ -747,7 +770,9 @@ vdl2.set_enabled(cfg.get("vdl2", False))
 acars.set_vdl2(vdl2.enabled)
 if cfg.get("dab_channel") in CHANNEL_HZ:
     dab.channel = cfg["dab_channel"]          # the page shows the saved channel also while DAB is off
-if cfg.get("dab") and RTL_DONGLE and not OWNER:
+dab.in_rate = DAB_IN_RATE or DAB_RATE
+vdl2.in_rate = VDL2_IN_RATE if VDL2_IN_RATE != VDL2_RATE else None   # a SpyServer rate: resampled in vdl2.py
+if cfg.get("dab") and DAB_IN_RATE and not OWNER:
     dab.set_enabled(True, cfg.get("dab_channel", DAB_DEFAULT))
 
 
@@ -818,7 +843,7 @@ def api_whatsnew():
 @app.route("/api/state")
 def api_state():
     return jsonify(dict(state(), sample_rates=SAMPLE_RATES, modes=MODES, ft8_freqs=FT8_FREQS, wspr_freqs=WSPR_FREQS, msk144_freqs=MSK144_FREQS, acars_freqs=ACARS_FREQS,
-                        vdl2_freqs=region_freqs(vdl2.region), vdl2_region_freqs={r: region_freqs(r) for r in VDL2_REGIONS}, vdl2_center=VDL2_CENTER, vdl2_rate=VDL2_RATE, tx_bands=TX_BANDS,
+                        vdl2_freqs=region_freqs(vdl2.region), vdl2_region_freqs={r: region_freqs(r) for r in VDL2_REGIONS}, vdl2_center=VDL2_CENTER, vdl2_rate=VDL2_IN_RATE or VDL2_RATE, tx_bands=TX_BANDS,
                         dab_channels=DAB_CHANNELS, ism_freqs=ISM_FREQS, hfdl_bands=hfdl_mod.BANDS,
                         hfdl_stations=hfdl_mod.STATIONS, ais_center=ais_mod.CENTER_HZ, ais_channels=sorted(ais_mod.CHANNELS), adsb_freq=adsb_mod.FREQ_HZ))
 
@@ -1238,6 +1263,7 @@ meteor.register(app, meteors, own_station)    # /api/meteors: DECODERS › GRAVE
 meteor_rec_mod.register(app, meteor_rec)      # /api/meteors/rec: GRAVES REC (the echoes into RECORDINGS)
 q65_mod.register(app, q65_dec)      # /api/q65: DECODERS › Q65 / JT65 (jt9 of WSJT-X)
 bpsk_mod.register(app, bpsk_dec)    # /api/bpsk: DECODERS › BPSK (satellite telemetry: FUNcube AO-40 FEC, AX.25)
+cellscan_mod.register(app, cell_scan, receiver)    # /api/cellscan: DECODERS › CELLS (GSM / LTE / NB-IoT cells)
 navtex_mod.register(app, navtex_dec)    # /api/navtex: DECODERS › NAVTEX (SITOR-B maritime safety information)
 drm_mod.register(app, drm_dec)      # /api/drm: the DRM tab (DRM mode: Dream's state, the stations heard)
 atc_mod.register(app, atc_stt, lambda on: (cfg.__setitem__("atc", on), save_config_later()))   # /api/atc: ATC key
@@ -1430,10 +1456,24 @@ def api_vdl2():
     return jsonify(vdl2.info())
 
 
+def spy_full_iq(key, on, changes):
+    """SpyServer: DAB and VDL2 need the whole band (FULL IQ), not the narrow I/Q of a channel. on: FULL IQ on, the
+    setting before kept as <key>_prev_full_iq (a decoder just switched off may have given it back in changes);
+    off: that setting back."""
+    if cfg.get("driver") != "spyserver":
+        return
+    if on:
+        cfg[f"{key}_prev_full_iq"] = bool(changes.pop("spy_full_iq", cfg.get("spy_full_iq", False)))
+        changes["spy_full_iq"] = True
+    elif f"{key}_prev_full_iq" in cfg:
+        changes["spy_full_iq"] = cfg.pop(f"{key}_prev_full_iq")
+
+
 def set_vdl2(on, changes):
     """VDL2 on: the VFO goes to 2.1 MS/s around 136.500 MHz (all VDL2 channels of the region), classic ACARS off.
-    VDL2 off: the previous sample rate comes back. RTL-SDR only, not on a chained VFO."""
-    if on and (not RTL_DONGLE or OWNER):
+    VDL2 off: the previous sample rate comes back. RTL-SDR, or a SpyServer with a band wide enough (at VDL2_IN_RATE,
+    FULL IQ on while VDL2 runs); not on a chained VFO."""
+    if on and (not VDL2_IN_RATE or OWNER):
         on = False
     if on == vdl2.enabled:
         return
@@ -1443,9 +1483,12 @@ def set_vdl2(on, changes):
         if cfg.get("acars"):
             cfg["acars"] = False
             acars.set_enabled(False)
-        changes.update(sample_rate=VDL2_RATE, center_hz=float(VDL2_CENTER), tune_hz=float(VDL2_CENTER), mode="AM")
-    elif cfg.get("vdl2_prev_rate") in SAMPLE_RATES and cfg["vdl2_prev_rate"] != VDL2_RATE:
-        changes["sample_rate"] = cfg.pop("vdl2_prev_rate")
+        changes.update(sample_rate=VDL2_IN_RATE, center_hz=float(VDL2_CENTER), tune_hz=float(VDL2_CENTER), mode="AM")
+        spy_full_iq("vdl2", True, changes)
+    else:
+        if cfg.get("vdl2_prev_rate") in SAMPLE_RATES and cfg["vdl2_prev_rate"] != VDL2_IN_RATE:
+            changes["sample_rate"] = cfg.pop("vdl2_prev_rate")
+        spy_full_iq("vdl2", False, changes)
     vdl2.set_enabled(on)
     acars.set_vdl2(on)
 
@@ -1454,12 +1497,14 @@ def set_vdl2(on, changes):
 # (DAB plays its own) and most hold the dongle on their band, so at most one of them runs; switching one on switches the
 # others off (their sample rate, centre and gain come back). Request key -> decoder.
 IQ_ONE = {"dab": "dab", "acars": "acars", "vdl2": "vdl2", "ism": "ism", "ais": "ais", "ais_center": "ais", "adsb": "adsb",
-          "hfdl": "hfdl", "hfdl_band": "hfdl", "sonde": "sonde"}
+          "hfdl": "hfdl", "hfdl_band": "hfdl", "sonde": "sonde", "cellscan": "cellscan"}
 
 
 def iq_only(keep, changes):
     """Switches off every IQ decoder of IQ_ONE except keep; True when one was on."""
     was = False
+    if keep != "cellscan" and cell_scan.apply({"cellscan": False} if cell_scan.enabled else {}, cfg):
+        was = True
     if keep != "dab" and dab.enabled:
         set_dab(False, changes); was = True
     if keep != "vdl2" and cfg.get("vdl2"):
@@ -1485,8 +1530,9 @@ def iq_only(keep, changes):
 
 def set_dab(on, changes, channel=None):
     """DAB on: welle-cli starts and the VFO goes to the ensemble at 2.048 MS/s (ACARS and VDL2 off).
-    DAB off: the previous sample rate comes back. RTL-SDR only, not on a chained VFO."""
-    if on and (not RTL_DONGLE or OWNER):
+    DAB off: the previous sample rate comes back. RTL-SDR, or a SpyServer with a band wide enough (FULL IQ on while
+    DAB runs, its previous setting back after); not on a chained VFO."""
+    if on and (not DAB_IN_RATE or OWNER):
         on = False
     if on == dab.enabled:
         if on and channel and channel != dab.channel:
@@ -1501,12 +1547,14 @@ def set_dab(on, changes, channel=None):
         cfg["dab_prev_rate"] = changes.pop("sample_rate", cfg["sample_rate"])    # VDL2 or ISM off may have just given it back
         ch = channel if channel in CHANNEL_HZ else cfg.get("dab_channel", DAB_DEFAULT)
         f = float(CHANNEL_HZ.get(ch, CHANNEL_HZ[DAB_DEFAULT]))
-        changes.update(sample_rate=DAB_RATE, center_hz=f, tune_hz=f)
+        changes.update(sample_rate=DAB_IN_RATE, center_hz=f, tune_hz=f)
+        spy_full_iq("dab", True, changes)
         dab.set_enabled(True, ch)
     else:
         dab.set_enabled(False)
-        if cfg.get("dab_prev_rate") in SAMPLE_RATES and cfg["dab_prev_rate"] != DAB_RATE:
+        if cfg.get("dab_prev_rate") in SAMPLE_RATES and cfg["dab_prev_rate"] != DAB_IN_RATE:
             changes["sample_rate"] = cfg.pop("dab_prev_rate")
+        spy_full_iq("dab", False, changes)
     sync_dsd(changes.get("mode"))
 
 
@@ -1591,7 +1639,8 @@ def set_ais(on):
 
 @app.route("/api/adsb", methods=["GET"])
 def api_adsb():
-    return jsonify(dict(adsb.info(), messages=adsb.messages()[-300:], aircraft=adsb.aircraft_list()))
+    return jsonify(dict(adsb.info(), messages=adsb.messages()[-300:], aircraft=adsb.aircraft_list(), wind=adsb.winds(),
+                           gnss=adsb.gnss_info()))
 
 
 @app.route("/api/adsb", methods=["POST"])
@@ -2826,7 +2875,8 @@ def api_memory_add():
 # ---------- SCAN tab: memory scanner (scanner.py runs in the receiver thread) ----------
 
 SCAN_RAW_DECODERS = (("DAB", lambda: dab.enabled), ("VDL2", lambda: vdl2.enabled), ("ISM", lambda: ism.enabled),
-                     ("HFDL", lambda: hfdl.enabled), ("AIS", lambda: ais.enabled), ("ADS-B", lambda: adsb.enabled))
+                     ("HFDL", lambda: hfdl.enabled), ("AIS", lambda: ais.enabled), ("ADS-B", lambda: adsb.enabled),
+                     ("CELLS", lambda: cell_scan.enabled))
 
 
 def scan_store(entry):
@@ -3182,7 +3232,7 @@ def forward_to_owner(changes):
 
 # the decoders of the DECODERS tab: at most one runs on a VFO (switching one on switches the others off)
 ONE_DECODER = ("cw", "ft8", "packet", "pocsag", "rtty", "sstv", "wefax", "wspr", "msk144", "meteor", "q65", "bpsk", "acars", "adsb", "hfdl", "vdl2", "ais",
-               "sonde", "ism", "navtex")
+               "sonde", "ism", "navtex", "cellscan")
 # NC noise canceller: another VFO's antenna as the noise reference (noisecancel.py)
 nc_session = receiver.nc = noisecancel.Session(receiver, VFO, ALL_VFOS, cfg, save_config_later, ONE_DECODER + ("dab",))
 
@@ -3385,6 +3435,8 @@ def api_set():
         if "ppm" in body:
             changes["ppm"] = int(body["ppm"])
         if "spy_full_iq" in body:             # SpyServer FULL IQ (off = narrow I/Q + the FFT of the server)
+            if (dab.enabled or vdl2.enabled) and not body["spy_full_iq"]:
+                raise ValueError(f"{'DAB' if dab.enabled else 'VDL2'} needs FULL IQ (the whole band): switch it off first")
             changes["spy_full_iq"] = bool(body["spy_full_iq"])
         if "spy_bits" in body:                # SpyServer sample bit depth: 8 or 16
             changes["spy_bits"] = 8 if int(body["spy_bits"]) == 8 else 16
@@ -3431,6 +3483,9 @@ def api_set():
         save_config_later()
         hub.event("status", state())
     if bpsk_dec.apply(body, cfg):
+        save_config_later()
+        hub.event("status", state())
+    if cell_scan.apply(body, cfg):
         save_config_later()
         hub.event("status", state())
     if navtex_dec.apply(body, cfg):

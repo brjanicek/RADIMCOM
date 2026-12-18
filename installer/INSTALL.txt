@@ -99,10 +99,40 @@ Fixes
   when the sound card's clock runs a little slower than the server's. Now it is played away up to 0.3 % faster (not
   heard); only a surplus over 300 ms (after the page was busy) is still cut out.
 - Tooltips of the AUDIO LATENCY block no longer blink black and white.
+- FT-897: CAT connects also in packet mode reported as FC. P25: the signalling of a trunked site is no longer a call.
+- SpyServer: no flat spectrum after tuning away. VDL2: the error shows why dumpvdl2 ended.
 Changes
+- DAB and VDL2 also on a SpyServer VFO when the server sends a band wide enough (DAB: at least 1.8 MS/s).
+- HAMLOG: satellite QSOs (satellite, RX MHz, RX band, SAT mode), filled from the Doppler / rotor tracking, in ADIF too.
+- SATELLITES > TRACK: the rotor goes to the start of the pass at once and waits there for AOS.
+- GRAVES > LIVE: waterfall drawn with WebGL2; BUBBLES also at 2 M.
+- Right click on the passband label saves the tuned channel to the memories.
 - SETTINGS > RADIMCOM > AUDIO LATENCY > BUFFER: the least audio buffer of the page, 100 / 150 (default) / 200 / 300 /
   500 ms, kept in the browser. Back at 150 ms by default (FM broadcast skipped with the 100 ms of 1.4).
 - AUDIO LATENCY: CUT n chip (surplus cut out of the sound in the last minute) beside DROPOUT n.
+ADS-B
+- EHS: the Comm-B registers the radars read out of the aircraft (DF20 / 21) are decoded too: 1,7 (supported registers),
+  2,0, 3,0, 4,0, 4,4, 4,5 (meteo hazards), 5,0, 5,1 / 5,2 (position), 6,0. A register is accepted only when it fits the
+  aircraft's own ADS-B and its 1,7 list.
+- ADS-B > WIND: wind and temperature aloft over the station in 2000 ft layers (last 30 min), from TAS / heading vs
+  ground speed / track of each aircraft (declination from WMM2025).
+- TCAS RA: resolution advisories from Comm-B 3,0, DF16 and the ADS-B RA broadcast; the aircraft turns red with RA.
+- TX kHz column: the transmit frequency of each transponder (the narrow humps beside 1090.000 on the spectrum).
+- Target state (TC29: autopilot modes, selected altitude / heading), operational status (TC31: version, capabilities),
+  accuracy (NIC with Rc, NACp, NACv, SIL, GVA, SDA), alert and IDENT (SPI), also from the ADS-B RECEIVER.
+- GNSS jamming: GNSS chip beside the counters and a GNSS JAM layer on the MAP (last 1 h / 24 h, as gpsjam.org).
+- MAP: the details of an aircraft in a panel in the top right corner with its own scroll bar (was a bubble that could
+  run off the bottom), a table with a fixed row per value and the COMM-B REGISTERS to open.
+- MESSAGES coloured by type, the Hex column removed.
+- Cost: TX kHz about 0.25 % of one core, the rest below 0.1 %; memory below 1 MB.
+CELLS (new decoder)
+- DECODERS > UTILITY > CELLS: the GSM, LTE and NB-IoT cells around, from what the base stations broadcast to every phone
+  (no calls, no data of users). GSM: operator, LAC, cell id, BSIC, neighbours. LTE: cell id (PCI), width, antennas; the
+  operator only as an estimate from NB-IoT. NB-IoT: networks, TAC, cell id.
+- ON sweeps all the mobile bands of the VFO (700 / 800 / 900 MHz, about 2 min 45 s) and tunes it back; SWEEP keys repeat
+  one band or all.
+- A click on a cell opens its details (explained in tooltips) with TUNE and + MEM; + ADD ALL stores all the cells shown.
+- Cost: about 5 % of one core watching one band; 42 - 64 % and up to 110 MB more memory during a sweep.
 
 Ver. 1.4
 (what is new against 1.3, tested in the betas 1.4beta1 - 1.4beta4)

@@ -423,8 +423,14 @@ class SpyServerSdr:
             return None
         with self.fft_lock:
             new, self.fft_new = self.fft_new, []
+        # the centre we asked for: servers do not send a new CLIENT_SYNC after FFT_FREQUENCY, its fft_hz stays at the
+        # value of the connection (the whole line then lay outside the band, a flat spectrum); the server keeps the
+        # FFT inside fft_min_hz..fft_max_hz of the sync
         s = self.c.sync or {}
-        fc = s.get("fft_hz") / (1 + self.ppm * 1e-6) if s.get("fft_hz") else self.freq
+        hz = self._fft_hz or s.get("fft_hz")
+        if hz and s.get("fft_max_hz"):
+            hz = min(max(hz, s["fft_min_hz"]), s["fft_max_hz"])
+        fc = hz / (1 + self.ppm * 1e-6) if hz else self.freq
         return new, self.fft_last, self.fft_span(), fc
 
     def iq_band(self):

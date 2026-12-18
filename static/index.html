@@ -416,7 +416,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <span id="dabEnsemble" class="dab-ens"></span>
         <span id="dabInfo" class="muted"></span>
       </div>
-      <p class="note">Digital radio in Band III (174–240 MHz), decoded by welle-cli. Audio comes through MAIN volume; REC / REC SQ record the station playing (its MP3 as it comes, named by the station). RTL-SDR only.
+      <p class="note">Digital radio in Band III (174–240 MHz), decoded by welle-cli. Audio comes through MAIN volume; REC / REC SQ record the station playing (its MP3 as it comes, named by the station). RTL-SDR, or a SpyServer that sends at least 1.8 MS/s (FULL IQ, resampled to 2.048 MS/s; ~20–40 Mbit/s, so a server on the LAN).
         The last channel and the last station of each channel are remembered. Channels of your region: e.g. Slovakia / Czechia 12C, 12D, 7D, Austria 5C, 5D, 8B, 11C.</p>
       <div class="dab-main">
         <div class="dab-list" id="dabServices"><div id="dabEmpty" class="ft8-empty">Searching the ensemble…</div></div>
@@ -877,6 +877,39 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       </div>
     </section>
 
+    <!-- CELLS (cellscan.py: GSM / LTE / NB-IoT cell information); its script is static/cellscan.js -->
+    <section class="card ft8 cellscan" id="cellscanCard" data-dec="cellscan" hidden>
+      <div class="ft8-head">
+        <label class="key small toggle" data-dec-on="cellscan" title="CELLS on/off: ON sweeps all the mobile bands of this VFO once and tunes it back, then every ~12 s it looks at the band the VFO receives"><input id="cellscanOn" type="checkbox">ON</label>
+        <span class="muted" id="cellscanSweep" hidden>SWEEP</span>
+        <div class="bands" id="cellscanBands"></div>
+        <button id="cellscanStop" class="key small" title="Stop the sweep and tune the VFO back" hidden>STOP</button>
+        <input id="cellscanFilter" class="pkt-filter" type="search" placeholder="filter" title="Show only cells containing this text (GSM, LTE, operator, MCC-MNC, LAC, cell id, frequency)">
+        <span id="cellscanInfo" class="muted"></span>
+        <span id="cellscanCount" class="muted"></span>
+        <button id="cellscanAddAll" class="key small" title="Stores every cell of the table (with a filter: the shown ones) as a memory in the group CELLS; carriers already stored are left out" disabled>＋ ADD ALL</button>
+        <button id="cellscanClear" class="key small" title="Clear the list of cells">CLR</button>
+      </div>
+      <p class="note">What the base stations broadcast about themselves to every phone; no calls and no data. <b>ON</b> sweeps all the
+        mobile bands the VFO receives and tunes it back (a few minutes; tuning by hand ends it), then it looks at the 2.4 MHz the VFO
+        is on. A <b>SWEEP</b> key repeats one band, or all.
+        <b>GSM</b>: network, location area and cell id. <b>LTE</b>: physical cell id and bandwidth (the network is sent over the whole
+        10–20 MHz of the carrier, more than an RTL dongle takes). <b>NB-IoT</b>: networks, tracking area and cell id; they
+        also tell whose the LTE cell around it is (marked ≈). LTE-M has no carrier of
+        its own: it runs inside an LTE cell.</p>
+      <div class="ft8-table">
+        <table class="ft8-tbl cell-tbl">
+          <colgroup><col class="c-tech"><col class="c-mhz"><col class="c-chan"><col class="c-net"><col class="c-lac"><col class="c-ci"><col class="c-pci"><col class="c-bw"><col class="c-lvl"><col class="c-ppm"><col class="c-det"><col class="c-utc"></colgroup>
+          <thead><tr><th>System</th><th class="num">MHz</th><th>Channel</th><th title="Operator, MCC-MNC">Network</th><th class="num" title="Location area code (GSM), tracking area code (NB-IoT)">LAC/TAC</th>
+            <th class="num" title="Cell identity">Cell</th><th class="num" title="BSIC of a GSM cell, physical cell id (PCI) of LTE / NB-IoT">BSIC/PCI</th><th class="num">Width</th>
+            <th class="num" title="Level over the quietest tenth of the received band (dB); low for an LTE carrier that fills the whole band">dB</th>
+            <th class="num" title="Frequency offset of the carrier as received (ppm): the error of the dongle's crystal, as base stations are exact">ppm</th><th title="What else the cell sends about itself; a click on the row shows everything">Details</th><th title="Last seen">UTC</th></tr></thead>
+          <tbody id="cellscanRows"></tbody>
+        </table>
+        <div id="cellscanEmpty" class="ft8-empty">No cells yet. Press a SWEEP key, or tune the VFO into a mobile band.</div>
+      </div>
+    </section>
+
     <!-- NAVTEX (navtex.py: SITOR-B maritime safety information); its script is static/navtex.js -->
     <section class="card ft8 navtex" id="navtexCard" data-dec="navtex" hidden>
       <div class="ft8-head">
@@ -955,7 +988,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <b>±8 kHz</b> (the satellites: long streaks over kHz). A meteor is a short flash at its Doppler, an aircraft a
               long sloping streak, a satellite a long streak sweeping over kHz. The chart under it is the strongest bin
               above its floor, dashed the threshold THR; the <b>mouse wheel</b> over the chart moves THR by 0.5 dB.
-              <b>BUBBLES</b> (SETTINGS) label the echoes on the waterfall at 1 M and shorter.</li>
+              <b>BUBBLES</b> (SETTINGS) label the echoes on the waterfall at 2 M and shorter.</li>
             <li><b>HISTORY</b>: every echo of the last 48 hours with its detail and sound (data\meteor_hist), in pages;
               a click on a row shows its detail beside the table. <b>STATS</b>: the last hour per minute, the last day per
               15 minutes (from that archive), 48 hours per hour and the year.</li>
@@ -1024,11 +1057,11 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <div class="sdg-b k-bub" id="mtBubB"><b>BUBBLES</b><i class="sdg-ico"><svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="7.5" rx="2"/><path d="M5 10l-1 3.5 4-3.5M4.5 5.5h7M4.5 7.8h4.5"/></svg></i>
             <span class="v" id="mtBubV">off</span>
             <div class="chips">
-              <label class="key small toggle" title="BUBBLES: on the LIVE waterfall (1 M and shorter) a bubble at each echo with its kind, SNR and length; a meteor with its estimated magnitude and meteoroid size, a satellite with its name, an aircraft with its flight. Click a bubble: the detail of the echo"><input id="mtBubOn" type="checkbox">BUBBLES</label>
+              <label class="key small toggle" title="BUBBLES: on the LIVE waterfall (2 M and shorter) a bubble at each echo with its kind, SNR and length; a meteor with its estimated magnitude and meteoroid size, a satellite with its name, an aircraft with its flight. Click a bubble: the detail of the echo"><input id="mtBubOn" type="checkbox">BUBBLES</label>
               <label class="key small toggle" title="Bubbles at meteors (underdense, overdense, head echo)"><input data-bubkind="met" type="checkbox">METEORS</label>
               <label class="key small toggle" title="Bubbles at satellites"><input data-bubkind="sat" type="checkbox">SAT</label>
               <label class="key small toggle" title="Bubbles at aircraft"><input data-bubkind="plane" type="checkbox">PLANE</label></div>
-            <small>LIVE waterfall at 1 M and shorter; mag and size are estimates (within a factor of a few)</small></div>
+            <small>LIVE waterfall at 2 M and shorter; mag and size are estimates (within a factor of a few)</small></div>
         </div></div>
         <!-- ? (mtHowBtn): how an echo is classified, the rules of meteor.py / meteor_sat.py / meteor_weak.py -->
         <div class="mt-page mt-howp" data-mt-page="how" hidden>
@@ -1187,7 +1220,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     <section class="card ft8 acars" id="acarsCard" data-dec="acars vdl2" hidden>
       <div class="ft8-head">
         <label class="key small toggle" data-dec-on="acars" title="ACARS (classic VHF link, AM 2400 bit/s) – 131.525–131.825 MHz. Mutes the audio of the VFO."><input id="acarsOn" type="checkbox">ON</label>
-        <label class="key small toggle" data-dec-on="vdl2" title="VDL Mode 2 (digital link, ACARS + CPDLC) – 136.100–136.975 MHz. Sets the VFO to 2.1 MS/s around 136.500 MHz and mutes its audio; turns classic ACARS off. RTL-SDR only, not supported on LimeSDR."><input id="vdl2On" type="checkbox">ON</label>
+        <label class="key small toggle" data-dec-on="vdl2" title="VDL Mode 2 (digital link, ACARS + CPDLC) – 136.100–136.975 MHz. Sets the VFO to 2.1 MS/s around 136.500 MHz and mutes its audio; turns classic ACARS off. RTL-SDR, or a SpyServer that sends at least 1.05 MS/s (FULL IQ, resampled to a multiple of 105 kS/s)."><input id="vdl2On" type="checkbox">ON</label>
         <div class="bands" id="acarsBands"></div>
         <button id="acarsInfoKey" class="key small" title="Show / hide the description of the decoder (the table or map takes its place)">INFO</button>
         <span id="vdl2Info" class="muted" hidden></span>
@@ -1435,14 +1468,18 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <div class="bands" id="adsbBands"></div>
         <button id="adsbInfoKey" class="key small" title="Show / hide the description of the decoder (the table or map takes its place)">INFO</button>
         <span id="adsbInfo" class="muted"></span>
+        <span id="adsbGnss" class="gj-chip" hidden></span>
         <span id="adsbPaused" class="scroll-paused" hidden title="A click on a message holds the list still. Turn the mouse wheel over the messages to resume.">SCROLL PAUSED</span>
         <div class="bands" id="adsbViews">
           <button class="key small on" data-view="ac" title="Aircraft heard: the newest data of each">AIRCRAFT</button>
           <button class="key small" data-view="map" title="Aircraft with a position, their tracks and the QTH on a map">MAP</button>
           <button class="key small" data-view="msgs" title="The newest decoded Mode S / ADS-B messages">MESSAGES</button>
+          <button class="key small" data-view="wind" title="Wind and temperature aloft over the station, layer by layer, from the Mode S EHS registers the radars read out of the aircraft (the last 30 min)">WIND</button>
         </div>
         <label class="wf-opt" id="adsbRangeOpt" title="Range map: the farthest position decoded in each 2° sector, for aircraft up to 10000, 20000, 30000 ft and at any altitude. Collected all the time ADS-B runs and kept in data\adsb_range.json (also after a restart)"><input type="checkbox" id="adsbRange">RANGE</label>
         <label class="wf-opt" id="adsbFr24MapOpt" title="Map: the aircraft of the ADS-B RECEIVER (SETTINGS › ADS-B RECEIVER) as a cyan layer with their trails, those the decoder does not show. Only drawn: the list, range and log stay of the decoder (FR24 beside the filter joins them into the list too)"><input type="checkbox" id="adsbFr24Map">ADS-B RECEIVER</label>
+        <label class="wf-opt" id="adsbJamOpt" hidden title="GNSS jamming map: cells of about 28 km coloured by the GNSS accuracy (NACp, NIC) the aircraft in them reported: green OK, amber more than 2 % low, red more than 10 % degraded (as gpsjam.org). Only aircraft with ADS-B version 1 / 2 count; kept for 24 h while ADS-B runs"><input type="checkbox" id="adsbJam">GNSS JAM</label>
+        <select id="adsbJamWin" class="key small" hidden title="GNSS JAM: the last hour or the last 24 hours"><option value="1h">1 h</option><option value="24h">24 h</option></select>
         <button id="adsbRangeClr" class="key small" title="Start the range map again (click twice: the collected range is deleted)">CLR RANGE</button>
         <label class="wf-opt" id="adsbFr24Opt" title="ADS-B RECEIVER (SETTINGS › ADS-B RECEIVER): its aircraft join those decoded here, marked F; those only it hears are drawn cyan on the MAP. Not counted in the messages, the range or the log"><input type="checkbox" id="adsbFr24">FR24</label>
         <input id="adsbFilter" class="pkt-filter" type="search" placeholder="filter" title="Show only aircraft / messages containing this text (ICAO address, flight, squawk, country, category)">
@@ -1466,14 +1503,31 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         Only positions confirmed by an earlier position of the same aircraft count. CLR RANGE (twice) starts it again.
         Registration and type of each aircraft are looked up once on adsb.fi (adsb.lol when adsb.fi does not answer; needs internet);
         an aircraft heard here without a position of its own (radar replies only, or no position messages yet) gets the position
-        adsb.fi sees, every 30 s: <span class="ext">blue</span> in the list and a blue aircraft on the map.</p>
+        adsb.fi sees, every 30 s: <span class="ext">blue</span> in the list and a blue aircraft on the map.
+        <b>EHS</b>: the radars read registers out of the transponders (Comm-B, DF20 / DF21) and their replies are decoded here too:
+        selected altitude and QNH (BDS 4,0), track, ground speed, roll and true airspeed (5,0), magnetic heading, IAS and Mach (6,0)
+        and the rare meteo report (4,4). 5,0 and 6,0 do not say which register they are; one is accepted only when it agrees with
+        the speed and track the aircraft sends in ADS-B. <b>WIND</b>: true airspeed and heading (magnetic + declination of the
+        WMM2025 model) against ground speed and track of each aircraft flying straight give the wind at its altitude, the speed of
+        sound (TAS / Mach) gives the temperature; the WIND view averages them in 2000 ft layers over the last 30 min.
+        <b>TCAS RA</b>: a resolution advisory of the collision avoidance (CLIMB, DESCEND, LEVEL OFF…, with the threat when it
+        is sent) from the Comm-B register 3,0, the air-air reply DF16 and the ADS-B RA broadcast: the aircraft turns red with
+        <span class="sq-emerg">RA</span> by the squawk for a minute. The voice of TCAS is only in the cockpit and is never transmitted.
+        <b>TX kHz</b>: every transponder sends on its own frequency within 1090 ± 1 MHz; the phase of the samples inside the pulses
+        of each decoded message gives it (median of the last 48, includes the dongle's error, 1 ppm = 1.1 kHz). The narrow humps
+        beside 1090.000 on the spectrum are these carriers.
+        <b>Comm-B 1,7</b>: the list of registers an aircraft supports; once it is known, the others are no longer considered
+        for its replies (fewer wrong EHS values). <b>GNSS</b>: the accuracy of their own GNSS position the aircraft report
+        (NACp, NIC): the chip beside the info counts the low ones heard in the last minute, the <b>GNSS JAM</b> layer of the MAP
+        colours 28 km cells of the last hour / 24 h by them (as gpsjam.org). Jamming shows as many low ones in one area; spoofing
+        (a good accuracy of a wrong position) is not seen this way.</p>
       <div class="ais-status">
         <div id="adsbStatus" class="muted"></div>
       </div>
       <div class="ft8-table" id="adsbAcBox">
         <table class="adsb-ac-table">
-          <colgroup><col class="c-cty"><col class="c-icao"><col class="c-flt"><col class="c-reg"><col class="c-sqk"><col class="c-alt"><col class="c-vr"><col class="c-gs"><col class="c-trk"><col class="c-pos"><col class="c-dist"><col class="c-az"><col class="c-cat"><col class="c-sig"><col class="c-n"><col class="c-age"></colgroup>
-          <thead><tr><th>Country</th><th title="24-bit ICAO address; click for globe.adsb.fi">ICAO</th><th title="Flight number / call sign; click for adsb.lol">Flight</th><th title="Registration and aircraft type from adsb.fi (looked up once for each aircraft; needs internet)">Reg / Type</th><th title="Mode A code (7500 hijack, 7600 radio failure, 7700 emergency: red)">Squawk</th><th title="Barometric altitude, feet (GNSS height when only that is known: marked G); ▲▼ climbing / descending">Alt ft</th><th title="Vertical rate, feet per minute">V/S</th><th title="Ground speed, knots (IAS / TAS when only that is known)">GS kt</th><th title="Track over ground (heading when only that is known)">Track</th><th title="Newest position decoded here; in blue: from adsb.fi / adsb.lol for an aircraft without a position of its own (looked up every 30 s). Click to show it on the MAP">Position</th><th title="Distance from the station location">Dist</th><th title="Azimuth from the station location">Az</th><th title="Emitter category">Category</th><th title="Level of the last message, dBFS">Signal</th><th title="Number of messages">Msgs</th><th title="Time since the last message">Seen</th></tr></thead>
+          <colgroup><col class="c-cty"><col class="c-icao"><col class="c-flt"><col class="c-reg"><col class="c-sqk"><col class="c-alt"><col class="c-vr"><col class="c-gs"><col class="c-trk"><col class="c-pos"><col class="c-dist"><col class="c-az"><col class="c-cat"><col class="c-sig"><col class="c-txo"><col class="c-n"><col class="c-age"></colgroup>
+          <thead><tr><th>Country</th><th title="24-bit ICAO address; click for globe.adsb.fi">ICAO</th><th title="Flight number / call sign; click for adsb.lol">Flight</th><th title="Registration and aircraft type from adsb.fi (looked up once for each aircraft; needs internet)">Reg / Type</th><th title="Mode A code (7500 hijack, 7600 radio failure, 7700 emergency: red)">Squawk</th><th title="Barometric altitude, feet (GNSS height when only that is known: marked G); ▲▼ climbing / descending">Alt ft</th><th title="Vertical rate, feet per minute">V/S</th><th title="Ground speed, knots (IAS / TAS when only that is known)">GS kt</th><th title="Track over ground (heading when only that is known)">Track</th><th title="Newest position decoded here; in blue: from adsb.fi / adsb.lol for an aircraft without a position of its own (looked up every 30 s). Click to show it on the MAP">Position</th><th title="Distance from the station location">Dist</th><th title="Azimuth from the station location">Az</th><th title="Emitter category">Category</th><th title="Level of the last message, dBFS">Signal</th><th title="TX offset: carrier of the transponder above / below 1090.000 MHz in kHz, the median of its last 48 messages (a transponder may send in 1090 ± 1 MHz; the narrow humps beside 1090.000 on the spectrum). Includes the error of the dongle's oscillator: 1 ppm = 1.1 kHz">TX kHz</th><th title="Number of messages">Msgs</th><th title="Time since the last message">Seen</th></tr></thead>
           <tbody id="adsbAcRows"></tbody>
         </table>
         <div id="adsbAcEmpty" class="ft8-empty">No aircraft yet. Turn ADS-B on with a 1090 MHz antenna (a 6.9 cm whip will do for the nearest aircraft);
@@ -1485,11 +1539,20 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       </div>
       <div class="ft8-table" id="adsbMsgBox" hidden>
         <table class="adsb-msg-table">
-          <colgroup><col class="c-utc"><col class="c-sig"><col class="c-icao"><col class="c-df"><col class="c-kind"><col class="c-data"><col class="c-hex"></colgroup>
-          <thead><tr><th>UTC</th><th title="Level of the message, dBFS">Signal</th><th>ICAO</th><th title="Downlink format">DF</th><th>Message</th><th>Data</th><th title="The message in hex (with the corrected bits)">Hex</th></tr></thead>
+          <colgroup><col class="c-utc"><col class="c-sig"><col class="c-icao"><col class="c-df"><col class="c-kind"><col class="c-data"></colgroup>
+          <thead><tr><th>UTC</th><th title="Level of the message, dBFS">Signal</th><th>ICAO</th><th title="Downlink format">DF</th><th title="Colour by type: amber identification, green position, blue velocity, teal state / squawk, violet EHS registers, grey radar replies, red TCAS RA and emergencies">Message</th><th>Data</th></tr></thead>
           <tbody id="adsbMsgRows"></tbody>
         </table>
         <div id="adsbMsgEmpty" class="ft8-empty">No messages yet.</div>
+      </div>
+      <div class="ft8-table" id="adsbWindBox" hidden>
+        <table class="adsb-wind-table">
+          <colgroup><col class="c-lay"><col class="c-wdir"><col class="c-wkt"><col class="c-wnd"><col class="c-stdy"><col class="c-oat"><col class="c-isa"><col class="c-n"><col class="c-age"></colgroup>
+          <thead><tr><th title="Altitude layer (flight level = hundreds of feet, standard pressure)">Layer</th><th title="Direction the wind blows from">From</th><th title="Wind speed, knots">kt</th><th title="Arrow: where the wind blows to; bar: speed">Wind</th><th title="How steady the samples are: 100 % = all of the same direction and speed">Steady</th><th title="Outside air temperature, °C, from the speed of sound (TAS / Mach)">OAT °C</th><th title="Difference from the standard atmosphere (ISA), °C">ISA ±</th><th title="Wind samples in the last 30 min">Count</th><th title="Time since the newest sample">Seen</th></tr></thead>
+          <tbody id="adsbWindRows"></tbody>
+        </table>
+        <div id="adsbWindEmpty" class="ft8-empty">No wind yet. It comes from the EHS registers 5,0 and 6,0 the radars read out of the aircraft:
+          an aircraft flying straight, with its ADS-B velocity heard, gives a sample every few radar turns.</div>
       </div>
     </section>
 
@@ -1695,6 +1758,10 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <label class="hl-f hl-name">NAME<input id="hlName" autocomplete="off" maxlength="40" title="Operator's name (filled from earlier QSOs with the call)"></label>
             <label class="hl-f hl-qth">QTH<input id="hlQth" autocomplete="off" maxlength="60" title="Town / place (filled from earlier QSOs with the call)"></label>
             <label class="hl-f hl-grid">GRID<input id="hlGrid" autocomplete="off" maxlength="8" spellcheck="false" title="Maidenhead locator: distance and beam heading from it"></label>
+            <label class="hl-f hl-sat">SATELLITE<input id="hlSat" autocomplete="off" spellcheck="false" maxlength="20" placeholder="SO-50" title="Satellite QSO: the satellite as LoTW names it (SO-50, AO-91, RS-44, ARISS…); filled while Doppler (SATELLITES › TRACK) or the rotor tracking is on. With a satellite FREQ is the uplink (TX) and RX the downlink"></label>
+            <label class="hl-f hl-rx">RX MHz<input id="hlRx" inputmode="decimal" autocomplete="off" title="Satellite QSO: the downlink (receive) frequency in MHz, as the satellite sends it (without Doppler); the RX band is set from it"></label>
+            <label class="hl-f hl-rxb">RX BAND<input id="hlRxBand" autocomplete="off" title="Satellite QSO: the downlink band (2m, 70cm…)"></label>
+            <label class="hl-f hl-smode">SAT MODE<input id="hlSatMode" autocomplete="off" maxlength="8" spellcheck="false" placeholder="U/V" title="Satellite mode: uplink band / downlink band (V = 2m, U = 70cm, L = 23cm, S = 13cm, H = 15m, A = 10m), e.g. U/V = up on 70cm, down on 2m"></label>
             <label class="hl-f hl-cmt">COMMENT<input id="hlCmt" autocomplete="off" maxlength="120" title="Comment of the QSO (rig, antenna, anything)"></label>
           </div>
           <div class="chips hl-acts">
@@ -3743,6 +3810,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/vectormaps.js"></script><!-- vector maps of the decoder maps (before app.js) -->
 <script src="/static/mapmemo.js"></script><!-- COMPOSITE map: Map memory, the Maps bar (before app.js) -->
 <script src="/static/stca.js"></script><!-- COMPOSITE map: multiselect (Alt / Ctrl + click), STCA, the STCA bar (before app.js) -->
+<script src="/static/gravesgl.js"></script><!-- DECODERS › GRAVES: the LIVE waterfall in WebGL2 (before app.js) -->
 <script src="/static/logocall.js"></script><!-- the callsign under the logo in the letters of the logo --><script src="/static/app.js"></script>
 <script src="/static/keyshide.js"></script><!-- experimental: fold the function keys away (keyshide.css) -->
 <script src="/static/deccat.js"></script><!-- DECODERS: the category blocks, the keys of one category -->
@@ -3751,6 +3819,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/tabtree.js"></script><!-- SATELLITES and DECODERS: a tree of the pages on the left (tabtree.css) -->
 <script src="/static/q65.js"></script><!-- DECODERS › Q65 / JT65 (q65.py) -->
 <script src="/static/bpsk.js"></script><!-- DECODERS › BPSK (bpsk.py, funcube.py) -->
+<script src="/static/cellscan.js"></script><!-- DECODERS › CELLS (cellscan.py) -->
 <script src="/static/navtex.js"></script><!-- DECODERS › NAVTEX (navtex.py) -->
 <script src="/static/iqplay.js"></script><!-- IQ PLAYER (iqplay.py) -->
 <script src="/static/atc.js"></script><!-- AUDIO › ATC: airband speech to text, subtitle in the AD (atc.py) -->
@@ -3778,6 +3847,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/decglobe.js"></script><!-- DECODERS › WSPR and HFDL › MAP: their maps as the globe -->
 <script src="/static/colorsedit.js"></script><!-- colour editor of the spectrum / waterfall schemes (double click on a scheme) -->
 <script src="/static/specphoto.js"></script><!-- SPECTRUM SETTINGS › Photo: own picture as the spectrum background -->
+<script src="/static/adsbehs.js"></script><!-- ADS-B › WIND, the EHS and TCAS RA lines of an aircraft (ehs.py) -->
+<script src="/static/gnssjam.js"></script><!-- ADS-B › GNSS chip and the GNSS JAM layer of the MAP (gnssjam.py) -->
 <script src="/static/fr24.js"></script><!-- SETTINGS › ADS-B RECEIVER, COMPOSITE source FR24, ADS-B FR24 (fr24.py) -->
 <script src="/static/mqttwx.js"></script><!-- SETTINGS › MQTT, the weather in the AD (mqtt.py, mqttwx.py) -->
 <script src="/static/wxset.js"></script><!-- SETTINGS › WEATHER: MQTT or Open-Meteo in the AD (wxsource.py) -->

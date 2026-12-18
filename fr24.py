@@ -92,8 +92,12 @@ def parse_sbs(line):
     sq = p[17].strip()
     if sq.isdigit() and len(sq) <= 4:
         f["squawk"] = sq.zfill(4)
+    if p[18].strip() in ("-1", "1"):
+        f["alert"] = True             # the squawk was changed (Mode S flight status "alert")
     if p[19].strip() in ("-1", "1"):
         f["emergency"] = "emergency"
+    if p[20].strip() in ("-1", "1"):
+        f["spi"] = True               # the pilot pressed IDENT
     if p[21].strip() in ("-1", "1", "0"):
         f["ground"] = p[21].strip() != "0"
     return icao, f

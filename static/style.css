@@ -3318,16 +3318,52 @@ html[data-ink="dark"] .r-top, html[data-ink="dark"] .r-keys { border-bottom-colo
 /* ADS-B card (DECODERS › ADS-B): AIRCRAFT, MAP and MESSAGES like AIS */
 #adsbInfo.err { color: #ff7b6b; }
 .adsb table { table-layout: fixed; }
-.adsb table.adsb-ac-table { min-width: 1240px; }
-.adsb table.adsb-msg-table { min-width: 1100px; }
+.adsb table.adsb-ac-table { min-width: 1304px; }
+.adsb table.adsb-msg-table { min-width: 900px; }
 .adsb .c-cty { width: 64px; } .adsb .c-icao { width: 74px; } .adsb .c-flt { width: 86px; } .adsb .c-sqk { width: 62px; }
 .adsb .c-reg { width: 120px; } .adsb .c-alt { width: 84px; } .adsb .c-vr { width: 62px; } .adsb .c-gs { width: 70px; } .adsb .c-trk { width: 70px; }
 .adsb .c-pos { width: 170px; } .adsb .c-dist { width: 62px; } .adsb .c-az { width: 48px; } .adsb .c-cat { width: 150px; }
-.adsb .c-sig { width: 66px; } .adsb .c-n { width: 54px; } .adsb .c-age { width: 58px; }
-.adsb .c-utc { width: 84px; } .adsb .c-df { width: 36px; } .adsb .c-kind { width: 200px; } .adsb .c-hex { width: 250px; }
+.adsb .c-sig { width: 66px; } .adsb .c-txo { width: 64px; } .adsb .c-n { width: 54px; } .adsb .c-age { width: 58px; }
+.adsb .c-utc { width: 84px; } .adsb .c-df { width: 36px; } .adsb .c-kind { width: 200px; }
+.adsb .adsb-msg-table .c-kind { width: 250px; }
+/* detail table of an aircraft in the MAP popup (adsbehs.js): fixed rows, "–" where the aircraft sent nothing */
+table.adsb-dt { table-layout: fixed; width: 432px; border-collapse: collapse; margin-top: 4px; font-size: 11px; }
+table.adsb-dt col.dt-ck { width: 92px; } table.adsb-dt col.dt-cv { width: 124px; }
+table.adsb-dt th { position: static; background: none; text-align: left; font-size: 9.5px; letter-spacing: .08em; color: #8fa3b8; font-weight: 600;
+  padding: 4px 4px 1px; border-bottom: 1px solid rgba(143, 163, 184, .25); }
+table.adsb-dt td { padding: 0 4px; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.adsb-dt td.dt-k { color: #8a939e; }
+table.adsb-dt td.dt-v { color: #e6edf3; font-variant-numeric: tabular-nums; }
+table.adsb-dt td.dt-none, table.adsb-dt td.dt-off { color: #5b6470; }
+table.adsb-dt td.dt-on { color: #7fd67f; }
+table.adsb-dt td.dt-warn { color: #ffb347; }
+table.adsb-dt td.dt-bad { color: #ff6b5e; font-weight: 600; }
+table.adsb-dt td.ext { color: #6cb8ff; }   /* from adsb.fi / adsb.lol: not received here */
+table.adsb-dt a.dt-l2 { margin-left: 8px; }
+/* detail panel of the selected aircraft on the MAP (adsbehs.js adsbDetailDraw): a Leaflet control, own scroll bar */
+.adsb-detail { position: relative; width: 452px; max-width: calc(100vw - 40px); overflow: auto; padding: 8px 10px 8px;
+  background: rgba(17, 21, 27, .96); color: #d6dde5; border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .5); font-size: 12px; line-height: 1.35; cursor: default; }
+.adsb-detail[hidden] { display: none; }
+.adsb-detail-x { position: absolute; top: 2px; right: 8px; color: #8a939e; font-size: 18px; text-decoration: none; }
+.adsb-detail-x:hover { color: #fff; }
+details.adsb-rd { margin-top: 6px; }
+details.adsb-rd > summary { cursor: pointer; font-size: 9.5px; letter-spacing: .08em; color: #8fa3b8; font-weight: 600;
+  padding: 2px 4px; border-bottom: 1px solid rgba(143, 163, 184, .25); user-select: none; }
+details.adsb-rd > summary:hover { color: #c8d4e0; }
+details.adsb-rd .rd-n { margin-left: 6px; color: #c79bff; letter-spacing: 0; font-weight: 400; }
+table.adsb-rt col.rt-r { width: 30px; } table.adsb-rt col.rt-k { width: 122px; }
+table.adsb-rt td.dt-r { color: #c79bff; font-variant-numeric: tabular-nums; }
+table.adsb-rt td.dt-v { white-space: normal; overflow-wrap: anywhere; }   /* a long register value wraps, never cut */
+table.adsb-rt td { vertical-align: top; }
+/* GNSS chip beside the ADS-B info (gnssjam.js): click = MAP with the GNSS JAM layer */
+.gj-chip { display: inline-block; padding: 0 6px; margin-left: 6px; border: 1px solid currentColor; border-radius: 3px;
+  font-size: 10px; letter-spacing: .05em; line-height: 16px; white-space: nowrap; cursor: pointer; }
+.gj-chip.gj-ok { color: #7fd67f; } .gj-chip.gj-warn { color: #ffb347; }
+.gj-chip.gj-bad { color: #ff6b5e; background: rgba(255, 60, 60, .14); font-weight: 600; }
+#adsbJamWin { padding: 0 4px; height: 20px; }
 .adsb td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adsb td.data { white-space: normal; overflow-wrap: anywhere; }
-.adsb td.hex { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--muted); }
 .adsb td.num { text-align: right; }
 .adsb td a { color: #6cb8ff; text-decoration: underline dotted; }
 .adsb td.icao a { color: var(--text); }
@@ -3356,6 +3392,24 @@ html[data-ink="dark"] .r-top, html[data-ink="dark"] .r-keys { border-bottom-colo
 #adsbCard ::-webkit-scrollbar-button { display: none; }
 #adsbCard ::-webkit-scrollbar-corner { background: transparent; }
 @supports not selector(::-webkit-scrollbar) { #adsbCard, #adsbCard * { scrollbar-width: thin; } }
+/* ADS-B › MESSAGES: colour by type (adsbMsgKind); the bar on the left and the text of the message and data */
+.adsb-msg-table tr > td:first-child { box-shadow: inset 3px 0 0 var(--kc, transparent); }
+.adsb-msg-table tr td.kind, .adsb-msg-table tr td.data { color: var(--kc, var(--text)); }
+.adsb-msg-table tr.k-id { --kc: #e8b84a; }
+.adsb-msg-table tr.k-pos { --kc: #7fd67f; }
+.adsb-msg-table tr.k-vel { --kc: #6cc4ff; }
+.adsb-msg-table tr.k-st { --kc: #5fd6c8; }
+.adsb-msg-table tr.k-ehs { --kc: #c79bff; }
+.adsb-msg-table tr.k-srv { --kc: #8a939e; }
+.adsb-msg-table tr.k-ra { --kc: #ff6b5e; }
+.adsb-msg-table tr.k-ra td { background: rgba(255, 60, 60, .14); }
+/* ADS-B › WIND (adsbehs.js) */
+.adsb table.adsb-wind-table { min-width: 660px; }
+.adsb .c-lay { width: 100px; } .adsb .c-wdir { width: 56px; } .adsb .c-wkt { width: 46px; } .adsb .c-stdy { width: 64px; }
+.adsb .c-oat { width: 66px; } .adsb .c-isa { width: 58px; }
+.adsb .wnd-in { display: flex; align-items: center; gap: 8px; }
+.adsb .wnd-arr { display: inline-block; width: 14px; text-align: center; color: var(--amber); font-weight: 700; flex: none; }
+.adsb .wnd-bar { display: block; height: 6px; min-width: 2px; border-radius: 3px; background: #4f8fd6; }
 .leaflet-tooltip.ais-label { background: rgba(20, 24, 30, .85); color: #fff; border: 1px solid #444; box-shadow: none; padding: 0 4px;
   font-size: 10px; line-height: 12px; white-space: nowrap; }
 .leaflet-tooltip.ais-label::before { display: none; }
@@ -3541,7 +3595,7 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
 #sondeMap .leaflet-control-layers { background: rgba(10, 13, 18, .9); color: #dfe4ea; border: 1px solid var(--line2); }
 .sonde table { table-layout: fixed; }
 .sonde table.sonde-table { min-width: 1455px; }
-.sonde table.sonde-frame-table { min-width: 1290px; }
+.sonde table.sonde-frame-table { min-width: 1330px; }
 .sonde .sonde-frame-table .c-n { width: 104px; }   /* the frame counter of an M20 has 10 digits */
 .sonde .c-utc { width: 104px; } .sonde .c-type { width: 52px; } .sonde .c-ser { width: 132px; } .sonde .c-mhz { width: 84px; }
 .sonde .c-pos { width: 200px; } .sonde .c-alt { width: 70px; } .sonde .c-vv { width: 58px; } .sonde .c-vh { width: 54px; }
@@ -5137,6 +5191,23 @@ body.map-only #comStatus, #comPane:fullscreen #comStatus { display: flex; }
 .bpsk-tlm .bt-c { min-width: 0; }
 .bpsk-tlm .bt-c span { display: block; font-size: 10px; color: var(--dim); letter-spacing: .04em; }
 .bpsk-tlm .bt-c b { display: block; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* DECODERS › CELLS (cellscan.js) */
+.cell-tbl { table-layout: fixed; min-width: 1400px; }
+.cell-tbl col.c-tech { width: 66px; } .cell-tbl col.c-mhz { width: 78px; } .cell-tbl col.c-chan { width: 168px; }
+.cell-tbl col.c-net { width: 150px; } .cell-tbl col.c-lac { width: 68px; } .cell-tbl col.c-ci { width: 82px; } .cell-tbl col.c-pci { width: 68px; } .cell-tbl col.c-bw { width: 84px; }
+.cell-tbl col.c-lvl { width: 40px; } .cell-tbl col.c-ppm { width: 66px; } .cell-tbl col.c-utc { width: 88px; }
+.cell-tbl td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cell-tbl tbody tr { cursor: pointer; }
+.cell-tbl tr.cell-stale { opacity: .5; }
+.cell-tbl tr.sel td { background: rgba(255, 255, 255, .12); }
+.adsb-detail.cell-detail { position: fixed; z-index: 3000; max-height: calc(100vh - 16px); box-sizing: border-box; width: 454px; }
+.cell-detail .cd-head { display: flex; align-items: center; gap: 8px; padding: 0 26px 2px 4px; font-size: 13px; }
+.cell-detail .cd-head button[data-tune] { margin-left: auto; }
+.cell-detail .cd-lists col.cd-k { width: 108px; }
+.cell-detail .cd-lists td { vertical-align: top; }
+.cell-detail .cd-lists td.dt-v { white-space: normal; overflow-wrap: anywhere; }
+.cell-detail .dt-on { color: #7fd67f; } .cell-detail .dt-off { color: #8a939e; }
+.cell-t { font-weight: 600; } .cell-gsm { color: #6cc6ff; } .cell-lte { color: #d4e157; } .cell-nbiot { color: #ff8a65; }
 /* DECODERS › NAVTEX (navtex.js) */
 .navtex-tbl col.c-id { width: 64px; }
 .navtex-tbl col.c-subj { width: 170px; }
@@ -5988,6 +6059,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .hl-freq { grid-column: span 3; } .hl-band { grid-column: span 2; } .hl-mode { grid-column: span 3; } .hl-rst { grid-column: span 2; }
 .hl-name { grid-column: span 4; } .hl-qth { grid-column: span 4; } .hl-grid { grid-column: span 2; } .hl-pwr { grid-column: span 2; }
 .hl-cmt { grid-column: span 12; }
+.hl-sat { grid-column: span 4; } .hl-rx { grid-column: span 3; } .hl-rxb { grid-column: span 2; } .hl-smode { grid-column: span 3; }
 #hlPane .hl-call input { height: 28px; font: 800 17px ui-monospace, "Cascadia Mono", Consolas, monospace; color: #ffb547; letter-spacing: .04em; }
 .hl-date, .hl-time { align-self: end; }
 .hl-acts { margin-top: 5px; align-items: center; flex-wrap: nowrap !important; }
