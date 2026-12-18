@@ -165,8 +165,9 @@ touch /etc/rtltcp/ports.conf
 chown -R rtltcp:rtltcp /etc/rtltcp
 # System updates (CHECK / UPGRADE of this computer; the root helper rtltcp-sys, its sudoers rule and the key) are OFF by
 # default: nothing of it is installed. Switch them on with "sudo bash enable_sysupdate.sh on", or already here with
-# "sudo SYSUPDATE=1 bash ...". A server that has them on keeps them (running this script again does not touch it).
-if [ "${SYSUPDATE:-0}" = "1" ]; then
+# "sudo SYSUPDATE=1 bash ...". A server that has them on (SYSUPDATE=1 in rtltcp.conf) keeps them: this script rewrote the
+# sudoers rule above to reboot / poweroff only, so enable_sysupdate.sh puts its part back (the key stays).
+if [ "${SYSUPDATE:-0}" = "1" ] || grep -q '^SYSUPDATE=1' /etc/rtltcp/rtltcp.conf 2>/dev/null; then
     bash "$HERE/enable_sysupdate.sh" on
 fi
 
