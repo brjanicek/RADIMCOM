@@ -57,7 +57,7 @@ function lbPlace(b) {
     $("retroBtn").after(lbTxGh, $("micKey"), $("tuneKey"), $("dvkKey"), $("txMonKey"), $("pttKey"));
     // LOG and the settings key of MENU, COM and COD of DECODE: between RECORD and TX CONTROL, as the group TOOLS,
     // HAMLOG | settings, COM | COD
-    lbTxGh.before(lbMenuGh, $("hlKey"), $("setKey"), $("comKey"), $("codKey"));
+    lbTxGh.before(lbMenuGh, $("hlKey"), $("setKey"), $("comKey"), $("codKey"), $("cmtyKeyB"));
     $("hlKey").textContent = "HAMLOG";
     // no VIEW key in B: the lower part is always shown (the row of keys is empty now and not drawn, layoutb.css)
     if (bodyHidden()) showBody(true, false);
@@ -74,7 +74,7 @@ function lbPlace(b) {
       if (kh) kh.click();                    // A: hidden again as it was left there
     }
     $("bandKey").before($("hlKey"));
-    $("decKey").after($("comKey"), $("codKey"), $("atcKey"));
+    $("decKey").after($("comKey"), $("codKey"), $("cmtyKeyB"), $("atcKey"));
     $("hlKey").textContent = "LOG";
     lbTxGh.remove();
     document.querySelector('.r-keys > .kgroup[data-g="TX"] > .keys').append($("dvkKey"), $("txMonKey"), $("pttKey"), $("micKey"), $("tuneKey"));

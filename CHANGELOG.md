@@ -72,20 +72,43 @@ See [docs/decoders/adsb.md](docs/decoders/adsb.md).
 - Cost, measured: TX kHz about 0.25 % of one core, the decoding of the rest 2–3 µs per message (below 0.1 % even at 300
   messages a second); memory below 1 MB.
 
-### Raspberry Pi server: rtltcp-manager 1.5.2 (by Brano, PR #27)
+### COMMUNITY: the other stations with RADIMCOM
 
-See [docs/rtltcp-manager.md](docs/rtltcp-manager.md) and [docs/community.md](docs/community.md). RADIMCOM has no page for the
-new functions yet: they are set over HTTP or MQTT.
+Optional and off: nothing is sent before you register, activate the account and tick *Share*.
+
+- **SETTINGS › NETWORK › COMMUNITY:** registration with a nick (the admin of the server approves it and sends a key), what is
+  shared (position as a locator, exact or hidden; a message; what the VFOs receive), the last message exactly as the members
+  see it, CONNECT / DISCONNECT, new password, deleting the account. Never sent: the e-mail, names of the VFOs, serial
+  numbers and addresses of the sources.
+- **COMMUNITY tab and key:** the members in a list and on a map, with the distance, the time last seen, their VFOs and decoders.
+  Green = a RADIMCOM runs, amber = only a Raspberry Pi runs (**only Pi**), grey = offline.
+- **More devices on one account:** PCs and Raspberry Pis, each with its own state (`now · Pi 2/3`) and block in the details. The
+  name of a PC is in *This PC*; change it when two PCs use one account.
+- **TAKE OVER** sets one of your VFOs as a VFO of a member: you choose the VFO and what to take (frequency, mode, decoder,
+  squelch, gain).
+- Announcements of the admin of the server in the display under the S-meter.
+- The server itself is in [server/](server/README.md) (own MQTT broker, registration, administration).
+- The decoders of RADIMCOM do not send their data yet. A Raspberry Pi joins with its next rtltcp-manager: 1.5.2 still uses the
+  older topics, which the server does not take any more.
+- Cost: nothing while off. Connected, measured without the network: 0.1 ms per 15 s for what 8 VFOs do, 0.16 ms for a message
+  (one per device in 5 minutes), and with the tab open 9 ms for a new list of 500 members, at most every 5 s.
+
+### Raspberry Pi server: rtltcp-manager 1.5.2 (by Brano, PR #27, #28, #29)
+
+See [docs/rtltcp-manager.md](docs/rtltcp-manager.md) and [docs/community.md](docs/community.md). Except for the community mode the
+new functions have no page in RADIMCOM yet: they are set over HTTP or MQTT.
 
 - **Decoders on the Pi:** a dongle can be given to ADS-B (dump1090-mutability), ISM (rtl_433), radiosondes (rs1729) or AIS
   (rtl_ais) instead of rtl_tcp, or to a SPY Server.
 - **MQTT in the LAN:** the state of the server and its dongles, the messages of its decoders, commands, and Home Assistant
   discovery, under `radimcom/v1/lan/rtltcp/<host>`. Off until a broker is set.
-- **Community mode, optional and off by default:** shares what the decoders of the Pi hear with the community MQTT server.
-- **System updates of the Pi** (apt) by a helper with fixed actions and a key. The install script switches them on;
-  `SYSUPDATE=0` before it leaves them off.
+- **Community mode, optional and off by default:** shares what the decoders of the Pi hear with the community MQTT server. Set in
+  the new **Community** row of a server in SETTINGS › RTL_TCP SERVER.
+- **System updates of the Pi** (apt) by a helper with fixed actions and a key, off by default: `SYSUPDATE=1` before the install
+  script switches them on, `enable_sysupdate.sh off` takes them away again with the sudo rule.
 - **Install script for a Raspberry Pi 1 / Zero** (`rpi/install_rtltcp_pi1.sh`).
-- The **UPDATE** key of SETTINGS › RTL_TCP SERVER sends only the manager: for the community mode run the install script again.
+- The **UPDATE** key of SETTINGS › RTL_TCP SERVER sends the community module too. A manager older than 1.5 updates only itself
+  the first time: the key then stays and asks to UPDATE ONCE MORE.
 
 ### CELLS: GSM, LTE and NB-IoT cells
 

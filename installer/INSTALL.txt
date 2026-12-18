@@ -125,11 +125,19 @@ ADS-B
   run off the bottom), a table with a fixed row per value and the COMM-B REGISTERS to open.
 - MESSAGES coloured by type, the Hex column removed.
 - Cost: TX kHz about 0.25 % of one core, the rest below 0.1 %; memory below 1 MB.
-Raspberry Pi server: rtltcp-manager 1.5.2 (by Brano, PR #27)
+COMMUNITY (optional, off: nothing is sent before you register and tick Share)
+- SETTINGS > NETWORK > COMMUNITY: registration with a nick and a key from the admin, what is shared (position as a locator,
+  exact or hidden; a message; what the VFOs receive). Never sent: e-mail, names of the VFOs, serial numbers, addresses.
+- COMMUNITY tab and key: the members in a list and on a map, their VFOs and decoders. Green = a RADIMCOM runs, amber = only
+  a Raspberry Pi runs, grey = offline. More PCs on one account: give each its own name (This PC).
+- TAKE OVER sets one of your VFOs as a VFO of a member: you choose the VFO and what to take.
+- The decoders do not send their data yet; a Raspberry Pi joins with its next rtltcp-manager.
+- Cost: nothing while off; connected a fraction of a ms per 15 s, 9 ms for a new list of 500 members with the tab open.
+Raspberry Pi server: rtltcp-manager 1.5.2 (by Brano, PR #27, #28, #29)
 - A dongle on the Pi can run ADS-B, ISM, radiosondes or AIS there, or a SPY Server; MQTT in the LAN with Home Assistant;
-  optional community mode (off by default); system updates of the Pi (the install script switches them on, SYSUPDATE=0
-  leaves them off); install script for a Pi 1 / Zero. Set over HTTP or MQTT, RADIMCOM has no page for it yet.
-  See docs/rtltcp-manager.md.
+  install script for a Pi 1 / Zero. Set over HTTP or MQTT, RADIMCOM has no page for it yet. See docs/rtltcp-manager.md.
+- Optional community mode (off by default): Community row in SETTINGS > RTL_TCP SERVER; UPDATE sends its module too.
+- System updates of the Pi are off by default (SYSUPDATE=1 before the install script switches them on).
 CELLS (new decoder)
 - DECODERS > UTILITY > CELLS: the GSM, LTE and NB-IoT cells around, from what the base stations broadcast to every phone
   (no calls, no data of users). GSM: operator, LAC, cell id, BSIC, neighbours. LTE: cell id (PCI), width, antennas; the

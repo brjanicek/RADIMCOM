@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/static/settree.css"><!-- SETTINGS as a tree (settree.js) -->
 <link rel="stylesheet" href="/static/tabtree.css"><!-- SATELLITES and DECODERS: a tree of the pages (tabtree.js) -->
 <link rel="stylesheet" href="/static/cod.css"><!-- COMPOSITE DECODER tab (cod.js) -->
+<link rel="stylesheet" href="/static/cmtytab.css"><!-- COMMUNITY tab (cmtytab.js) -->
 <link rel="stylesheet" href="/static/hlstats.css"><!-- HAMLOG › LOG › STATS (hlstats.js) -->
 <link rel="stylesheet" href="/static/ft8logged.css"><!-- FT8: the QSO LOGGED bubble over the map (ft8logged.js) -->
 <link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
@@ -19,6 +20,7 @@
 <link rel="stylesheet" href="/static/afset.css"><!-- AF SETTINGS under TX CONTROL in B (afset.js) -->
 <link rel="stylesheet" href="/static/globe.css"><!-- the decoder maps as a globe (globe.js) -->
 <link rel="stylesheet" href="/static/ft8globe.css"><!-- DECODERS › FT8: the globe of the stations (ft8globe.js) -->
+<link rel="stylesheet" href="/static/community.css"><!-- SETTINGS › COMMUNITY (community.js) -->
 <link rel="stylesheet" href="/static/mqttwx.css"><!-- SETTINGS › MQTT and the weather in the AD (mqttwx.js) -->
 <link rel="stylesheet" href="/static/dvk.css"><!-- DVK key + SETTINGS › TRANSCEIVER › DVK (dvk.js) -->
 <link rel="stylesheet" href="/static/txmon.css"><!-- TX MON key + SETTINGS › FT-897 sub-pages (txmon.js) -->
@@ -85,6 +87,7 @@
         <button class="ad-ok" id="adErrOk" title="Accept the message">OK</button>
       </div>
       <div class="ad-sat" id="adSat" hidden></div>
+      <div class="ad-news" id="adNews" hidden><span class="ad-news-t"><small>COMMUNITY</small><span id="adNewsText"></span></span><button class="ad-ok" id="adNewsOk" title="Read: the announcement goes away here, it stays in the COMMUNITY tab">OK</button></div><!-- an announcement (cmtytab.js) -->
       <div class="ad-rot" id="adRot" hidden title="Rotor of the station (MONITOR in RCTRL › SETTINGS)">
         <span class="ad-rot-v"><span class="ad-rot-tag">ROTOR</span><small>AZ</small><b id="adRotAz">–</b><small>EL</small><b id="adRotEl">–</b></span>
         <span class="ad-rot-tgt" id="adRotTgt"></span>
@@ -281,6 +284,7 @@
       <button id="decKey" class="key" aria-controls="decPane" title="DEC: decoders on/off – shows or hides the DECODERS tab, one page for each decoder (CW, FT8, PACKET, POCSAG, RTTY, SSTV, WEFAX | ACARS, ADS-B, HFDL, VDL2 | AIS | SONDE | ISM); DAB and DSD are modes with their own tabs">DEC</button>
       <button id="comKey" class="key" aria-controls="comPane" title="COM: the COMPOSITE MAP tab – one map with everything that has a position from the decoders running on all VFOs (ADS-B, ACARS / VDL2, HFDL, AIS, SONDE); pick the sources to show. The same aircraft heard by more VFOs or decoders is joined into one">COM</button>
       <button id="codKey" class="key" aria-controls="codPane" title="COD: the COMPOSITE DECODER tab – the decoders of all VFOs joined, a page for each kind (ISM, ADS-B …)">COD</button>
+      <button id="cmtyKeyB" class="key" aria-controls="cmtyPane" title="COMMUNITY: the other stations with RADIMCOM">COMMUNITY</button>
       <button id="atcKey" class="key atc-off" aria-disabled="true" title="ATC – an AI tool for the airband voice: speech recognition (a local Whisper model fine-tuned on ATC radio, it runs on this computer, nothing goes to the internet) turns each transmission into text, finds the callsign in it (ryanair nine zulu zulu → RYR9ZZ) and selects that aircraft on the COMPOSITE map, also when only a part of the callsign was understood.
 
 Works only in AM on the airband (118–137 MHz); elsewhere the key is grey and does nothing. Set the squelch: one transmission = from the squelch opening to its closing.
@@ -346,6 +350,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     <button data-tab="hl" id="hlTab" hidden>HAMLOG</button>
     <button data-tab="com" id="comTab" hidden>COMPOSITE MAP</button>
     <button data-tab="cod" id="codTab" hidden>COMPOSITE DECODER</button>
+    <button data-tab="cmty" id="cmtyTab" hidden>COMMUNITY</button>
     <button data-tab="mem" id="memTab" hidden>MEMORIES</button>
     <button data-tab="recs" id="recsTab" hidden>RECORDINGS</button>
     <button data-tab="scan" id="scanTab" hidden>SCAN <span id="scanTabDot" class="dec-new" hidden>●</span></button>
@@ -1857,6 +1862,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       </div>
     </div>
     <div class="set-pane cod-pane" id="codPane" hidden aria-label="Composite decoder"></div><!-- COMPOSITE DECODER: the pages (cod.js) -->
+    <div class="set-pane cmty-pane" id="cmtyPane" hidden aria-label="Community"></div><!-- COMMUNITY: the members (cmtytab.js) -->
     <div class="set-pane com-pane" id="comPane" hidden aria-label="Composite map">
       <div class="com-srcs" id="comSrcs" hidden></div><!-- the sources: switched in the map settings (Sources) -->
       <div class="com-body"><div id="comMap"></div><div id="comSide" class="com-side"></div></div>
@@ -2312,6 +2318,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" data-set-tab="fr24" role="tab" aria-selected="false" title="The local ADS-B receiver of the station (a Flightradar24 box, a Raspberry Pi with dump1090 / readsb…): its aircraft on the COMPOSITE map and in the ADS-B decoder (FR24)">ADS-B RECEIVER</button>
           <button class="key small" data-set-tab="cal" role="tab" aria-selected="false" title="Meteor showers (IMO) and ham contests (built-in, own, WA7BNM) of the next 12 months">CALENDAR</button>
           <button class="key small" data-set-tab="mqtt" role="tab" aria-selected="false" title="One MQTT connection for the station; MQTT WEATHER: your weather station in the AD under the S-meter">MQTT</button>
+          <button class="key small" data-set-tab="cmty" role="tab" aria-selected="false" title="RADIMCOM community: your account, what the other members see of your station (off by default)">COMMUNITY</button>
           <button class="key small" data-set-tab="rig" role="tab" aria-selected="false" title="The Yaesu FT-897 follows the frequency and mode of a VFO over CAT">FT-897</button>
           <button class="key small" data-set-tab="dvk" role="tab" aria-selected="false" title="DVK – digital voice keyer: the recorded messages the DVK key transmits">DVK</button>
           <button class="key small" data-set-tab="logs" role="tab" aria-selected="false" title="Logs and data files: browse, read, delete, export, import; which logs run; the histories of the maps">DATA/LOG</button>
@@ -3356,6 +3363,57 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               restart). Cost: nothing while no server is set; connected ~0 % CPU, ~2 MB.</p>
           </div>
         </div>
+        <!-- ===== COMMUNITY: the account and what the station shares (community.py, static/community.js) ===== -->
+        <div class="set-panel mqtt-panel cmty-panel" data-set-panel="cmty" role="tabpanel" hidden>
+          <div class="setting">
+            <div class="cmty-top">
+              <div class="sdg-b mqtt-b" id="cmtyAccB">
+                <b><span>ACCOUNT</span><span class="mqtt-st" id="cmtySt">…</span></b>
+                <div class="mqtt-kv" id="cmtyAccKv"></div>
+                <div class="mqtt-form" id="cmtyRegF" hidden>
+                  <label title="Your callsign or a nick: 2 to 16 letters without accents, digits or _. The userid is made of it and of four digits from your locator">Nick <input id="cmtyNick" maxlength="16" spellcheck="false" autocomplete="off"></label>
+                  <label title="Only the admin sees it: for the key and for a lost login">E-mail <input id="cmtyEmail" inputmode="email" maxlength="254" spellcheck="false"></label>
+                  <label title="A few words to the admin (who you are)">Note <input id="cmtyNote" maxlength="300"></label>
+                </div>
+                <div class="mqtt-ctl" id="cmtyRegC" hidden><label title="The terms are below"><input id="cmtyTerms" type="checkbox"> I accept the terms</label>
+                  <button class="key small accent" id="cmtyReg" title="Sends the nick, locator, e-mail and note to the server; the admin decides">REGISTER</button><span class="note" id="cmtyMsg"></span></div>
+                <div class="mqtt-ctl cmty-key" id="cmtyKeyF" hidden><label title="8 characters from the admin, valid 7 days">Key <input id="cmtyKey" maxlength="12" spellcheck="false" autocomplete="off" placeholder="XXXX-XXXX"></label>
+                  <button class="key small accent" id="cmtyAct">ACTIVATE</button></div>
+                <div class="mqtt-ctl cmty-acc" id="cmtyAccC" hidden>
+                  <button class="key small" id="cmtyPw" title="The server makes a new password of the MQTT login; the old one stops working">NEW PASSWORD</button>
+                  <button class="key small" id="cmtyAsk" title="The login does not work: ask the admin for a new key">ASK FOR A KEY</button>
+                  <button class="key small" id="cmtyDel" title="Deletes the account and your data on the server">DELETE</button>
+                  <button class="key small" id="cmtyForget" title="Forgets the application in this RADIMCOM">FORGET</button>
+                  <span class="note" id="cmtyAccMsg"></span></div>
+              </div>
+              <div class="sdg-b mqtt-b" id="cmtyShareB">
+                <b><span>WHAT I SHARE</span><span class="mqtt-st" id="cmtyShareSt"></span></b>
+                <div class="mqtt-form">
+                  <label title="On = the members see you online with the things chosen below. Off = nothing is sent"><input id="cmtyShare" type="checkbox"> Share my station with the community</label>
+                  <label title="On = the COMMUNITY tab shows the other members. Both this and Share off = no connection at all"><input id="cmtyReceive" type="checkbox"> Show me the other members</label>
+                  <label title="Off = you are not in the list of the members; only your userid is sent, without the position, texts and VFOs"><input id="cmtyListed" type="checkbox"> Show me in the list of members</label>
+                  <label title="Frequency, mode, bandwidth, gain, decoders, device and antenna of each VFO. A VFO that follows a satellite is shown only as running"><input id="cmtyVfo" type="checkbox"> Show what my VFOs receive</label>
+                  <label title="What the members see; the exact position never leaves RADIMCOM unless you choose it">Position <select id="cmtyPrec"><option value="grid6">locator, 6 characters (4 × 2.5 km)</option><option value="grid4">locator, 4 characters (100 × 200 km)</option><option value="exact">exact (10 m)</option><option value="hidden">hidden</option></select></label>
+                  <label title="The name of this PC among your devices; the other members see it. Change it only when two of your PCs use one account. A Raspberry Pi names itself Pi-…">This PC <input id="cmtyDev" maxlength="20" spellcheck="false" autocomplete="off" placeholder="radimcom"></label>
+                  <label title="The name of the place, as you want it shown; empty = not sent">Place<input id="cmtyQth" maxlength="60"></label>
+                  <label title="A short text for the others, e.g. what you listen to; empty = not sent">Message <input id="cmtyText" maxlength="140"></label>
+                </div>
+                <div class="mqtt-ctl"><button class="key small accent" id="cmtySave">SAVE</button><span class="note" id="cmtySaveMsg"></span></div>
+              </div>
+              <div class="sdg-b mqtt-b" id="cmtyConnB">
+                <b><span>CONNECTION · LAST MESSAGE</span><span class="mqtt-st" id="cmtyConnSt"></span></b>
+                <div class="mqtt-kv" id="cmtyConnKv"></div>
+                <pre class="cmty-pre" id="cmtySent" title="Exactly what the members see"></pre>
+                <div class="mqtt-ctl" id="cmtyLinkC"><button class="key small" id="cmtyLink"></button><span class="note" id="cmtyLinkMsg"></span></div>
+              </div>
+            </div>
+            <details class="cmty-terms"><summary>TERMS OF THE COMMUNITY SERVER</summary><pre class="cmty-pre" id="cmtyTermsText"></pre></details>
+            <p class="note">Members of the community see each other's stations. Off by default: nothing is sent before you register,
+              activate the account and tick Share. Never sent: your e-mail, names of the VFOs, serial numbers and addresses of the
+              sources. Your PCs and Raspberry Pis use one account; each is a device of it. Settings and login: <code>data\community.json</code>.
+              Cost: nothing while it is off.</p>
+          </div>
+        </div>
         <!-- ===== FT-897: the radio follows a VFO over CAT (rigfollow.py, static/rig.js) ===== -->
         <div class="set-panel rig-panel has-sub" data-set-panel="rig" role="tabpanel" hidden>
           <div class="set-subtabs" role="tablist">
@@ -3851,6 +3909,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/gnssjam.js"></script><!-- ADS-B › GNSS chip and the GNSS JAM layer of the MAP (gnssjam.py) -->
 <script src="/static/fr24.js"></script><!-- SETTINGS › ADS-B RECEIVER, COMPOSITE source FR24, ADS-B FR24 (fr24.py) -->
 <script src="/static/mqttwx.js"></script><!-- SETTINGS › MQTT, the weather in the AD (mqtt.py, mqttwx.py) -->
+<script src="/static/community.js"></script><!-- SETTINGS › COMMUNITY (community.py) -->
+<script src="/static/cmtytab.js"></script><!-- COMMUNITY tab and key (community_users.py, cmtytab.css) -->
 <script src="/static/wxset.js"></script><!-- SETTINGS › WEATHER: MQTT or Open-Meteo in the AD (wxsource.py) -->
 <script src="/static/station.js"></script><!-- SETTINGS › STATION: callsign, operator, QTH, location (station.py) -->
 <script src="/static/acphoto.js"></script><!-- COMPOSITE map: a small photo of the selected aircraft (Planespotters.net) -->

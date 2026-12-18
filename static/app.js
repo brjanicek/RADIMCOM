@@ -3089,7 +3089,10 @@ function dsdAdCall(c) {
 
 function renderAd() {
   const err = adErrors.length > 0, sat = !err && typeof satAdOn === "function" && satAdOn();     // satad.js
-  const rot = !err && !sat && rotorMonOn() && !!adRotInfo;
+  const news = !err && !sat && typeof cmtyAdOn === "function" && cmtyAdOn();   // an announcement of the community (cmtytab.js)
+  $("adNews").hidden = !news;
+  if (news) cmtyAdRender();
+  const rot = !err && !sat && !news && rotorMonOn() && !!adRotInfo;
   $("adSat").hidden = !sat;
   if (sat) satAdRender();
   $("adErr").hidden = !err;
@@ -3111,10 +3114,10 @@ function renderAd() {
       : rotorMoving(i) ? `→ ${Math.round(i.target[0])}° / ${Math.round(i.target[1])}°` : "";
     $("adRotTgt").classList.toggle("bad", bad);
   }
-  const atc = !err && !sat && !rot && typeof atcAdOn === "function" && atcAdOn();   // ATC subtitle (atc.js)
+  const atc = !err && !sat && !news && !rot && typeof atcAdOn === "function" && atcAdOn();   // ATC subtitle (atc.js)
   $("adAtc").hidden = !atc;
   if (atc) atcAdRender(); else $("mfd").classList.remove("atc-x");   // atc-x: the AD opened down for a transmission
-  const dab = !err && !sat && !rot && !atc && !!adDabInfo;
+  const dab = !err && !sat && !news && !rot && !atc && !!adDabInfo;
   $("adDab").hidden = !dab;
   if (dab) {
     const d = adDabInfo, snr = d.snr == null ? null : Number(d.snr);
@@ -3135,7 +3138,7 @@ function renderAd() {
     }
   }
   // DSD: one line per call on air (both DMR time slots under each other), slot 1 first; no call = empty
-  const dsd = !err && !sat && !rot && !atc && !dab && !!adDsdInfo;
+  const dsd = !err && !sat && !news && !rot && !atc && !dab && !!adDsdInfo;
   $("adDsd").hidden = !dsd;
   if (dsd) {
     const d = adDsdInfo, calls = [...d.active].sort((a, b) => (a.slot || 0) - (b.slot || 0)).slice(0, 2);
@@ -3149,10 +3152,10 @@ function renderAd() {
       : "";   // no call on air: the AD stays empty (in DSD mode, not the RDS)
   }
   // MQTT WEATHER last: only when nothing else is shown and the station sends no RDS (mqttwx.js)
-  const wx = !err && !sat && !rot && !atc && !dab && !dsd && $("rds").classList.contains("off") && typeof wxAdOn === "function" && wxAdOn();
+  const wx = !err && !sat && !news && !rot && !atc && !dab && !dsd && $("rds").classList.contains("off") && typeof wxAdOn === "function" && wxAdOn();
   $("adWx").hidden = !wx;
   if (wx) wxAdRender();
-  $("rds").hidden = err || sat || rot || atc || dab || dsd || wx;
+  $("rds").hidden = err || sat || news || rot || atc || dab || dsd || wx;
 }
 
 $("adErrOk").addEventListener("click", () => { adErrors.shift(); renderAd(); });
@@ -4284,8 +4287,8 @@ function restoreBodyTab(keepTab, auto = false) {
   if (auto) { bodyTabGuess = false; setBodyTab("scope", false); return; }   // VFO switch: vfoAutoTab() after its decoders load
   const saved = MAP_ONLY ? "scope" : keepTab || recall(tabKey());
   // DAB / DSD (tabs of a mode): the first state decides, like for a VFO without a saved tab
-  bodyTabGuess = !["dec", "scope", "sat", "set", "mem", "recs", "rot", "scan", "hl", "cod"].includes(saved);
-  setBodyTab((saved === "dec" && decTabShown()) || (saved === "sat" && amsatTabShown()) || (saved === "set" && setTabShown()) || (saved === "mem" && memTabShown()) || (saved === "recs" && recsTabShown()) || (saved === "rot" && rotTabShown()) || (saved === "prop" && propTabShown()) || (saved === "dx" && dxTabShown()) || (saved === "hl" && typeof hlTabShown === "function" && hlTabShown()) || (saved === "scan" && scanTabShown()) ? saved : "scope", !bodyTabGuess);
+  bodyTabGuess = !["dec", "scope", "sat", "set", "mem", "recs", "rot", "scan", "hl", "cod", "cmty"].includes(saved);
+  setBodyTab((saved === "dec" && decTabShown()) || (saved === "sat" && amsatTabShown()) || (saved === "set" && setTabShown()) || (saved === "mem" && memTabShown()) || (saved === "recs" && recsTabShown()) || (saved === "rot" && rotTabShown()) || (saved === "prop" && propTabShown()) || (saved === "dx" && dxTabShown()) || (saved === "hl" && typeof hlTabShown === "function" && hlTabShown()) || (saved === "scan" && scanTabShown()) || (saved === "cmty" && recall("cmtyOn") === "1") ? saved : "scope", !bodyTabGuess);
 }
 
 /** First state of a VFO without a saved tab: if a decoder runs on it, opens DECODERS. */
@@ -4362,6 +4365,7 @@ function setBodyTab(tab, save = true) {
   if (typeof renderHlKey === "function") renderHlKey();   // HAMLOG (hamlog.js)
   if (tab === "hl") setTimeout(hlOpened);
   if (typeof codBodyTab === "function") codBodyTab(tab);   // COMPOSITE DECODER (cod.js)
+  if (typeof cmtyBodyTab === "function") cmtyBodyTab(tab);   // COMMUNITY (cmtytab.js)
   hoverHide();
 }
 
@@ -12455,6 +12459,7 @@ function setSubOpened(name) {
   if (name === "" && !document.querySelector('[data-set-panel="rtl"]').hidden) setTimeout(rtlStart);   // RTL_TCP: no sub-pages
   if (name === "" && !document.querySelector('[data-set-panel="fr24"]').hidden) setTimeout(fr24SetStart);   // ADS-B RECEIVER (fr24.js)
   if (name === "" && !document.querySelector('[data-set-panel="mqtt"]').hidden) setTimeout(mqttSetStart);   // MQTT (mqttwx.js)
+  if (name === "" && !document.querySelector('[data-set-panel="cmty"]').hidden) setTimeout(cmtySetStart);   // COMMUNITY (community.js)
   if (name === "" && !document.querySelector('[data-set-panel="wx"]').hidden) setTimeout(wxSetStart);   // WEATHER (wxset.js)
   if (name === "" && !document.querySelector('[data-set-panel="spy"]').hidden) setTimeout(spyStart);   // SPYSERVER (spyshare.js)
   if (name.startsWith("rig:")) setTimeout(() => { if (!rigTimer) rigSetStart(); });   // FT-897 › CAT / FT8 / AUDIO (rig.js): loaded when opened, not on each sub-page
@@ -21382,7 +21387,9 @@ function rtlCard(x, latest) {
     : `<span class="rtl-tag ${Math.abs(off) > 1 ? "bad" : Math.abs(off) > 0.3 || !st.ntp ? "warn" : "ok"}">${st.ntp ? "NTP SYNCED" : "NO NTP"}</span> ${offTxt}`;
   // version of the server program against the one shipped with this RADIMCOM
   const newer = latest && st.version && rtlVer(latest) > rtlVer(st.version);
-  const ver = `rtltcp-manager ${esc(st.version || "?")}` + (newer ? ` <span class="rtl-tag warn">${esc(latest)} AVAILABLE</span>
+  // a manager before 1.5 updates only itself: the second UPDATE brings community_pi.py
+  const part = !newer && st.community && st.community.available === false;
+  const ver = `rtltcp-manager ${esc(st.version || "?")}` + (newer || part ? ` <span class="rtl-tag warn">${part ? "UPDATE ONCE MORE" : `${esc(latest)} AVAILABLE`}</span>
       ${st.update ? `<button class="key small" data-rtl-update data-server="${esc(x.server)}">UPDATE</button>`
         : '<span class="muted">(UPDATE=0 on the server)</span>'}` : ' <span class="rtl-tag ok">UP TO DATE</span>');
   const vfos = x.vfos || {}, vst = x.vfo_state || {};
@@ -21481,7 +21488,8 @@ async function rtlPost(path, body) {
 // the RADIMCOM community MQTT server; the settings are kept on this PC (rtltcp_community.py) and sent from here
 function rtlCommunityCell(st, x) {
   const esc = rtlEsc, c = st.community;
-  if (!c || c.available === false) return '<span class="muted">needs rtltcp-manager 1.5.2 (UPDATE) with community_pi.py</span>';
+  if (!c) return '<span class="muted">needs rtltcp-manager 1.5.2 (UPDATE)</span>';
+  if (c.available === false) return '<span class="muted">community_pi.py is missing on the server: UPDATE once more</span>';
   const s = c.state || {}, on = c.on && c.server, sv = esc(x.server);
   const txt = !on ? "off" : s.status === "connected" ? `connected to ${c.server}:${c.port} as ${c.userid} · ${(c.decoders || []).join(", ") || "state only"}${c.ctl_enabled ? " · commands on" : ""}`
     : s.status === "error" ? `error: ${s.error}` : (s.status || "?");

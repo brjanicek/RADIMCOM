@@ -100,6 +100,8 @@ def main():
     mqtt.register(app)                      # /api/mqtt: one MQTT connection for the station (SETTINGS › NETWORK › MQTT)
     import mqttwx
     wx = mqttwx.register(app)               # /api/mqtt/weather: MQTT WEATHER (your weather station)
+    import community
+    community.register(app, lambda: src_state["vfos"])   # /api/community: RADIMCOM community (SETTINGS › NETWORK › COMMUNITY)
     import wxsource
     wxsource.register(app, wx)              # /api/weather: the weather in the AD (SETTINGS › WEATHER: MQTT / Open-Meteo)
     import mobile

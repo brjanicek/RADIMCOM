@@ -343,6 +343,20 @@ Airspaces, airports, navaids, reporting points and obstacles drawn on the decode
 | POST | `/api/vectormaps/note` | `{"key": "openaip:<id>", "name", "note"}` stores the own name and note of an object (key `src:srcId` as in `hidden`; both empty removes them) in `data\vectormaps_notes.json` and answers `{"notes": {...}}`; `GET /api/vectormaps` also answers `notes` |
 | POST | `/api/vectormaps/view` | `{"cats": {"kind" or "kind.cat": bool}, "lbl": {kind: bool}, "maxFL", "style", "srcs": {source: bool}, "maps": {id: bool}, "hidden": ["<src>:<srcId>", ...]}` stores what is shown into every map file (only the files that change are rewritten); answers `{"view"}` |
 
+## Community (community.py)
+
+The account and the connection to the community server; its protocol is in [server/README.md](../server/README.md). The POST requests
+work only from the page of this RADIMCOM and answer the same as `GET /api/community`.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/community` | the account, what is shared and the connection; never the password or the token |
+| POST | `/api/community` | what is shared: `share`, `receive`, `listed`, `share_vfo`, `connect` (bool), `prec` (`grid6` / `grid4` / `exact` / `hidden`), `qth`, `msg`, `device` (name of this PC, 1–20 of `A-Z a-z 0-9 _ -`, not `Pi-…`) |
+| GET | `/api/community/info` | the terms of the server |
+| GET | `/api/community/users` | the state; with `?rev=N` of the last answer also the members when something changed. `devs` of a member = its devices: `host`, `pi`, `up`, `ts` |
+| GET | `/api/community/user/<userid>` | one member with `devs` and the `vfos` of each; 404 when not in the list |
+| POST | `/api/community/register`, `activate`, `password`, `ask_key`, `delete`, `forget` | the account |
+
 ## Remote dongle servers (rtltcp)
 
 ### POST /api/rtltcp/community
