@@ -433,6 +433,8 @@ class Ft8Decoder:
         One uint8 per pixel of 2.93 Hz (BinsPerPixel 4: 1024 bytes): dB above the baseline + 10 in 0.25 dB steps; the
         page colours it as CPlotter::draw (with its Gain / Zero). ~0.7 % of one core while someone shows it.
         The coarser _wf_row stays for HUNT."""
+        if self._pg_hop > grid.hop_n:                    # FT8 was off and on: a new grid, its hops count from 0 again
+            self._pg_hop, self._pg_n, self._pg_ptr = grid.hop_n, 0, grid.tfgrid_ptr
         while self._pg_hop + PG_STEP_HOPS <= grid.hop_n:
             self._pg_hop = max(self._pg_hop + PG_STEP_HOPS, grid.hop_n - PG_STEP_HOPS * PG_AVG)   # no catching up
             end = self._pg_hop

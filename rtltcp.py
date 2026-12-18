@@ -338,6 +338,7 @@ class RtlTcpSdr:
 
     has_bias_tee = True
     has_rtl_agc = True
+    _manual_gain = False        # the tuner is in the manual gain mode (set_gain)
 
     def __init__(self, read_samples, addr):
         from sdr import TUNER_MIN_HZ, V4_MIN_HZ
@@ -434,8 +435,11 @@ class RtlTcpSdr:
     def set_gain(self, gain):
         if gain in ("auto", "", None):
             self._cmd(SET_GAIN_MODE, 0)
+            self._manual_gain = False
         else:
-            self._cmd(SET_GAIN_MODE, 1)
+            if not self._manual_gain:                # only once, else a hole in the sound at every step (sdr.RtlSdr.set_gain)
+                self._cmd(SET_GAIN_MODE, 1)
+                self._manual_gain = True
             self._cmd(SET_GAIN, int(round(float(gain) * 10)))
 
     def set_rtl_agc(self, on):

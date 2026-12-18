@@ -16699,6 +16699,7 @@ async function lgShow(path) {
   const f = lgData && lgData.files.find((x) => x.path === path);
   if (!f || !f.view) return;
   $("lgView").hidden = false;
+  $("lgView").parentElement.classList.add("viewing");
   $("lgViewName").textContent = f.name;
   $("lgViewName").title = f.name;
   $("lgViewMeta").textContent = `${recsSize(f.size)} · ${lgTime(f.mtime)}`;
@@ -16734,6 +16735,7 @@ function lgViewRender(toEnd) {
 function lgViewClose() {
   lgViewing = null;
   $("lgView").hidden = true;
+  $("lgView").parentElement.classList.remove("viewing");
   $("lgViewImg").removeAttribute("src");
   lgRender();
 }
@@ -20607,7 +20609,7 @@ init();
     btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (owner === btn && !pop.hidden) hide(); else show(btn); });
     const row = card.firstElementChild && card.firstElementChild.classList.contains("row") ? card.firstElementChild : null;
     if (card.matches(".sdg-b")) card.firstElementChild.append(btn);                    // in the block's title
-    else if (row) { row.classList.add("has-i"); row.append(btn); } else card.append(btn);   // absolute, top right
+    else if (row) { row.classList.add("has-i"); row.append(btn); } else { card.classList.add("with-i"); card.append(btn); }   // absolute, top right
     card.append(box);
   }
 })();

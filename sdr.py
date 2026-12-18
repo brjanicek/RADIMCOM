@@ -328,6 +328,7 @@ class RtlSdr:
 
     has_bias_tee = True
     has_rtl_agc = True
+    _manual_gain = False        # the tuner is in the manual gain mode (set_gain)
 
     def __init__(self, index):
         self.lib = lib = load_lib()
@@ -364,8 +365,13 @@ class RtlSdr:
     def set_gain(self, gain):
         if gain in ("auto", "", None):
             self.lib.rtlsdr_set_tuner_gain_mode(self.dev, 0)
+            self._manual_gain = False
         else:
-            self.lib.rtlsdr_set_tuner_gain_mode(self.dev, 1)
+            # only once: the call sets the tuner to 0 dB until the gain follows, a 22 ms hole in the sound at every step
+            # of AGC+ (measured 2026-12-18)
+            if not self._manual_gain:
+                self.lib.rtlsdr_set_tuner_gain_mode(self.dev, 1)
+                self._manual_gain = True
             self.lib.rtlsdr_set_tuner_gain(self.dev, int(round(float(gain) * 10)))
 
     def set_rtl_agc(self, on):

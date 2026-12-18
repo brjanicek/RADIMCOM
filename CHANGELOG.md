@@ -15,6 +15,12 @@ Test beta (GitHub branch `1.5beta1`; continues 1.4).
   (5 cents, not heard; at most 3 ms a second); only a surplus over 300 ms (after the page was busy) is still cut out.
   After a dropout the buffer shrinks back by 30 ms per 10 s (was 50), as fast as the surplus is played away. Checked in
   Chrome on WFM: a surplus of 150 ms played away in ~80 s with no cut and no dropout; the skips are gone on the air.
+- **A 22 ms hole in the sound at every gain step of AGC+** (RTL-SDR over USB and rtl_tcp): each step switched the tuner to
+  the manual gain mode again, which sets it to 0 dB until the new gain follows. The mode is now set only once. Measured
+  over USB: 8 gain steps, 8 holes of 20–22 ms before, none now; not tried on a real rtl_tcp server yet.
+- **FT8: the audio waterfall stopped** after FT8 was switched off and on.
+- **The page needs less CPU with the FT8 table open:** some style rules made the browser compute the styles of the whole
+  page again at every text it wrote (~27 ms each time, now 0.2–1.3 ms; 35 % → 9 % of the page's main thread).
 - **Tooltips of the AUDIO LATENCY block blinked black and white** over a part of the bar, a chip or BUFFER: the block's
   own title was set back every second and the browser showed it too.
 - **FT-897: CAT did not connect in packet mode** when the radio reports the mode as `FC` (seen on 70 cm); it is read as PKT.

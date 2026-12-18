@@ -98,6 +98,8 @@ Fixes
 - Audio skipped now and then (heard on FM broadcast): a surplus of queued sound was cut out every few tens of seconds
   when the sound card's clock runs a little slower than the server's. Now it is played away up to 0.3 % faster (not
   heard); only a surplus over 300 ms (after the page was busy) is still cut out.
+- No more 22 ms hole in the sound at every gain step of AGC+ (RTL-SDR over USB and rtl_tcp).
+- FT8: the audio waterfall goes on after FT8 is switched off and on. The page needs less CPU with the FT8 table open.
 - Tooltips of the AUDIO LATENCY block no longer blink black and white.
 - FT-897: CAT connects also in packet mode reported as FC. P25: the signalling of a trunked site is no longer a call.
 - SpyServer: no flat spectrum after tuning away. VDL2: the error shows why dumpvdl2 ended.

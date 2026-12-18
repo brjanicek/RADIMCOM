@@ -2312,7 +2312,7 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .set-audio .set-chain > .set-dyn { flex-basis: 300px; }
 .set-audio .set-chain > .set-alc { flex-basis: 250px; }
 .no-blk .setting[data-blk] > .set-i { right: 6px; }
-.no-blk .setting[data-blk]:has(> .set-i) > :first-child { padding-right: 26px; }
+.no-blk .setting[data-blk].with-i > :first-child { padding-right: 26px; }
 .dongle-list { width: 100%; border-collapse: collapse; font-size: 12px; }
 .dongle-list th { text-align: left; color: var(--muted); font-weight: normal; padding: 3px 6px; border-bottom: 1px solid var(--line); }
 .dongle-list td { padding: 4px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -2368,10 +2368,12 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .set-panel .setting input[type=range]::-moz-range-thumb { background: var(--bc); }
 .set-panel .setting input[type=range]::-webkit-slider-runnable-track { background: color-mix(in srgb, var(--bc) 25%, var(--line2)); }
 .set-subpanel .setting[data-blk]::after { background: var(--bc); }
-/* the "i" left of the block number when the card has one */
+/* the "i" left of the block number when the card has one. The class with-i (app.js setInfoIcons), not :has(> .set-i):
+ * with ":has(…) > :first-child" each text written anywhere in SETTINGS made the browser compute the styles of the whole
+ * page again (~27 ms with a full FT8 table, many times a second: the sound and the S-meter stuttered) */
 .setting[data-blk] > .set-i { right: 32px; }
-.set-panel .setting:has(> .set-i) > :first-child { padding-right: 26px; }
-.set-subpanel .setting[data-blk]:has(> .set-i) > :first-child { padding-right: 56px; }
+.set-panel .setting.with-i > :first-child { padding-right: 26px; }
+.set-subpanel .setting[data-blk].with-i > :first-child { padding-right: 56px; }
 .set-i { flex: none; width: 16px; height: 16px; padding: 0; border: 1px solid var(--line2); border-radius: 50%; background: none; cursor: help;
   font: italic 700 10px/14px Georgia, "Times New Roman", serif; color: var(--muted); text-align: center; }
 .set-i:hover, .set-i.open { color: var(--yellow); border-color: var(--yellow); }
@@ -4223,12 +4225,12 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
 .lg-split { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; min-width: 0; }
 /* the viewer beside the list (the list keeps room for the names), never wider than the page; both as high as the
    room left down to the bottom of the window (--lg-h, set by the script), each scrolls by itself */
-.lg-split:has(.lg-view:not([hidden])) { grid-template-columns: minmax(500px, 1fr) minmax(0, 1fr); }
+.lg-split.viewing { grid-template-columns: minmax(500px, 1fr) minmax(0, 1fr); }   /* viewing: app.js lgShow; not :has(), see .with-i */
 .lg-table.no-dirs th:nth-child(4), .lg-table.no-dirs td:nth-child(4) { display: none; }   /* Files: only for folders */
-.lg-split:has(.lg-view:not([hidden])) .lg-table :is(th, td):nth-child(6) { display: none; }   /* Changed: in the viewer's head */
+.lg-split.viewing .lg-table :is(th, td):nth-child(6) { display: none; }   /* Changed: in the viewer's head */
 .lg-table td, .lg-table th { padding-left: 6px; padding-right: 6px; }
 .lg-view-meta { color: var(--muted); font-size: 11px; white-space: nowrap; }
-@media (max-width: 1100px) { .lg-split:has(.lg-view:not([hidden])) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .lg-split.viewing { grid-template-columns: minmax(0, 1fr); } }
 .lg-list { min-width: 0; overflow: auto; max-height: var(--lg-h, 60vh); border: 1px solid var(--line); border-radius: 4px; }
 .lg-table td.file { max-width: 0; width: 100%; min-width: 35ch; }   /* the room left, at least the longest names
    (sstv_YYYYMMDD_HHMMSS_ScottieS2.png = 34); longer ones cut with … (whole in the tooltip) */
