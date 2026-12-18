@@ -142,7 +142,9 @@ class HamlogTest(unittest.TestCase):
         p = mock.patch.object(hamlog, "qsl_download", lambda which: inbox.append(which))
         p.start()
         self.addCleanup(p.stop)
-        with mock.patch.object(hamlog, "eqsl_upload_one", up), mock.patch.object(hamlog.time, "sleep", lambda s: None):
+        # only the "time" of hamlog: time.sleep itself is shared, without it the threads left by other tests spin
+        no_wait = mock.Mock(wraps=time, sleep=lambda s: None)
+        with mock.patch.object(hamlog, "eqsl_upload_one", up), mock.patch.object(hamlog, "time", no_wait):
             res = hamlog.eqsl_upload_round()
             self.assertEqual(inbox, ["eqsl"])                        # the inbox first (never downloaded before)
             self.assertEqual([c for c, _ in sent], ["OK1AA", "OK1BB", "OK1CC"])
