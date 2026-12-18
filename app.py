@@ -2671,6 +2671,22 @@ def api_rtltcp_update():
     return jsonify(res), (200 if res.get("ok") else 502)
 
 
+@app.route("/api/rtltcp/community", methods=["POST"])
+def api_rtltcp_community():
+    """{"server": …, "action": "get" | "send" | "off", "settings": {…}}: the optional community mode of an rtltcp-manager
+    (1.5.2+, rtltcp_community.py): "get" gives the saved settings (no password), "send" saves and sends them (the server
+    shares its decoders with the community server), "off" switches it off."""
+    rtltcp, args, err = _rtltcp_post("community")
+    if err:
+        return err
+    import rtltcp_community
+    action = str(args[1].get("action", ""))
+    if action == "get":
+        return jsonify(rtltcp_community.public())
+    res = rtltcp_community.apply(args[0], action, args[1].get("settings"))
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
 @app.route("/api/rtltcp/power", methods=["POST"])
 def api_rtltcp_power():
     """{"server": "192.168.1.50", "action": "reboot" | "poweroff"}: only for a server in vfos.json."""

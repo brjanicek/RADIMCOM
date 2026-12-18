@@ -284,7 +284,14 @@ def server_update(server):
     version, code = latest_manager()
     if not code:
         return {"error": "rpi/rtltcp_manager.py not found in RADIMCOM"}
-    return _post(server, "/update", {"code": code}, timeout=15)
+    body = {"code": code}
+    try:                                       # 1.5.2: the optional community mode travels with the manager
+        import os
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rpi", "community_pi.py"), encoding="utf-8") as f:
+            body["files"] = {"community_pi.py": f.read()}
+    except OSError:
+        pass
+    return _post(server, "/update", body, timeout=15)
 
 
 def server_power(server, action):

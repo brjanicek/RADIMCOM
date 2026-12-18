@@ -21451,6 +21451,7 @@ function rtlCard(x, latest) {
         <span>Power</span><span>${power}</span>
         <span>Time</span><span>${timeTag}</span>
         <span>Software</span><span>${ver}</span>
+        <span>Community</span><span>${rtlCommunityCell(st, x)}</span>
       </div>
       <div class="rtl-charts">${charts}</div>
     </div>
@@ -21476,6 +21477,73 @@ async function rtlPost(path, body) {
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 }
+// Community of a server (rtltcp-manager 1.5.2+, optional, off by default): it shares ADS-B / ISM / radiosonde data and its state with
+// the RADIMCOM community MQTT server; the settings are kept on this PC (rtltcp_community.py) and sent from here
+function rtlCommunityCell(st, x) {
+  const esc = rtlEsc, c = st.community;
+  if (!c || c.available === false) return '<span class="muted">needs rtltcp-manager 1.5.2 (UPDATE) with community_pi.py</span>';
+  const s = c.state || {}, on = c.on && c.server, sv = esc(x.server);
+  const txt = !on ? "off" : s.status === "connected" ? `connected to ${c.server}:${c.port} as ${c.userid} · ${(c.decoders || []).join(", ") || "state only"}${c.ctl_enabled ? " · commands on" : ""}`
+    : s.status === "error" ? `error: ${s.error}` : (s.status || "?");
+  return `<span class="rtl-comm-txt ${on && s.status === "connected" ? "" : "muted"}" title="${esc(txt)}">${esc(txt)}</span>
+    <button class="key small" data-rtl-comm="dialog" data-server="${sv}" title="Share what this server decodes with the RADIMCOM community (optional, off by default)">${on ? "SETTINGS" : "SET UP"}</button>`
+    + (on ? ` <button class="key small" data-rtl-comm="off" data-server="${sv}">OFF</button>` : "");
+}
+const rtlCommunityPost = (server, action, settings) => rtlPost("/api/rtltcp/community", { server, action, settings });
+async function rtlCommunityDialog(server, st) {
+  const esc = rtlEsc;
+  let d = {};
+  try { d = await rtlCommunityPost(server, "get"); } catch (e) { /* first time: empty form */ }
+  const cur = (st && st.community) || {};
+  const v = (k, dflt = "") => esc(d[k] ?? cur[k] ?? dflt);
+  const dec = new Set(d.decoders || cur.decoders || []);
+  const box = document.createElement("div");
+  box.className = "rtl-comm-back";
+  box.innerHTML = `<div class="rtl-comm-win"><div class="rtl-comm-title">COMMUNITY · ${esc(server)}</div>
+    <div class="rtl-comm-grid">
+      <label>Server</label><input id="rcServer" value="${v("server")}" placeholder="community broker">
+      <label>Port</label><input id="rcPort" type="number" value="${v("port", 8883)}">
+      <label>TLS</label><span><input id="rcTls" type="checkbox" ${(d.tls ?? true) ? "checked" : ""}> verify certificate <input id="rcVerify" type="checkbox" ${(d.tls_verify ?? true) ? "checked" : ""}></span>
+      <label>User</label><input id="rcUser" value="${v("user")}" autocomplete="off">
+      <label>Password</label><input id="rcPass" type="password" autocomplete="new-password" placeholder="${d.has_password ? "(kept)" : ""}">
+      <label>User ID</label><input id="rcUid" value="${v("userid")}" placeholder="Nick-1234">
+      <label>Locator</label><input id="rcGrid" value="${v("grid6")}" placeholder="JN88WQ" maxlength="6">
+      <label>Precision</label><select id="rcPrec">${["grid6", "grid4", "hidden"].map((p) => `<option ${((d.prec || cur.prec || "grid6") === p) ? "selected" : ""}>${p}</option>`).join("")}</select>
+      <label>Decoders</label><span>${["adsb", "ism", "sonde"].map((k) => `<label class="rtl-comm-ck"><input type="checkbox" data-rc-dec="${k}" ${dec.has(k) ? "checked" : ""}> ${k.toUpperCase()}</label>`).join(" ")}</span>
+      <label>Commands</label><span><input id="rcCtl" type="checkbox" ${(d.ctl_enabled ?? cur.ctl_enabled) ? "checked" : ""}> allow start / stop / set from the community (never reboot or power off)</span>
+    </div>
+    <div class="rtl-comm-msg muted small" id="rcMsg">Nothing is shared until you press SEND. The local MQTT of this server is never sent.</div>
+    <div class="rtl-btns"><button class="key small" id="rcSend">SEND</button><button class="key small" id="rcCancel">CLOSE</button></div></div>`;
+  document.body.appendChild(box);
+  const $q = (id) => box.querySelector("#" + id);
+  $q("rcCancel").onclick = () => box.remove();
+  $q("rcSend").onclick = async () => {
+    const btn = $q("rcSend");
+    btn.disabled = true;
+    $q("rcMsg").textContent = "sending…";
+    try {
+      await rtlCommunityPost(server, "send", {
+        server: $q("rcServer").value.trim(), port: +$q("rcPort").value || 0, tls: $q("rcTls").checked, tls_verify: $q("rcVerify").checked,
+        user: $q("rcUser").value.trim(), password: $q("rcPass").value, userid: $q("rcUid").value.trim(), grid6: $q("rcGrid").value.trim(),
+        prec: $q("rcPrec").value, decoders: [...box.querySelectorAll("[data-rc-dec]")].filter((i) => i.checked).map((i) => i.dataset.rcDec),
+        ctl_enabled: $q("rcCtl").checked });
+      rtl.at = 0;
+      box.remove();
+    } catch (e) { $q("rcMsg").textContent = e.message; btn.disabled = false; }
+  };
+}
+$("rtlServers").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-rtl-comm]");
+  if (!b) return;
+  const server = b.dataset.server;
+  if (b.dataset.rtlComm === "dialog") {
+    const x = ((rtl.data || {}).servers || []).find((q) => q.server === server);
+    rtlCommunityDialog(server, x && x.status);
+  } else {
+    b.disabled = true;
+    rtlCommunityPost(server, "off").then(() => { rtl.at = 0; }).catch((err) => { alert(`${server}: ${err.message}`); b.disabled = false; });
+  }
+});
 $("rtlServers").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-rtl-power],[data-rtl-restart],[data-rtl-update]");
   if (!b) return;
