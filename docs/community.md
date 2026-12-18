@@ -29,6 +29,15 @@ curl -H "Content-Type: application/json" -d '{"on": true, "server": "broker.exam
   "userid": "Dano-1459", "grid6": "JN88WQ", "decoders": ["adsb", "ism"]}' http://<pi>:1233/community
 ```
 
+## In RADIMCOM
+
+SETTINGS › RTL_TCP SERVER › the card of the server has a **Community** row (needs rtltcp-manager 1.5.2 with `community_pi.py`;
+UPDATE brings both). It shows *off*, or the state (connected to server:port as userid, the decoders, *commands on*). **SET UP** /
+**SETTINGS** opens the form and **SEND** saves it and sends it to the server, which switches the community on; **OFF** switches it
+off. The settings are kept once on this PC in `data\rtltcp_community.json` (the password never goes back to the page), so several
+servers share one account. Nothing runs on the PC for it: a small file and one HTTP POST per click. The HTTP side is
+`POST /api/rtltcp/community` ([API](../API/API.md)).
+
 ## Cost
 
 Off: one sleeping thread, no socket, the hooks of the decoders return at once. On: one MQTT connection and one thread; a message
