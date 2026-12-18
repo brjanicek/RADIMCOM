@@ -1,5 +1,5 @@
 #!/bin/bash
-# rtltcp-sys: the system actions rtltcp-manager may run as root (RADIMCOM › SETTINGS › REMOTE DONGLES › UPDATES).
+# rtltcp-sys: the system actions rtltcp-manager may run as root (POST /sys/... of the manager, switched on by enable_sysupdate.sh).
 # Installed root-owned as /usr/local/sbin/rtltcp-sys (the service user cannot change it); sudoers allows the service
 # user exactly these calls. Fixed actions only: nothing from the network reaches a shell here.
 #   check    apt-get update, then a simulated upgrade: how many packages, how much to download (nothing installed)
