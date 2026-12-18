@@ -8000,7 +8000,7 @@ function sondePopup(s) {
   else if (s.cal_n != null && s.type === "RS41") lines.push(`<span class="muted">temperature: calibration ${s.cal_n}/51</span>`);
   if (s.dist != null) lines.push(`${s.dist.toFixed(1)} km, azimuth ${Math.round(s.az)}°, elevation ${s.el.toFixed(1)}°`);
   lines.push(escHtml(sondeState(s)) + (s.max_alt != null ? ` · highest ${sondeAlt(s.max_alt)} m` : ""));
-  lines.push(`last frame ${aisUtc(s.last)} UTC · ${s.n} frames · <a href="https://sondehub.org/${encodeURIComponent(s.serial)}" target="_blank" rel="noopener">SondeHub</a>`);
+  lines.push(`last frame ${aisUtc(s.last)} UTC${s.n != null ? ` · ${s.n} frames` : ""} · <a href="https://sondehub.org/${encodeURIComponent(s.serial)}" target="_blank" rel="noopener">SondeHub</a>`);
   return lines.join("<br>");
 }
 
@@ -17759,7 +17759,9 @@ function mapOnlySetup() {
     box.hidden = false;
     box.classList.add("map-only-box");
     document.body.classList.add("map-only");
-    document.title = "Composite map · RADIMCOM";
+    const cat = new URLSearchParams(location.search).get("cat");   // the map of a COMPOSITE DECODER page
+    if (["air", "sonde", "ship"].includes(cat)) { comCat = cat; box.dataset.cat = cat; }
+    document.title = `${({ air: "ADS-B", sonde: "Radiosonde", ship: "AIS" })[comCat] || "Composite"} map · RADIMCOM`;
     bodyTab = "com";
     comShown(true);
     return;
@@ -17785,7 +17787,7 @@ function mapViewKeep(map, kind) {
   if (v) map.setView([v.lat, v.lon], v.z, { animate: false });
   map.on("moveend", () => {
     const c = map.getCenter();
-    store(`mapView.${kind}`, JSON.stringify({ lat: +c.lat.toFixed(5), lon: +c.lng.toFixed(5), z: map.getZoom() }));
+    store(`mapView.${kind === "com" && comCat ? `cod_${comCat}` : kind}`, JSON.stringify({ lat: +c.lat.toFixed(5), lon: +c.lng.toFixed(5), z: map.getZoom() }));
   });
 }
 
@@ -17815,7 +17817,7 @@ const comShareTr = new Map();   // hex -> [[lat, lon, t]…] of the last 15 minu
 async function comShareLoad(force) {
   await comShareAisLoad(force);
   await comShareShLoad(force);
-  if (!mapOpts.shAfi) return;
+  if (!mapOpts.shAfi || !comCatOk("air")) return;
   if (!force && Date.now() - comShareAt < mapOpts.shInt * 1000) return;
   comShareAt = Date.now();
   try {
@@ -17838,7 +17840,7 @@ async function comShareLoad(force) {
 }
 /** Ships around the station from aisstream.io (the server keeps the WebSocket while windows ask). */
 async function comShareAisLoad(force) {
-  if (!mapOpts.shAis) return;
+  if (!mapOpts.shAis || !comCatOk("ship")) return;
   if (!force && Date.now() - comShareAisAt < 10000) return;
   comShareAisAt = Date.now();
   try {
@@ -17848,7 +17850,7 @@ async function comShareAisLoad(force) {
 }
 /** Radiosondes around the station from SondeHub (open data; the server asks at most every 15 s). */
 async function comShareShLoad(force) {
-  if (!mapOpts.shSh) return;
+  if (!mapOpts.shSh || !comCatOk("sonde")) return;
   if (!force && Date.now() - comShareShAt < 20000) return;
   comShareShAt = Date.now();
   try {
@@ -17858,10 +17860,10 @@ async function comShareShLoad(force) {
 }
 /** The SondeHub radiosondes that pass the filter, as items of the COMPOSITE feed (records as the SONDE decoder makes them). */
 function comShareShItems() {
-  if (!mapOpts.shSh) return [];
+  if (!mapOpts.shSh || !comCatOk("sonde")) return [];
   const o = mapOpts, local = new Set(), now = Date.now() / 1000;
-  if (o.shShNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (i.sonde && i.sonde.serial) local.add(String(i.sonde.serial));
-  const list = comShareSh.sondes.filter((x) => !local.has(String(x.serial)) && (!o.shShFlying || (now - x.t < 600 && (x.alt || 0) > 500)));
+  if (o.shShNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src)) && i.sonde && i.sonde.serial) local.add(comSondeSn(i.sonde.serial));
+  const list = comShareSh.sondes.filter((x) => !local.has(comSondeSn(x.serial)) && (!o.shShFlying || (now - x.t < 600 && (x.alt || 0) > 500)));
   comShareSh.shown = list.length;
   return list.map((x) => {
     const tr = x.trail || [], top = tr.reduce((m, p) => (p[2] > m ? p[2] : m), x.alt || 0);
@@ -17875,9 +17877,9 @@ function comShareShItems() {
 }
 /** The aisstream ships that pass the filter, as items of the COMPOSITE feed (ship records as the AIS decoder makes them). */
 function comShareAisItems() {
-  if (!mapOpts.shAis) return [];
+  if (!mapOpts.shAis || !comCatOk("ship")) return [];
   const o = mapOpts, q = mapQthV, local = new Set(), now = Date.now() / 1000;
-  if (o.shAisNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (i.ship && i.ship.mmsi) local.add(String(i.ship.mmsi));
+  if (o.shAisNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src)) && i.ship && i.ship.mmsi) local.add(String(i.ship.mmsi));
   let list = comShareAis.ships.filter((x) => x.lat != null && !local.has(String(x.mmsi)) && (!o.shAisMoving || (x.sog != null && x.sog >= 0.5)));
   if (q) {
     const lim = o.shAisDist * 1.852;
@@ -17896,9 +17898,9 @@ function comShareAisItems() {
 }
 /** The adsb.fi aircraft that pass the filter, as items of the COMPOSITE feed. */
 function comShareItems() {
-  if (!mapOpts.shAfi) return [];
+  if (!mapOpts.shAfi || !comCatOk("air")) return [];
   const o = mapOpts, q = mapQthV, local = new Set();
-  if (o.shNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (i.air && i.air.hex) local.add(String(i.air.hex).toUpperCase());
+  if (o.shNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src)) && i.air && i.air.hex) local.add(String(i.air.hex).toUpperCase());
   let list = comShare.ac.filter((a) => {
     const hex = String(a.hex || "").toUpperCase(), gnd = a.alt_baro === "ground", alt = typeof a.alt_baro === "number" ? a.alt_baro : null;
     if (!/^[0-9A-F]{6}$/.test(hex) || local.has(hex) || (a.seen_pos || 0) > 60) return false;
@@ -17923,6 +17925,10 @@ const COM_GND_ZOOM = 11;   // aircraft on the ground shown from this zoom on (an
 let comMap = null, comLayers = null, comTimer = null, comFeeds = new Map(), comFitted = !!mapViewSaved("com");
 let comOff = new Set((recall("comOff") || "").split(",").filter(Boolean));   // "A:vdl2" … switched off by the user
 let comMerged = [], comDrawn = [], comMarks = new Map();
+// the map of a COMPOSITE DECODER page (cod_map.js) shows one kind only: "air" | "sonde" | "ship"; null = everything
+var comCat = null;
+const comCatOk = (k) => !comCat || comCat === k;
+const comSrcOff = (k) => !comCat && comOff.has(k);   // one kind: its sources are those of the decoder page
 // the sources switched off: kept in the browser for every window of the address (also the map alone in a new tab)
 function comOffSave() { try { localStorage.setItem("comOff", [...comOff].join(",")); } catch { /* this page only */ } }
 window.addEventListener("storage", (e) => {   // switched in another window
@@ -17933,10 +17939,10 @@ window.addEventListener("storage", (e) => {   // switched in another window
 });   // … and the marks on the map by object id   // all joined objects / those on the map now
 
 function comShown(open) {
-  if (open && !comTimer) {
+  if ((open || comCat) && !comTimer) {
     comPoll();
     comTimer = setInterval(comPoll, COM_POLL_MS);
-  } else if (!open && comTimer) {
+  } else if (!open && !comCat && comTimer) {
     clearInterval(comTimer);
     comTimer = null;
   }
@@ -17949,9 +17955,13 @@ async function comPoll() {
     try { return [v.name, await satFetch("/api/positions", undefined, v.base)]; } catch { return [v.name, null]; }
   }));
   const got = await (comFeeds.size ? all : busy("com", all));   // the first read (6 h history) takes a while
-  comFeeds = new Map(got.filter(([, d]) => d));
-  const f24 = await fr24ComFeed();   // the ADS-B RECEIVER (fr24.js), when set up
-  if (f24) comFeeds.set("~fr24", f24);
+  const feeds = new Map(got.filter(([, d]) => d));   // put together here, shown only when whole and filtered
+  const f24 = comCatOk("air") && typeof fr24ComFeed === "function" ? await fr24ComFeed() : null;   // the ADS-B RECEIVERS (fr24.js, loads after app.js: not yet at the first poll), when set up
+  if (f24) feeds.set("~fr24", f24);
+  if (comCat !== "air" && typeof piComFeeds === "function") for (const [k, f] of await piComFeeds()) feeds.set(k, f);   // sondes and ships of the Pi decoders (cod_pi.js)
+  if (comCat && typeof codMapCat === "function") codMapCat(feeds);   // one kind only (cod_map.js)
+  if (typeof codMapFilter === "function") codMapFilter(feeds);   // a source switched off in the COMPOSITE DECODER adds nothing to the map (cod_pi.js)
+  comFeeds = feeds;
   await comShareLoad();
   renderComSrcs();
   await renderComMap();
@@ -17968,7 +17978,7 @@ function renderComSrcs() {
       b.className = "key small" + (comOff.has(k) ? "" : " on");
       b.dataset.k = k;
       b.style.setProperty("--sc", (COM_SRC[src] || ["", "#fff"])[1]);
-      b.textContent = `${vfo && vfo[0] !== "~" ? `VFO ${vfo} · ` : ""}${(COM_SRC[src] || [src.toUpperCase()])[0]} (${n})${hist ? " · history" : ""}`;
+      b.textContent = `${vfo && vfo[0] !== "~" ? `VFO ${vfo} · ` : vfo.startsWith("~pi ") ? `${vfo.split(" ")[1]} · ` : ""}${(COM_SRC[src] || [src.toUpperCase()])[0]} (${n})${hist ? " · history" : ""}`;
       b.title = hist ? "This decoder does not run now: the positions it saw in the last 6 hours (history kept over a server restart)"
         : "Positions of this decoder: live + what it saw in the last 6 hours (history kept over a server restart)";
       btns.push(b);
@@ -18024,9 +18034,11 @@ function comKm(a, b) {
 /** The items of the switched-on sources, the same object joined. Aircraft are joined by ICAO hex, registration,
  *  flight number (IATA and ICAO forms) or an uncommon squawk seen near in place and time; ships and sondes by
  *  source + id. The newest position wins; the trails are joined by time. */
+/** The serial of a radiosonde without the type the local decoder puts in front ("M20-507-2-02978" = SondeHub "507-2-02978"). */
+const comSondeSn = (sn) => String(sn || "").trim().toUpperCase().replace(/^(?:M10|M20|RS41|RS92|DFM|IMS100|IMET)[-_ ]/, "");
 function comMerge() {
   const list = [];
-  for (const [vfo, d] of comFeeds) for (const i of d.items) if (!comOff.has(comKey(vfo, i.src))) list.push({ vfo, i });
+  for (const [vfo, d] of comFeeds) for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src))) list.push({ vfo, i });
   for (const i of comShareItems()) list.push({ vfo: "~share", i });   // Sharing (adsb.fi), filtered
   for (const i of comShareAisItems()) list.push({ vfo: "~share", i });   // Sharing (aisstream), filtered
   for (const i of comShareShItems()) list.push({ vfo: "~share", i });   // Sharing (SondeHub), filtered
@@ -18044,6 +18056,10 @@ function comMerge() {
   const byKey = new Map(), sq = [];
   list.forEach(({ i }, k) => {
     const a = i.air;
+    // a radiosonde by its serial, a ship by its MMSI: the same one from a local decoder and from sharing = one object
+    const other = i.sonde && comSondeSn(i.sonde.serial).length >= 4 ? ["sn:" + comSondeSn(i.sonde.serial), "serial"]
+      : i.ship && i.ship.mmsi ? ["mmsi:" + i.ship.mmsi, "MMSI"] : null;
+    if (other) { if (byKey.has(other[0])) join(byKey.get(other[0]), k, other[1]); else byKey.set(other[0], k); }
     if (!a) return;
     const hex = /^[0-9A-F]{6}$/i.test(a.hex || "") ? a.hex.toUpperCase() : /^[0-9A-F]{6}$/i.test(i.id) ? i.id.toUpperCase() : "";
     const reg = String(a.reg || "").toUpperCase().replace(/[\s.-]/g, "");
@@ -18125,7 +18141,7 @@ function comPartsHtml(m, bare) {   // bare: without its heading (in a details of
     const ids = [p.flight, p.reg, p.hex && /^[0-9A-F]{6}$/i.test(p.hex) ? p.hex.toUpperCase() : "", p.squawk && `sq ${p.squawk}`]
       .filter((x, k, a) => x && a.indexOf(x) === k);
     const sn = (COM_SRC[p.src] || [p.src])[0];
-    return `<tr><td>${p.vfo === "~share" ? "Sharing" : p.vfo === "~fr24" ? "Local" : p.vfo ? `VFO ${esc(p.vfo)}` : ""}</td><td title="${esc(sn)}"><b style="color:${(COM_SRC[p.src] || ["", "#fff"])[1]}">${esc(sn)}</b></td>` +
+    return `<tr><td>${p.vfo === "~share" ? "Sharing" : String(p.vfo).startsWith("~") ? "Remote" : p.vfo ? `VFO ${esc(p.vfo)}` : ""}</td><td title="${esc(sn)}"><b style="color:${(COM_SRC[p.src] || ["", "#fff"])[1]}">${esc(sn)}</b></td>` +
       `<td>${esc(ids.join(" · ") || p.label || p.id)}${p.n ? ` · ${p.n} msgs` : ""}</td><td title="${p.hist ? "from the history" : ""}">${hfdlUtc(p.t)}${p.hist ? " (history)" : ""}</td></tr>`;
   }).join("");
   const how = parts.length > 1 ? `joined by ${esc((m.joined || []).join(", ") || "?")}` : "one record, nothing joined";
@@ -18200,7 +18216,7 @@ function comTrackMenu(id, ev) {
   const m = comMerged.find((x) => x.id === id), box = document.fullscreenElement || (document.body.classList.contains("map-only") && $("comPane")) || document.body;   // fixed to the window (a tab: the page, a pane with a transform would move it; the map alone: its box, the rest of the page is hidden)
   if (!m) return;
   const t = comTrk.get(id) || {}, pre = m.sonde ? "s_" : m.ship ? "w_" : "";
-  const g = id === comSel || comMultiHas(id) ? true : m.srcs.every((x) => COM_SHARED.has(x)) ? "Shr" : false, def = (k) => mapOpts[pre + k + mapG(g)];
+  const g = comGroup(m, id === comSel || comMultiHas(id)), def = (k) => mapOpts[pre + k + mapG(g)];
   const lblOn = t.lbl != null ? t.lbl : def("lblShow") !== false;
   const opt = (list, cur, txt, d) => `<option value=""${cur == null ? " selected" : ""}>default (${escHtml(txt(d))})</option>` +
     list.map((v) => `<option value="${escHtml(String(v))}"${cur != null && String(cur) === String(v) ? " selected" : ""}>${escHtml(txt(v))}</option>`).join("");
@@ -18313,7 +18329,7 @@ const comGoneAt = new Map();
 let comPruneAt = 0;
 function comPrune() {
   const now = Date.now();
-  if (now - comPruneAt < 60000 || !comMap) return;
+  if (now - comPruneAt < 60000 || !comMap || comCat) return;   // one kind shown: the others are not gone
   comPruneAt = now;
   const ids = new Set(comMerged.map((m) => m.id)), offs = mapLblOffs(comMap);
   let trk = false, off = false;
@@ -18332,10 +18348,10 @@ function comPrune() {
 
 // ----- the bars over the bottom of the map: Tracks (the labels of all tracks) above Tracker (the view); each folds to
 // the left into its name and opens over the whole width of the map (remembered)
-const COM_BARS = [["tracks", "Tracks"], ["tracker", "Tracker"], ["maps", "Maps"], ["stca", "STCA"]];   // Maps: the map memories (mapmemo.js); STCA: stca.js
+const COM_BARS = [["srcs", "Sources"], ["tracks", "Tracks"], ["tracker", "Tracker"], ["maps", "Maps"], ["stca", "STCA"]];   // Maps: the map memories (mapmemo.js); STCA: stca.js
 try { localStorage.removeItem("comTbarOpen"); } catch { /* the former single bar */ }
 function comBarOpen(k) {
-  try { const v = JSON.parse(localStorage.getItem("comBarsOpen") || "{}") || {}; return v[k] !== false; } catch { return true; }
+  try { const v = JSON.parse(localStorage.getItem("comBarsOpen") || "{}") || {}; return k === "srcs" ? v[k] === true : v[k] !== false; } catch { return k !== "srcs"; }
 }
 function renderComTbar() {
   if (!comMap) return;
@@ -18348,6 +18364,7 @@ function renderComTbar() {
   }
   const lk = comLock && comMerged.find((x) => x.id === comLock);
   const body = {
+    srcs: typeof comSrcBarHtml === "function" ? comSrcBarHtml() : "",   // full screen / map alone (comsrc.js)
     tracks: `<button type="button" data-tb="show" title="The labels of all tracks on the map shown">Show all labels</button>` +
       `<button type="button" data-tb="hide" title="The labels of all tracks on the map hidden (an emergency keeps its label)">Hide all labels</button>`,
     tracker: `<button type="button" data-tb="center" title="The station in the middle of the map, the zoom stays">Center</button>` +
@@ -18377,6 +18394,8 @@ document.addEventListener("click", (e) => {
       localStorage.setItem("comBarsOpen", JSON.stringify(v));
     } catch { /* this page only */ }
     renderComTbar();
+  } else if (a === "src" || a === "share") {
+    comSrcBarClick(b);
   } else if (a === "center") {
     mapQth().then((q) => { if (q && comMap) comMap.panTo([q.lat, q.lon]); });
   } else if (a === "find") {
@@ -18401,6 +18420,8 @@ document.addEventListener("click", (e) => {
   bar.className = "com-split";
   bar.title = "Drag to make the map / the lists wider";
   body.insertBefore(bar, side);
+  let sideW = 0;   // another width of the lists: the columns fitted again (also the window, full screen, a new window)
+  new ResizeObserver(() => { if (side.clientWidth !== sideW) { sideW = side.clientWidth; if ($("comList")) renderComList(); } }).observe(side);
   const setW = (w) => { side.style.flex = `0 0 ${w}px`; if (comMap) comMap.invalidateSize(); };
   try { const w = +localStorage.getItem("comSideW"); if (w >= 200) setW(w); } catch { /* the default width */ }
   bar.addEventListener("pointerdown", (e) => {
@@ -18427,7 +18448,7 @@ function comCounts(list) {
   for (const m of list) {
     const shr = m.srcs.every((x) => COM_SHARED.has(x));
     mapKindPre = m.sonde ? "s_" : m.ship ? "w_" : "";
-    const st = mapO("stale", shr ? "Shr" : false), old = now - m.t > (st ? st * 60 : COM_OLD_S) ? 1 : 0;
+    const st = mapO("stale", comGroup(m, false)), old = now - m.t > (st ? st * 60 : COM_OLD_S) ? 1 : 0;
     c.tot[old]++;
     c[shr ? "shr" : "loc"][old]++;
   }
@@ -18514,6 +18535,16 @@ async function comMapOpen() {
   let gndIn = comMap.getZoom() >= COM_GND_ZOOM;
   comMap.on("zoomend", () => { const v = comMap.getZoom() >= COM_GND_ZOOM; if (v !== gndIn) { gndIn = v; renderComMap(); } });
   comLayers = { gs: L.layerGroup().addTo(comMap), tracks: L.layerGroup().addTo(comMap), marks: L.layerGroup().addTo(comMap) };
+  const st = $("comStatus"), gap = st && st.querySelector(".com-status-gap");   // the zoom of the map in the status row
+  if (gap && !$("comStatZoom")) {
+    const z = document.createElement("span");
+    z.id = "comStatZoom";
+    z.title = "The zoom level of the map";
+    st.insertBefore(z, gap);
+    const zs = () => { z.textContent = `Zoom ${comMap.getZoom()}`; };
+    comMap.on("zoomend", zs);
+    zs();
+  }
   comMapSettings(comMap, "com", () => renderComMap());   // the map settings window (⚙)
   try {
     const s = await satFetch("/api/location");
@@ -18529,7 +18560,7 @@ async function comMapOpen() {
 
 async function renderComMap() {
   if (mapLblDrag) return;   // a label is being dragged: the marks are made again on each render
-  if (bodyTab !== "com" || !(await comMapOpen())) return;
+  if ((bodyTab !== "com" && !comCat) || !(await comMapOpen())) return;
   comMap.invalidateSize();
   const esc = escHtml, now = Date.now() / 1000;
   comMerged = comMerge();
@@ -18540,7 +18571,7 @@ async function renderComMap() {
   for (const [vfo, d] of comFeeds) {
     for (const g of d.gs) {
       const k = `${g.src}:${g.id}`;
-      if (comOff.has(comKey(vfo, g.src)) || seen.has(k)) continue;
+      if (comSrcOff(comKey(vfo, g.src)) || seen.has(k)) continue;
       seen.add(k);
       const [name, col] = COM_SRC[g.src] || [g.src, "#fff"];
       L.marker([g.lat, g.lon], { icon: L.divIcon({ className: "com-gs", html: `<span style="--sc:${col}">▲</span>`, iconSize: [12, 12], iconAnchor: [6, 6] }), zIndexOffset: -1000 })
@@ -18552,7 +18583,7 @@ async function renderComMap() {
   if (comSel && !comMerged.some((m) => m.id === comSel)) comSel = null;
   for (const m of comMerged) {
     const col = (COM_SRC[m.srcs[0]] || ["", "#fff"])[1], old = now - m.t > COM_OLD_S, sel = m.id === comSel || comMultiHas(m.id);
-    const g = sel ? true : m.srcs.every((x) => COM_SHARED.has(x)) ? "Shr" : false;   // selected / only from shared sources / local
+    const g = comGroup(m, sel);   // selected / only from shared sources / only remote decoders / local
     mapKindPre = m.sonde ? "s_" : m.ship ? "w_" : "";   // the settings of its kind
     mapTrkOv = comTrk.get(m.id) || null;   // and those of this track (Track menu)
     const kindOff = !comKindOn(m.air ? "air" : m.ship ? "ship" : m.sonde ? "sonde" : "");
@@ -18715,6 +18746,16 @@ function comListOn(p) {
 /** [[id, line]…] of the items shown (without the name), in their order. */
 function comListCfg(p) { const on = comListOn(p); return mapTokLines(comListTok(p)).filter(([id]) => on.has(id)); }
 const comListFlag = (p) => mapOpts[p + "listFlag"] !== false;
+// a narrow panel: the columns are dropped one by one from the right (whatever the order set in the map settings), so
+// that the flag and the callsign stay readable; COM_LIST_W = the widths of .com-lt th (style.css)
+const COM_LIST_NAME_W = 112, COM_LIST_W = { type: 44, alt: 46, spd: 36, ad: 66, age: 42, sq: 40, reg: 60, id: 56, desc: 84, src: 70, freq: 58, vs: 42, temp: 42, rh: 40, state: 62, land: 72, crs: 40, nav: 72, dest: 62, call: 56 };
+/** [line 1, line 2] cut to the columns that fit beside the name in w px. */
+function comListFit(l1, l2, w) {
+  let n = 0, used = COM_LIST_NAME_W;
+  const cols = Math.max(l1.length, l2.length);
+  while (n < cols && (w <= 0 || used + (COM_LIST_W[(l1[n] || l2[n]).id] || 50) + 8 <= w)) used += (COM_LIST_W[(l1[n] || l2[n]).id] || 50) + 8, n++;
+  return [l1.slice(0, n), l2.slice(0, n)];
+}
 const comEmerg = new Map();   // aircraft id -> the last time it had an emergency squawk (s)
 let comListSort = (() => { try { return JSON.parse(localStorage.getItem("comListSort") || "{}") || {}; } catch { return {}; } })();
 let comKindOff = (() => { try { const v = JSON.parse(localStorage.getItem("comKindOff") || "[]"); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); } })();
@@ -18750,7 +18791,7 @@ function renderComList() {
   for (const [k, , p] of COM_LISTS) {
     const sec = box.querySelector(`details[data-list="${k}"]`), list = (comDrawn || []).filter((m) => m[k]);
     const items = new Map(COM_LIST_ITEMS[p].map((x) => [x.id, x])), cfg = comListCfg(p), flag = comListFlag(p);
-    const l1 = cfg.filter((x) => x[1] === 1).map((x) => items.get(x[0])), l2 = cfg.filter((x) => x[1] === 2).map((x) => items.get(x[0]));
+    const [l1, l2] = comListFit(cfg.filter((x) => x[1] === 1).map((x) => items.get(x[0])), cfg.filter((x) => x[1] === 2).map((x) => items.get(x[0])), box.clientWidth - 12);
     const ncol = Math.max(1, l1.length, l2.length), nl = l2.length ? 2 : 1, nameIt = items.get("name");
     const srt = comListSort[k] && items.has(comListSort[k].key) ? comListSort[k] : { key: "age", dir: 1 };
     const th = (it) => `<th data-sort="${it.id}" class="c-${it.id}${it.id === srt.key ? ` sorted${srt.dir < 0 ? " desc" : ""}` : ""}">${it.h}</th>`;
@@ -19046,12 +19087,31 @@ const MAP_LBL_DEF_KIND = {
 // all items (to check what is stored and to keep the order)
 const MAP_LBL = [...new Map(Object.values(MAP_LBL_KIND).flat().filter((x) => x[0] !== "note").map((x) => [x[0], x])).values()];
 const MAP_LBL_DEF = { lbl: ["name", "type", "alt", "freq"], lblSel: ["name", "reg", "id", "type", "alt", "spd", "vs", "sq", "freq", "src"] };
+// the columns of the object settings: Selected, Local, Remote decoders (Rem), Sharing (Shr). A setting the Rem column does
+// not have yet (stored before it, a map memory, the defaults) is a copy of the Local one
+function mapRemFill(o) {
+  const r = { ...o };
+  for (const k of Object.keys(o)) {
+    if (/^([sw]_)?(trails|icon|font|lbl|bg|drop|stale|cStale|pred|sym|noUnits|lblShow|lblNote|cIcon|cTrail|cTrailDn|cPred|cText)$/.test(k) && r[k + "Rem"] === undefined) r[k + "Rem"] = o[k];
+  }
+  return r;
+}
+/** The column of an object on the COMPOSITE map: selected; only from shared sources; only heard by remote decoders (the
+ *  ADS-B receivers and the Pi decoders, none of the VFOs hears it now); else local. */
+function comGroup(m, sel) {
+  if (sel) return true;
+  if (m.srcs.every((x) => COM_SHARED.has(x))) return "Shr";
+  const dec = (m.parts || []).filter((p) => p.vfo !== "~share"), live = dec.filter((p) => !p.hist);
+  const use = live.length ? live : dec;
+  return use.length && use.every((p) => String(p.vfo).startsWith("~")) ? "Rem" : false;
+}
 function mapOptsRead() { const r = mapOptsRead0(); return mapOptsKinds(mapOptsRaw(), r); }   // mapOptsRead0 first: it reads the stored settings that mapOptsRaw gives
 let mapOptsRawV = {};
 function mapOptsRaw() { return mapOptsRawV; }
 function mapOptsRead0() {
   let o = null;
   try { o = JSON.parse(localStorage.getItem(MAP_OPT_KEY) || "null"); } catch { o = null; }
+  if (o && typeof o === "object") o = mapRemFill(o);
   mapOptsRawV = o && typeof o === "object" ? o : {};
   if (!o || typeof o !== "object") {   // the first time: from the old per-map switches (any map with the radar on → on)
     o = {};
@@ -19090,7 +19150,12 @@ function mapOptsRead0() {
     ad: !!o.ad, adMax: MAP_AD_MAX.includes(+o.adMax) ? +o.adMax : 200, adUnit: o.adUnit === "nm" ? "nm" : "km", adFine: !!o.adFine,
     cAd: mapHex(o.cAd, "#6cb8ff"), adOpa: MAP_AD_OPA.includes(+o.adOpa) ? +o.adOpa : 0.6,
     cAdFine: mapHex(o.cAdFine, "#6cb8ff"), adFineOpa: MAP_AD_OPA.includes(+o.adFineOpa) ? +o.adFineOpa : 0.3,
-    ...Object.fromEntries(Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel", k + "Shr"]).map((k) => [k, /^#[0-9a-f]{6}$/i.test(o[k] || "") ? o[k] : ""])),
+    ...Object.fromEntries(Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel", k + "Rem", k + "Shr"]).map((k) => [k, /^#[0-9a-f]{6}$/i.test(o[k] || "") ? o[k] : ""])),
+    // Remote decoders
+    trailsRem: trail(o.trailsRem), iconRem: k(MAP_ICON_K, o.iconRem), predRem: MAP_PRED.includes(+o.predRem) ? +o.predRem : 0,
+    symRem: MAP_SYMS.some(([v]) => v === o.symRem) ? o.symRem : "icon", staleRem: MAP_STALE.includes(+o.staleRem) ? +o.staleRem : 0,
+    cStaleRem: mapHex(o.cStaleRem, "#8a929c"), dropRem: MAP_DROP.includes(+o.dropRem) ? +o.dropRem : 0, noUnitsRem: !!o.noUnitsRem,
+    fontRem: k(MAP_FONT_K, o.fontRem), bgRem: MAP_LBL_BG.includes(+o.bgRem) ? +o.bgRem : 0.85, lblRem: lbl(o.lblRem, MAP_LBL_DEF.lbl),
     // Sharing: objects from other stations (to come)
     trailsShr: trail(o.trailsShr), iconShr: k(MAP_ICON_K, o.iconShr), predShr: MAP_PRED.includes(+o.predShr) ? +o.predShr : 0,
     symShr: MAP_SYMS.some(([v]) => v === o.symShr) ? o.symShr : "icon", staleShr: MAP_STALE.includes(+o.staleShr) ? +o.staleShr : 0,
@@ -19103,7 +19168,7 @@ function mapOptsRead0() {
     shAis: !!o.shAis, shAisDist: MAP_SH_DIST.includes(+o.shAisDist) ? +o.shAisDist : 50, shAisMax: MAP_SH_MAX.includes(+o.shAisMax) ? +o.shAisMax : 100,
     shAisNotLocal: o.shAisNotLocal != null ? !!o.shAisNotLocal : true, shAisMoving: !!o.shAisMoving,
     noUnits: !!o.noUnits, noUnitsSel: !!o.noUnitsSel, noUnitsShr: !!o.noUnitsShr,
-    ...Object.fromEntries(["lblShow", "lblNote"].flatMap((x) => ["", "Sel", "Shr"].map((suf) => [x + suf, o[x + suf] !== false]))),   // label shown / its note (default on)
+    ...Object.fromEntries(["lblShow", "lblNote"].flatMap((x) => ["", "Sel", "Rem", "Shr"].map((suf) => [x + suf, o[x + suf] !== false]))),   // label shown / its note (default on)
     lblLine: o.lblLine, list: o.list, lblTok: o.lblTok, listTok: o.listTok, listOn: o.listOn, listFlag: o.listFlag,   // aircrafts: label / list order (checked when used)
     fontShr: k(MAP_FONT_K, o.fontShr), bgShr: MAP_LBL_BG.includes(+o.bgShr) ? +o.bgShr : 0.85, lblShr: lbl(o.lblShr, MAP_LBL_DEF.lbl),
     stca: stcaOptsNorm(o.stca),   // COMPOSITE: STCA (stca.js)
@@ -19116,7 +19181,7 @@ function mapOptsKinds(o, r) {
   const trail = (v) => (MAP_TRAILS.some(([x]) => x === v) ? v : "full"), k = (list, v, d) => (list.includes(+v) ? +v : d);
   for (const [x, d] of Object.entries(SONDE_PRED_C)) r["s_" + x] = mapHex(o["s_" + x], d);   // landing prediction of the radiosondes
   for (const pre of ["s_", "w_"]) {
-    for (const suf of ["", "Sel", "Shr"]) {
+    for (const suf of ["", "Sel", "Rem", "Shr"]) {
       const g = (x) => o[pre + x + suf];
       r[pre + "trails" + suf] = trail(g("trails"));
       r[pre + "icon" + suf] = k(MAP_ICON_K, g("icon"), 1);
@@ -19158,7 +19223,7 @@ window.addEventListener("storage", (e) => {   // changed in another tab / window
 });
 
 // the column of the map settings an object takes: g = true (selected), "Shr" (only from shared sources) or false (local)
-const mapG = (g) => (g === true ? "Sel" : g === "Shr" ? "Shr" : "");
+const mapG = (g) => (g === true ? "Sel" : g === "Rem" || g === "Shr" ? g : "");
 // the object settings are per kind: aircraft (no prefix), radiosondes (s_), ships (w_); set while an object is drawn
 const MAP_KIND_KEYS = new Set(["trails", "icon", "pred", "cIcon", "cTrail", "cTrailDn", "cPred", "stale", "cStale", "drop", "lbl", "font", "bg", "cText", "noUnits", "lblShow", "lblNote"]);
 let mapKindPre = "";
@@ -19333,8 +19398,8 @@ function mapOutlineColor(cls, c, cStale, emerg) {
 }
 /** The icon as the map settings say; shared = an object only from shared sources: the outline of the icon, not filled. */
 function mapIcon(icon, sel, emerg, t, shared) {
-  const o = icon.options, k = mapO("icon", sel) * (emerg ? 1.5 : 1), c = mapO("cIcon", sel), sym = sel === "Shr" ? mapOpts.symShr : mapOpts.sym;
-  const gs = sel === "Shr" ? "Shr" : false, stale = mapO("stale", gs), cStale = mapO("cStale", gs);   // the selected one: as the local ones
+  const o = icon.options, k = mapO("icon", sel) * (emerg ? 1.5 : 1), c = mapO("cIcon", sel), sym = sel === "Shr" || sel === "Rem" ? mapOpts["sym" + sel] : mapOpts.sym;
+  const gs = sel === "Shr" || sel === "Rem" ? sel : false, stale = mapO("stale", gs), cStale = mapO("cStale", gs);   // the selected one: as the local ones
   // "no position" (grey by default): after the time of the map settings, or the map's own time (auto)
   let cls = o.className, html = o.html;
   if (MAP_SYM_SVG[sym] && /\bhfdl-plane\b/.test(cls)) html = MAP_SYM_SVG[sym];   // an aircraft as another symbol
@@ -19682,7 +19747,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
   // the settings window
   const extra = [];   // [layer, name] of more switches of this map (e.g. the sonde launch sites)
   const objSig = () => JSON.stringify(Object.keys(mapOpts).filter((k) => /^[sw]_|^(lbl|font|bg|cText|noUnits|list)/.test(k)).map((k) => mapOpts[k])) + JSON.stringify(["trails", "trailsSel", "icon", "iconSel", "font", "fontSel", "lbl", "lblSel", "drop",
-    "trailsShr", "iconShr", "symShr", "predShr", "staleShr", "cStaleShr", "dropShr", "fontShr", "bgShr", "lblShr", "noUnits", "noUnitsSel", "noUnitsShr", "bg", "bgSel", "pred", "predSel", "adUnit", "stale", "cStale", "sym", ...(kind === "adsb" ? Object.keys(mapOpts).filter((k) => /^(rng|cRng|oRng|fRng|pRng)/.test(k)) : []), ...Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel"])].map((k) => mapOpts[k]));
+    "trailsRem", "iconRem", "symRem", "predRem", "staleRem", "cStaleRem", "dropRem", "fontRem", "bgRem", "lblRem", "noUnitsRem", "trailsShr", "iconShr", "symShr", "predShr", "staleShr", "cStaleShr", "dropShr", "fontShr", "bgShr", "lblShr", "noUnits", "noUnitsSel", "noUnitsShr", "bg", "bgSel", "pred", "predSel", "adUnit", "stale", "cStale", "sym", ...(kind === "adsb" ? Object.keys(mapOpts).filter((k) => /^(rng|cRng|oRng|fRng|pRng)/.test(k)) : []), ...Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel", k + "Rem"])].map((k) => mapOpts[k]));
   let panel = null, objShown = objSig();
   const Ctl = L.Control.extend({
     onAdd() {
@@ -19800,6 +19865,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
   });
   // COMPOSITE: one switch per VFO and decoder with positions (the SOURCES row above the map does the same)
   function srcHtml() {
+    if (comCat) return codMapSrcHtml(comCat === "air" ? shareHtml() : comCat === "sonde" ? shareShHtml() : shareAisHtml());   // cod_map.js
     const rows = { air: [], sonde: [], ship: [] }, kindOf = (src) => (src === "sonde" ? "sonde" : src === "ais" ? "ship" : "air");
     for (const [vfo, d] of comFeeds) {
       if (vfo === "~share") continue;
@@ -19857,6 +19923,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
         `<label><input type="checkbox" data-o="shNotLocal"${o.shNotLocal ? " checked" : ""}> only aircraft the local decoders do not hear</label>` +
         `<label><input type="checkbox" data-o="shGround"${o.shGround ? " checked" : ""}> also aircraft on the ground</label>` : "");
   }
+  if (kind === "com") map._optsCat = () => { rangeApply(); if (panel && !panel.hidden) fill(); };   // the kind shown changed (cod_map.js)
   if (kind === "com") map._optsSources = (force) => {   // the sources changed (each poll): the section shows them again
     const body = panel && !panel.hidden && panel.querySelector('details[data-sec="sources"] .map-opts-body');
     if (body && (force || !body.contains(document.activeElement))) body.innerHTML = srcHtml();
@@ -19908,7 +19975,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
     const mapSec = part("vmaps", "Vector maps", "airspaces, FUA, airports, navaids, transmitters, channels", "",
       part("vsrc", "Map sources", "openAIP, OurAirports, OSM, FUA, MEMORIES, own files", vmSourcesHtml()) + part("vlist", "Maps", "what is shown", vmSettingsHtml())) +
       part("mbase", "Base map", "tiles, OpenSeaMap", baseSec) +
-      part("mad", "A/D map", "azimuth / distance rings", adSec) + part("mrng", "ADS-B range", "farthest positions per altitude", rngSec) +
+      part("mad", "A/D map", "azimuth / distance rings", adSec) + (kind !== "com" || comCatOk("air") ? part("mrng", "ADS-B range", "farthest positions per altitude", rngSec) : "") +
       (stSec ? part("mst", "Station", "your location (MENU › SETUP › LOCATION)", stSec) : "");
     const weatherSec =
       sub("Precipitation", "RainViewer radar") +
@@ -19919,33 +19986,33 @@ function comMapSettings(map, kind, rerender, noTrails) {
       `<label><input type="checkbox" data-o="cld"${o.cld ? " checked" : ""}> Show the clouds</label>` +
       `<label>Opacity <input type="range" data-o="cldOpa" min="10" max="100" step="5" value="${Math.round(o.cldOpa * 100)}"> <span class="map-opts-opa" data-for="cldOpa">${Math.round(o.cldOpa * 100)} %</span></label>`;
     // three columns: the selected object, the others of the local decoders, and the objects shared by other stations
-    const row3 = (name, k, cell) => `<tr><th>${name}</th><td>${cell(k + "Sel")}</td><td>${cell(k)}</td><td>${cell(k + "Shr")}</td></tr>`;
-    const row2 = (name, k, cell, selText, title) => `<tr><th${title ? ` title="${title}"` : ""}>${name}</th><td class="muted">${selText}</td><td>${cell(k)}</td><td>${cell(k + "Shr")}</td></tr>`;
+    const row3 = (name, k, cell) => `<tr><th>${name}</th><td>${cell(k + "Sel")}</td><td>${cell(k)}</td><td>${cell(k + "Rem")}</td><td>${cell(k + "Shr")}</td></tr>`;
+    const row2 = (name, k, cell, selText, title) => `<tr><th${title ? ` title="${title}"` : ""}>${name}</th><td class="muted">${selText}</td><td>${cell(k)}</td><td>${cell(k + "Rem")}</td><td>${cell(k + "Shr")}</td></tr>`;
     const cp = (k) => `<input type="color" class="map-opts-cp" data-o="${k}" value="${o[k]}">`;
     const symSel = sel(MAP_SYMS.map(([v]) => v), (v) => MAP_SYMS.find(([x]) => x === v)[1]);
     // one table per kind (aircraft: no prefix, radiosondes s_, ships w_)
     const subOpen = (() => { try { return JSON.parse(localStorage.getItem("mapOptsSub") || "{}") || {}; } catch { return {}; } })();
     const sub2 = (p, id, title, hint, body) => `<details class="map-opts-subsec" data-subsec="${id}" data-kind="${p || "a_"}"${subOpen[p || "a_"] === id ? " open" : ""}>` +
       `<summary>${title} <small>${hint}</small></summary>${body}</details>`;
-    const predSel = (p) => (p === "s_" ? sel(["land", ...MAP_PRED], (v) => (v === "land" ? "landing (SONDE)" : v ? `${v} min` : "Off")) : sel(MAP_PRED, (v) => (v ? `${v} min` : "Off")));
+    const predSel = (p) => (p === "s_" ? sel(["land", ...MAP_PRED], (v) => (v === "land" ? "landing" : v ? `${v} min` : "Off")) : sel(MAP_PRED, (v) => (v ? `${v} min` : "Off")));
     // an item or a line mark: a row dragged with the mouse (the grip at the right); "Line 1:" stays at the top
     const mvBtns = (attr, p, i) => `<td class="map-opts-grip" title="Drag to move">⠿</td>`;
     const drag = (dk, p, i) => ` draggable="true" data-dk="${dk}" data-p="${p}" data-i="${i}"`;
     const lineRow = (n, cols, dk, p, i) => `<tr class="map-opts-line"${n > 1 ? drag(dk, p, i) : ` data-dk="${dk}" data-p="${p}" data-i="-1"`}><th colspan="${cols}">Line ${n}:</th>` +
       `${n > 1 ? mvBtns() : "<td></td>"}</tr>`;
-    const lblTable = (p) => `<table class="map-opts-t map-opts-lbl"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks from shared sources (other stations)">Sharing</th><th></th></tr>` +
+    const lblTable = (p) => `<table class="map-opts-t map-opts-lbl"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks from shared sources (other stations)">Sharing</th><th></th></tr>` +
       row3("Show label", p + "lblShow", (k) => `<input type="checkbox" data-o="${k}"${o[k] !== false ? " checked" : ""} title="Shown for a new track; one track: its Track menu (right click)">`) +
       row3("Without units", p + "noUnits", (k) => `<input type="checkbox" data-o="${k}"${o[k] ? " checked" : ""} title="The numbers alone: 350 instead of FL350, 431 instead of 431 kt, 123/45 instead of 123°/45km">`) +
       row3("Font size", p + "font", sel(MAP_FONT_K, pc)) + row3("Background", p + "bg", sel(MAP_LBL_BG, pc)) + row3("Text colour", p + "cText", color("cText")) +
-      `<tr><th colspan="5" class="map-opts-sub">Show <small>(drag ⠿ to move the items and the line marks)</small></th></tr>` + lineRow(1, 4, "lbl", p) +
+      `<tr><th colspan="6" class="map-opts-sub">Show <small>(drag ⠿ to move the items and the line marks)</small></th></tr>` + lineRow(1, 5, "lbl", p) +
       mapLblTok(p).map((t, i, all) => {
-        if (t[0] === "|") return lineRow(+t.slice(1), 4, "lbl", p, i);
+        if (t[0] === "|") return lineRow(+t.slice(1), 5, "lbl", p, i);
         const n = (MAP_LBL_KIND[p].find((x) => x[0] === t) || [t, t])[1];
         if (t === "note") {   // the note of the Track menu: shown or not per column
           const nb = (k) => `<input type="checkbox" data-o="${k}"${o[k] !== false ? " checked" : ""} title="The note of the track from its Track menu (right click)">`;
-          return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${nb(p + "lblNoteSel")}</td><td>${nb(p + "lblNote")}</td><td>${nb(p + "lblNoteShr")}</td>${mvBtns()}</tr>`;
+          return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${nb(p + "lblNoteSel")}</td><td>${nb(p + "lblNote")}</td><td>${nb(p + "lblNoteRem")}</td><td>${nb(p + "lblNoteShr")}</td>${mvBtns()}</tr>`;
         }
-        return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${box(p + "lblSel", t)}</td><td>${box(p + "lbl", t)}</td><td>${box(p + "lblShr", t)}</td>${mvBtns()}</tr>`;
+        return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${box(p + "lblSel", t)}</td><td>${box(p + "lbl", t)}</td><td>${box(p + "lblRem", t)}</td><td>${box(p + "lblShr", t)}</td>${mvBtns()}</tr>`;
       }).join("") +
       `</table><p class="map-opts-note">Drag a label to move it (this window only), a double click puts it back.</p>`;
     const listTable = (p) => {
@@ -19962,25 +20029,25 @@ function comMapSettings(map, kind, rerender, noTrails) {
     };
     const kindSec = (p, air) => sub2(p, "sym", "Symbol", "trails, icon, prediction", symTable(p, air)) + sub2(p, "lbl", "Label", "font, colours, items", lblTable(p)) +
       (kind === "com" ? sub2(p, "list", "List", "the list beside the map", listTable(p)) : "");
-    const symTable = (p, air) => `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks from shared sources (other stations)">Sharing</th></tr>` +
+    const symTable = (p, air) => `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks from shared sources (other stations)">Sharing</th></tr>` +
       (noTrails ? "" : row3("Trails", p + "trails", sel(MAP_TRAILS.map(([v]) => v), (v) => MAP_TRAILS.find(([x]) => x === v)[1]))) +
       row3("Icon size", p + "icon", sel(MAP_ICON_K, pc)) +
-      (air ? `<tr><th>Symbol</th><td colspan="2">${symSel("sym")}</td><td>${symSel("symShr")}</td></tr>` : "") +
+      (air ? `<tr><th>Symbol</th><td colspan="2">${symSel("sym")}</td><td>${symSel("symRem")}</td><td>${symSel("symShr")}</td></tr>` : "") +
       row3("Prediction", p + "pred", predSel(p)) +
       row2("No position", p + "stale", sel(MAP_STALE, (v) => (v ? `${v} min` : "auto")), "–", "An object without a new position for this long gets the No position colour (auto = 15 min); the selected one stays orange") +
       row2("Hide", p + "drop", sel(MAP_DROP, (v) => (v ? `${v} min` : "never")), "never", "An object without a new position for this long disappears from the map (the selected one stays)") +
-      `<tr><th colspan="4" class="map-opts-sub">Colours</th></tr>` +
+      `<tr><th colspan="5" class="map-opts-sub">Colours</th></tr>` +
       row3("Icon", p + "cIcon", color("cIcon")) +
       (noTrails ? "" : p === "s_" ? row3("Trail ascent", p + "cTrail", color("cTrail")) + row3("Trail descent", p + "cTrailDn", color("cTrailDn")) : row3("Trail", p + "cTrail", color("cTrail"))) +
       row3("Prediction", p + "cPred", color("cPred")) + row2("No position", p + "cStale", cp, "–") +
-      (p === "s_" ? `<tr><th colspan="4" class="map-opts-sub" title="Prediction = landing (SONDE)">Landing prediction</th></tr>` +
-        [["Ascent", "cUp"], ["Descent", "cDown"], ["Landing area", "cLand"], ["Burst ✱", "cBurst"]].map(([n, x]) => `<tr><th>${n}</th><td colspan="3">${cp("s_" + x)}</td></tr>`).join("") : "") +
+      (p === "s_" ? `<tr><th colspan="5" class="map-opts-sub" title="Prediction = landing (SONDE)">Landing prediction</th></tr>` +
+        [["Ascent", "cUp"], ["Descent", "cDown"], ["Landing area", "cLand"], ["Burst ✱", "cBurst"]].map(([n, x]) => `<tr><th>${n}</th><td colspan="4">${cp("s_" + x)}</td></tr>`).join("") : "") +
       `</table>` + (air ? `<p class="map-opts-note">Squawk 7500 / 7600 / 7700: red icon 1.5× bigger, red trail.</p>` : "");
-    const lblSec = `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks from shared sources (other stations, to come)">Sharing</th></tr>` +
+    const lblSec = `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks from shared sources (other stations, to come)">Sharing</th></tr>` +
       row3("Without units", "noUnits", (k) => `<input type="checkbox" data-o="${k}"${o[k] ? " checked" : ""} title="The numbers alone: 350 instead of FL350, 431 instead of 431 kt, 123/45 instead of 123°/45km">`) +
       row3("Font size", "font", sel(MAP_FONT_K, pc)) + row3("Background", "bg", sel(MAP_LBL_BG, pc)) + row3("Text colour", "cText", color("cText")) +
-      `<tr><th colspan="4" class="map-opts-sub">Show</th></tr>` +
-      MAP_LBL.map(([id, n]) => `<tr><th>${n}</th><td>${box("lblSel", id)}</td><td>${box("lbl", id)}</td><td>${box("lblShr", id)}</td></tr>`).join("") +
+      `<tr><th colspan="5" class="map-opts-sub">Show</th></tr>` +
+      MAP_LBL.map(([id, n]) => `<tr><th>${n}</th><td>${box("lblSel", id)}</td><td>${box("lbl", id)}</td><td>${box("lblRem", id)}</td><td>${box("lblShr", id)}</td></tr>`).join("") +
       `</table><p class="map-opts-note">Drag a label to move it (this window only), a double click puts it back.</p>`;
     panel.innerHTML = (kind === "com" ? sec("sources", "Sources", "aircrafts, radiosondes, ships", srcHtml()) : "") +
       sec("map", "Maps", "vector maps, base map, rings, range", mapSec) + sec("weather", "Weather", "precipitation, clouds", weatherSec) +
@@ -20077,7 +20144,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
       mapOptsSet({ [k]: t.value / 100 });
     } else if (e.type === "change") {
       if (/^(?:[sw]_)?pred/.test(k) && t.value === "land") { mapOptsSet({ [k]: "land" }); return; }
-      mapOptsSet({ [k]: ["precip", "ad", "adFine", "rng", "dark", "sea", "cld", "shAfi", "shNotLocal", "shGround", "noUnits", "noUnitsSel", "noUnitsShr"].includes(k) || /^(?:[sw]_)?(noUnits|lblShow|lblNote)/.test(k) ? t.checked : /^(?:[sw]_)?(span|icon|font|drop|bg|pred|adMax|adOpa|adFineOpa|stale|oRng|pRng|shDist|shInt|shAlt|shMax|shAisDist|shAisMax|shShDist|shShAge)/.test(k) && !/^(?:[sw]_)?(cStale)/.test(k) ? +t.value : t.value });
+      mapOptsSet({ [k]: ["precip", "ad", "adFine", "rng", "dark", "sea", "cld", "shAfi", "shNotLocal", "shGround", "noUnits", "noUnitsSel", "noUnitsRem", "noUnitsShr"].includes(k) || /^(?:[sw]_)?(noUnits|lblShow|lblNote)/.test(k) ? t.checked : /^(?:[sw]_)?(span|icon|font|drop|bg|pred|adMax|adOpa|adFineOpa|stale|oRng|pRng|shDist|shInt|shAlt|shMax|shAisDist|shAisMax|shShDist|shShAge)/.test(k) && !/^(?:[sw]_)?(cStale)/.test(k) ? +t.value : t.value });
     }
   }
   function apply(other) {   // other = changed in another tab / window
@@ -20093,7 +20160,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
     if (other && panel && !panel.hidden) fill();   // show what another window changed
   }
   const baseApply = mapBaseInit(map);
-  if (rerender) map.on("zoomend", () => { if ((mapOpts.trails + mapOpts.trailsSel + mapOpts.trailsShr).includes("e")) rerender(); });
+  if (rerender) map.on("zoomend", () => { if ((mapOpts.trails + mapOpts.trailsSel + mapOpts.trailsRem + mapOpts.trailsShr).includes("e")) rerender(); });
   let layRevSeen = mapOpts.layRev, keyRevSeen = mapOpts.keyRev;
   const adLayer = L.layerGroup().addTo(map);
   const rngLayer = kind === "adsb" ? null : L.layerGroup().addTo(map);   // the ADS-B map draws its range itself
@@ -20371,7 +20438,7 @@ function mapPopout(map, kind) {
       L.DomEvent.disableClickPropagation(bar);
       L.DomEvent.on(a, "click", (e) => {
         L.DomEvent.preventDefault(e);
-        const q = `?map=${kind}${active && active.name ? `&vfo=${encodeURIComponent(active.name)}` : ""}`;
+        const q = `?map=${kind}${active && active.name ? `&vfo=${encodeURIComponent(active.name)}` : ""}${kind === "com" && comCat ? `&cat=${comCat}` : ""}`;
         window.open(location.pathname + q, "_blank", "noopener");
       });
       return bar;
@@ -21359,14 +21426,26 @@ function rtlChart(title, unit, series, span, opt = {}) {
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${ref}${lines}${empty}</svg>
     <div class="rtl-ch-axis"><span>−${Math.round(span / 60)} min</span><span>${opt.refTxt || ""}</span><span>now</span></div></div>`;
 }
+/** A dongle a decoder of the server has (ADS-B, ISM, SONDE, AIS): its name, what it listens on and how much it decoded. */
+function rtlDecUse(d) {
+  const mhz = (hz) => (hz / 1e6).toFixed(3), num = (v, what) => (v == null ? "" : `${(+v).toLocaleString("en-US")} ${what}`);
+  const a = d[d.server === "rtl433" ? "ism" : d.server] || {};
+  if (d.server === "adsb") return { name: "ADS-B", tune: "1090 MHz", data: num(a.messages, "msg") };
+  if (d.server === "rtl433") return { name: "ISM", tune: `${a.preset || "433.92"} MHz · ${a.rate ? a.rate / 1000 : 250} kS/s`, data: num(a.messages, "msg") };
+  if (d.server === "ais") return { name: "AIS", tune: "161.975 / 162.025 MHz", data: num(a.messages, "msg") };
+  if (d.server !== "sonde") return null;
+  const ch = (a.channels || []).filter((c) => c.hz).map((c) => mhz(c.hz)).join(", ");
+  return { name: "SONDE", tune: ch ? `${ch} MHz` : a.center_hz ? `${mhz(a.center_hz)} MHz (searching)` : "", data: num(a.frames, "frames") };
+}
 function rtlCard(x, latest) {
   const st = x.status, esc = rtlEsc;
+  const foundTag = x.found ? ' <span class="rtl-tag" title="Heard in the LAN (MQTT or the broadcast of rtltcp-manager); its dongles are offered in SDR SOURCES, the server is not saved there.">FOUND IN LAN</span>' : "";
   const ping = x.ping_ms == null ? '<span class="rtl-tag bad">NO PING</span>'
     : `<span class="rtl-tag ${x.ping_ms > 50 ? "warn" : "ok"}">PING ${x.ping_ms.toFixed(x.ping_ms < 10 ? 1 : 0)} ms</span>`;
   if (!st) {
     const body = x.plain ? `plain rtl_tcp on port ${x.plain.port}, tuner ${esc(x.plain.tuner)} (no rtltcp-manager: no details)`
       : esc(x.error || "no answer");
-    return `<div class="rtl-card ${x.plain ? "" : "err"}"><div class="rtl-head"><b>${esc(x.server)}</b>${ping}<span class="grow"></span></div>
+    return `<div class="rtl-card ${x.plain ? "" : "err"}"><div class="rtl-head"><b>${esc(x.server)}</b>${foundTag}${ping}<span class="grow"></span></div>
       <div class="muted small">${body}</div></div>`;
   }
   const ln = st.link || {};
@@ -21405,13 +21484,15 @@ function rtlCard(x, latest) {
     const ratio = own.net_ratio;
     const samples = ratio == null ? "" : `<span class="rtl-tag ${ratio < 0.97 ? "warn" : "ok"}" title="share of the samples arriving at RADIMCOM">${(ratio * 100).toFixed(ratio < 0.995 ? 1 : 0)} %</span>`;
     const rateTxt = d.tx_mbps == null ? "" : `${d.tx_mbps.toFixed(1)}${need ? ` / ${need.toFixed(1)}` : ""} Mb/s`;
+    const use = rtlDecUse(d), dec = !!use;   // the dongle runs a decoder of the server (ADS-B, ISM, SONDE, AIS): no VFO
     const state = d.error ? `<span class="rtl-tag warn">${esc(d.error)}</span>`
+      : dec ? `<span class="rtl-tag ${d.running ? "ok" : "warn"}" title="The ${use.name} decoder has this dongle: no VFO can use it${d.running ? "" : " · it is starting or exited"}">${use.name}</span>`
       : d.running ? (users ? '<span class="rtl-tag ok">IN USE</span>' : '<span class="rtl-tag">FREE</span>')
       : '<span class="rtl-tag bad">STOPPED</span>';
     const btn = d.running ? `<button class="key small" data-rtl-restart="${esc(d.serial)}" data-server="${esc(x.server)}"
       title="Restart the rtl_tcp of this dongle; its VFO reconnects in a few seconds">RESTART</button>` : "";
     return `<tr><td class="mono">${esc(d.serial || "?")}</td><td class="mono">${d.port || "–"}</td><td>${esc(d.product || "")}</td>
-      <td>${state}</td><td>${esc(v)}</td><td class="muted">${tune}</td><td class="mono">${rateTxt}</td><td>${samples}</td>
+      <td>${state}</td><td>${esc(dec ? `${use.name} decoder` : v)}</td><td class="muted">${esc(dec ? use.tune : tune)}</td><td class="mono">${esc(dec ? use.data : rateTxt)}</td><td>${samples}</td>
       <td class="mono">${esc(users)}</td><td class="r">${btn}</td></tr>`;
   }).join("") || '<tr><td colspan="10" class="muted">no dongle connected</td></tr>';
   // warnings: red while under-voltage lasts, amber when it happened since the last start; temperature
@@ -21442,7 +21523,7 @@ function rtlCard(x, latest) {
       [{ name: "", color: "var(--amber)", pts: hist.map((h) => ({ t: h.t - (off || 0), v: h.signal })) }], span, { dec: 0 }) : "");
   const ifs = (st.interfaces || []).map((i) => `${esc(i.kind)} ${esc(i.addr)}`).join(" · ");
   return `<div class="rtl-card ${uvNow ? "err" : ""}">
-    <div class="rtl-head"><b>${esc(st.host)}</b><span class="mono">${esc(x.host)}</span>
+    <div class="rtl-head"><b>${esc(st.host)}</b><span class="mono">${esc(x.host)}</span>${foundTag}
       <span class="rtl-tag ${kindCls}" title="${esc(ln.dev || "")}: the way the server reaches this PC">${esc(ln.kind || "?")}</span>${ping}
       <span class="grow"></span>
       <span class="rtl-btns">${st.power ? `<button class="key small" data-rtl-power="reboot" data-server="${esc(x.server)}">RESTART SERVER</button>

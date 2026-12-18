@@ -129,6 +129,8 @@ def list_devices(servers, timeout=2.0):
         if port is None or port == LIST_PORT:
             try:
                 for d in fetch_list(host, port or LIST_PORT, timeout):
+                    if d.get("server") in ("adsb", "rtl433", "sonde", "ais"):   # the dongle runs a decoder of the server: no VFO
+                        continue
                     if d.get("port") and d.get("serial"):
                         name = f"{d.get('product') or 'RTL-SDR'} · {host}:{d['port']}"
                         out.append({"serial": f"{d['serial']}@{host}", "name": name, "server": server})
@@ -164,6 +166,90 @@ def servers_in_use(vfos_cfg):
             host = v["serial"].split("@", 1)[1]
             if host not in out and split_server(host)[0] not in [_host_of(s) for s in out]:
                 out.append(host)
+    return out
+
+
+# ---- LAN discovery: the rtl_tcp servers of the local network, shown in SETTINGS > REMOTE DONGLES ----
+# rtltcp-manager 1.7+ announces itself every 10 s with one UDP broadcast to port 1232; a listener thread here collects
+# them (nothing is sent, the network is not scanned). The same servers are also found through MQTT (pi_mqtt.py).
+ANNOUNCE_PORT = 1232
+ANNOUNCE_TTL_S = 60                                    # a server not heard this long is dropped from the list
+_heard = {}                                            # ip -> {last_seen, host, port, version, dongles}
+_heard_lock = threading.Lock()
+_listen = {"started": False, "error": None}
+
+def _listen_run():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(("0.0.0.0", ANNOUNCE_PORT))
+    except OSError as e:
+        _listen["error"] = f"cannot listen on UDP {ANNOUNCE_PORT}: {e}"
+        return
+    while True:
+        try:
+            data, (ip, _) = s.recvfrom(2048)
+            msg = json.loads(data.decode("utf-8", "replace"))
+            if not isinstance(msg, dict) or msg.get("rtltcp_manager") != 1:
+                continue
+            port = int(msg.get("port") or LIST_PORT)
+            with _heard_lock:
+                _heard[ip] = {"last_seen": time.time(), "host": str(msg.get("host") or "")[:64], "port": port,
+                              "version": str(msg.get("version") or "")[:16], "dongles": int(msg.get("dongles") or 0)}
+        except (ValueError, TypeError, AttributeError):
+            continue                                   # not ours / malformed
+        except OSError:
+            time.sleep(1)                              # e.g. WSAECONNRESET on Windows: keep listening
+
+
+def listen_start():
+    """Starts the announcement listener once (on the first use of REMOTE DONGLES); a daemon thread, almost no CPU."""
+    with _heard_lock:
+        if _listen["started"]:
+            return
+        _listen["started"] = True
+    threading.Thread(target=_listen_run, daemon=True, name="rtltcp-announce").start()
+
+
+def _mqtt_heard(now):
+    """The servers the launcher knows from MQTT (data\\rtltcp_mqtt.json, written by pi_mqtt.py)."""
+    from paths import data
+    try:
+        with open(data("rtltcp_mqtt.json"), encoding="utf-8") as fh:
+            return {ip: h for ip, h in json.load(fh).items() if now - h["last_seen"] <= ANNOUNCE_TTL_S}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {}
+
+
+def heard():
+    """Servers heard in the last ANNOUNCE_TTL_S, through MQTT (pi_mqtt.py) or by broadcast:
+    [{server, host, kind, ip, version, dongles, last_seen}]."""
+    now = time.time()
+    with _heard_lock:
+        for ip in [ip for ip, h in _heard.items() if now - h["last_seen"] > ANNOUNCE_TTL_S]:
+            del _heard[ip]
+        both = dict(_heard)
+    both.update(_mqtt_heard(now))
+    items = sorted(both.items())
+    return [{"server": ip if h["port"] == LIST_PORT else f"{ip}:{h['port']}", "host": ip, "kind": "manager",
+             "name": h["host"], "version": h["version"], "dongles": h["dongles"], "last_seen": h["last_seen"]}
+            for ip, h in items]
+
+
+def listen_state():
+    return {"listening": _listen["started"] and not _listen["error"], "error": _listen["error"],
+            "port": ANNOUNCE_PORT, "count": len(heard())}
+
+
+def servers_found(vfos_cfg):
+    """Servers heard by MQTT or broadcast that are not in vfos.json / used by a VFO yet (same host, or the same host:port)."""
+    known = servers_in_use(vfos_cfg)
+    hosts = {_host_of(s) for s in known}
+    out = []
+    for f in heard():
+        if f["server"] in known or f["server"] in out or f["host"] in hosts or f["host"] in [_host_of(x) for x in out]:
+            continue
+        out.append(f["server"])
     return out
 
 
@@ -275,8 +361,57 @@ def _post(server, path, obj, timeout=6):
         return {"error": str(getattr(e, "reason", e))}
 
 
+def _via_mqtt(server, cmd):
+    """1.4.10+: the command goes to the manager through MQTT (the launcher holds the connection) and its answer comes back the
+    same way. None = not possible (no broker, the Pi is not known through MQTT, an older manager): the caller uses HTTP."""
+    try:
+        from paths import data
+        host, _ = split_server(server)
+        port = 8434
+        try:
+            with open(data("config.json"), encoding="utf-8") as fh:
+                port = int(json.load(fh).get("port") or 8434)
+        except (OSError, ValueError):
+            pass
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/pimqtt/cmd", data=json.dumps({"server": host, "cmd": cmd}).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=8) as r:
+            j = json.load(r)
+    except Exception:
+        return None
+    res = j.get("result") if j.get("handled") else None
+    if not isinstance(res, dict):
+        return None
+    if res.get("status") == 200 and not res.get("error"):
+        return {"ok": True, "via": "mqtt", "action": res.get("action")}
+    return {"error": res.get("error") or f"refused ({res.get('status')})", "via": "mqtt"}
+
+
 def server_restart_dongle(server, serial):
-    return _post(server, "/restart", {"serial": serial})
+    return _via_mqtt(server, {"action": "restart", "serial": serial}) or _post(server, "/restart", {"serial": serial})
+
+
+def server_run(server, serial, action):
+    """Start / stop serving one dongle of an rtltcp-manager (1.6+)."""
+    if action in ("start", "stop"):
+        r = _via_mqtt(server, {"action": action, "serial": serial})
+        if r is not None:
+            return r
+    return _post(server, "/run", {"serial": serial, "action": action})
+
+
+def server_switch(server, serial, to):
+    """What serves one dongle of an rtltcp-manager: "rtl_tcp", or a decoder of the server ("sonde", "rtl433", "adsb", "ais")."""
+    r = _via_mqtt(server, {"action": "server", "serial": serial, "server": to})
+    return r if r is not None else _post(server, "/server", {"serial": serial, "server": to})
+
+
+def server_profile(server, serial, profile):
+    """The profile of one dongle of an rtltcp-manager: its settings (also the settings of its decoder); None removes it.
+    The manager checks and clamps the values and keeps them in /etc/rtltcp/profiles.json."""
+    if profile is not None and not isinstance(profile, dict):
+        return {"error": "profile must be an object"}
+    return _post(server, "/profile", {"serial": serial, "profile": profile})
 
 
 def server_update(server):

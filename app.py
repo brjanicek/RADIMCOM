@@ -1350,6 +1350,17 @@ import outvol  # noqa: E402
 outvol.register(app, data(outvol.SETTINGS_FILE), lambda: ft8_station.cfg["device"], same_host)   # /api/outvol
 import dbgstats  # noqa: E402
 dbgstats.register(app)      # /api/debug/threads: SETTINGS › DEBUG (CPU of each thread, where they work)
+import sonde_remote  # noqa: E402
+
+
+def _sondepi_servers():
+    import rtltcp
+    vc = _vfos_cfg()
+    rtltcp.listen_start()
+    return rtltcp.servers_in_use(vc) + rtltcp.servers_found(vc)
+
+
+sonde_remote.register(app, _sondepi_servers, own_station, same_host)   # /sondepi: radiosondes decoded on the Pis
 audiolat.register(app)      # /api/audio/latency: SETTINGS › RADIMCOM › AUDIO LATENCY (stamps of the audio blocks)
 import mobile  # noqa: E402
 mobile.register(app, hub, state)   # /api/m/events, /api/m/mp3: the light page /m (phone), only while a phone is on
@@ -2529,6 +2540,8 @@ def api_ism():
     if request.args.get("dev"):                # one device with its 24 h history (its tab in DEVICES)
         d = ism.device_history(request.args["dev"])
         return jsonify(d) if d else (jsonify(error="unknown device"), 404)
+    if request.args.get("devices"):            # COMPOSITE DECODER › ISM: the devices and names only, no message rows
+        return jsonify(dict(ism.info(), devices=ism.device_list(), names=ism_mod.load_names()))
     return jsonify(dict(ism.info(), messages=ism.messages(), devices=ism.device_list(), names=ism_mod.load_names()))
 
 
@@ -2634,9 +2647,21 @@ def api_rtltcp_servers():
     from concurrent.futures import ThreadPoolExecutor
     vc = _vfos_cfg()
     servers = rtltcp.servers_in_use(vc)
-    with ThreadPoolExecutor(max_workers=max(1, min(8, len(servers)))) as ex:
-        out = list(ex.map(lambda s: rtltcp.server_status(s, vc), servers))
-    return jsonify({"servers": out, "latest_manager": rtltcp.latest_manager()[0]})
+    rtltcp.listen_start()                             # hears the UDP announcements of rtltcp-manager 1.4.8+ (no LAN scan)
+    found = rtltcp.servers_found(vc)                  # + the Pis found through MQTT (pi_mqtt.py)
+    with ThreadPoolExecutor(max_workers=max(1, min(8, len(servers) + len(found)))) as ex:
+        out = list(ex.map(lambda s: rtltcp.server_status(s, vc), servers + found))
+    for x in out[len(servers):]:
+        x["found"] = True                             # heard / found in the LAN, not saved in the SDR sources
+    for x in out:
+        st = x.get("status") or {}
+        for dec in st.get("decoders") or []:          # a running ADS-B decoder of the Pi -> SETTINGS › ADS-B RECEIVERS
+            if dec.get("kind") == "adsb" and dec.get("running") and isinstance(dec.get("port"), int):
+                try:
+                    fr24.auto_add(x["server"], x["host"], dec["port"], f"ADS-B {st.get('hostname') or x['host']}")
+                except (OSError, ValueError):
+                    pass
+    return jsonify({"servers": out, "latest_manager": rtltcp.latest_manager()[0], "listen": rtltcp.listen_state()})
 
 
 def _rtltcp_post(action):
@@ -2646,7 +2671,8 @@ def _rtltcp_post(action):
         return None, None, (jsonify({"error": "not allowed"}), 403)
     body = request.get_json(force=True, silent=True) or {}
     server = str(body.get("server", ""))
-    if server not in rtltcp.servers_in_use(_vfos_cfg()):
+    vc = _vfos_cfg()
+    if server not in rtltcp.servers_in_use(vc) and server not in rtltcp.servers_found(vc):
         return None, None, (jsonify({"error": "unknown server"}), 400)
     return rtltcp, (server, body), None
 
@@ -2695,7 +2721,8 @@ def api_rtltcp_power():
         return jsonify({"error": "not allowed"}), 403
     body = request.get_json(force=True, silent=True) or {}
     server = str(body.get("server", ""))
-    if server not in rtltcp.servers_in_use(_vfos_cfg()):
+    vc = _vfos_cfg()
+    if server not in rtltcp.servers_in_use(vc) and server not in rtltcp.servers_found(vc):
         return jsonify({"error": "unknown server"}), 400
     res = rtltcp.server_power(server, str(body.get("action", "")))
     return jsonify(res), (200 if res.get("ok") else 502)

@@ -11,8 +11,12 @@
 <link rel="stylesheet" href="/static/setcat.css"><!-- SETTINGS: the category blocks (setcat.js) -->
 <link rel="stylesheet" href="/static/settree.css"><!-- SETTINGS as a tree (settree.js) -->
 <link rel="stylesheet" href="/static/tabtree.css"><!-- SATELLITES and DECODERS: a tree of the pages (tabtree.js) -->
+<link rel="stylesheet" href="/static/comsrc.css"><!-- COMPOSITE map: Sources bar, STATS window (comsrc.js) -->
 <link rel="stylesheet" href="/static/cod.css"><!-- COMPOSITE DECODER tab (cod.js) -->
 <link rel="stylesheet" href="/static/cmtytab.css"><!-- COMMUNITY tab (cmtytab.js) -->
+<link rel="stylesheet" href="/static/cod_ism.css"><!-- COMPOSITE DECODER › ISM (cod_ism.js) -->
+<link rel="stylesheet" href="/static/cod_map.css"><!-- COMPOSITE DECODER: the MAP of a page = the COMPOSITE map, one kind -->
+<link rel="stylesheet" href="/static/cod_core.css"><!-- COMPOSITE DECODER: decoder pages (cod_core.js) -->
 <link rel="stylesheet" href="/static/hlstats.css"><!-- HAMLOG › LOG › STATS (hlstats.js) -->
 <link rel="stylesheet" href="/static/ft8logged.css"><!-- FT8: the QSO LOGGED bubble over the map (ft8logged.js) -->
 <link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
@@ -1482,11 +1486,11 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" data-view="wind" title="Wind and temperature aloft over the station, layer by layer, from the Mode S EHS registers the radars read out of the aircraft (the last 30 min)">WIND</button>
         </div>
         <label class="wf-opt" id="adsbRangeOpt" title="Range map: the farthest position decoded in each 2° sector, for aircraft up to 10000, 20000, 30000 ft and at any altitude. Collected all the time ADS-B runs and kept in data\adsb_range.json (also after a restart)"><input type="checkbox" id="adsbRange">RANGE</label>
-        <label class="wf-opt" id="adsbFr24MapOpt" title="Map: the aircraft of the ADS-B RECEIVER (SETTINGS › ADS-B RECEIVER) as a cyan layer with their trails, those the decoder does not show. Only drawn: the list, range and log stay of the decoder (FR24 beside the filter joins them into the list too)"><input type="checkbox" id="adsbFr24Map">ADS-B RECEIVER</label>
+        <label class="wf-opt" id="adsbFr24MapOpt" title="Map: the aircraft of the local FR24 receiver (SETTINGS › ADS-B RECEIVERS) as a cyan layer with their trails, those the decoder does not show. Only drawn: the list, range and log stay of the decoder (FR24 beside the filter joins them into the list too)"><input type="checkbox" id="adsbFr24Map">FR24 RECEIVER</label>
         <label class="wf-opt" id="adsbJamOpt" hidden title="GNSS jamming map: cells of about 28 km coloured by the GNSS accuracy (NACp, NIC) the aircraft in them reported: green OK, amber more than 2 % low, red more than 10 % degraded (as gpsjam.org). Only aircraft with ADS-B version 1 / 2 count; kept for 24 h while ADS-B runs"><input type="checkbox" id="adsbJam">GNSS JAM</label>
         <select id="adsbJamWin" class="key small" hidden title="GNSS JAM: the last hour or the last 24 hours"><option value="1h">1 h</option><option value="24h">24 h</option></select>
         <button id="adsbRangeClr" class="key small" title="Start the range map again (click twice: the collected range is deleted)">CLR RANGE</button>
-        <label class="wf-opt" id="adsbFr24Opt" title="ADS-B RECEIVER (SETTINGS › ADS-B RECEIVER): its aircraft join those decoded here, marked F; those only it hears are drawn cyan on the MAP. Not counted in the messages, the range or the log"><input type="checkbox" id="adsbFr24">FR24</label>
+        <label class="wf-opt" id="adsbFr24Opt" title="Local FR24 receiver (SETTINGS › ADS-B RECEIVERS): its aircraft join those decoded here, marked F; those only it hears are drawn cyan on the MAP. Not counted in the messages, the range or the log"><input type="checkbox" id="adsbFr24">FR24</label>
         <input id="adsbFilter" class="pkt-filter" type="search" placeholder="filter" title="Show only aircraft / messages containing this text (ICAO address, flight, squawk, country, category)">
         <label class="wf-opt log-opt" title="Write to the daily log data\logs\adsb\YYYY\MM\DD\adsb_YYYY-MM-DD.txt (UTC, shared by all VFOs; one line per aircraft at most once a minute)"><input type="checkbox" data-log="adsb">LOG</label>
         <button id="adsbClear" class="key small" title="Clear the aircraft, the messages and the counters">CLR</button>
@@ -2315,7 +2319,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" data-set-tab="vfo" role="tab" aria-selected="false">VFO</button>
           <button class="key small" data-set-tab="rtl" role="tab" aria-selected="false">RTL_TCP SERVER</button>
           <button class="key small" data-set-tab="spy" role="tab" aria-selected="false" title="Share the dongle of a VFO (or of all VFOs) with SDR#, SDR++ or SDR Console as a SpyServer">SPYSERVER</button>
-          <button class="key small" data-set-tab="fr24" role="tab" aria-selected="false" title="The local ADS-B receiver of the station (a Flightradar24 box, a Raspberry Pi with dump1090 / readsb…): its aircraft on the COMPOSITE map and in the ADS-B decoder (FR24)">ADS-B RECEIVER</button>
+          <button class="key small" data-set-tab="fr24" role="tab" aria-selected="false" title="ADS-B receivers of the station (the local Flightradar24 receiver, dump1090 / readsb boxes, the ADS-B decoders of the Raspberry Pis): their aircraft on the COMPOSITE map and in the ADS-B decoder (FR24)">ADS-B RECEIVERS</button>
           <button class="key small" data-set-tab="cal" role="tab" aria-selected="false" title="Meteor showers (IMO) and ham contests (built-in, own, WA7BNM) of the next 12 months">CALENDAR</button>
           <button class="key small" data-set-tab="mqtt" role="tab" aria-selected="false" title="One MQTT connection for the station; MQTT WEATHER: your weather station in the AD under the S-meter">MQTT</button>
           <button class="key small" data-set-tab="cmty" role="tab" aria-selected="false" title="RADIMCOM community: your account, what the other members see of your station (off by default)">COMMUNITY</button>
@@ -3222,23 +3226,23 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             </div>
           </div>
         </div>
-        <!-- ===== ADS-B RECEIVER: the local Flightradar24 receiver, its BaseStation stream (fr24.py, static/fr24.js) ===== -->
+        <!-- ===== ADS-B RECEIVERS: FR24 receiver, dump1090 / readsb boxes, Pi decoders, their BaseStation streams (fr24.py, static/fr24.js) ===== -->
         <div class="set-panel fr24-panel" data-set-panel="fr24" role="tabpanel" hidden>
           <div class="setting">
-            <div class="row"><span>ADS-B RECEIVER</span><span class="muted" id="fr24Info"></span></div>
-            <div class="sats-row">
-              <label>IP address <input id="fr24Host" size="18" spellcheck="false" placeholder="192.168.1.10"></label>
-              <label>Port <input id="fr24Port" type="number" min="1" max="65535" step="1" value="30003" style="width: 6em"></label>
-              <label class="switch"><input id="fr24On" type="checkbox" checked><span></span> Use it</label>
-              <button class="key small accent" id="fr24Save">SAVE</button>
-              <a id="fr24Web" class="muted" href="#" target="_blank" rel="noopener" hidden>web page of the receiver</a>
+            <div class="row"><span>ADS-B receivers</span><span class="muted" id="fr24Info"></span></div>
+            <div class="sats-row"><button type="button" class="key small accent" id="fr24New"
+              title="Set up one more receiver (its BaseStation stream: IP address and port)">ADD NEW ADS-B RECEIVER</button>
               <span class="note" id="fr24Msg"></span></div>
+            <div class="fr24-rx" id="fr24Rx"></div>
             <table class="fr24-stat" id="fr24Stat"></table>
-            <p class="note">The local ADS-B receiver of the station (a Flightradar24 box, a Raspberry Pi with dump1090 / readsb…) decodes ADS-B on its own antenna and
-              sends every message as a line of the BaseStation (SBS-1) format on TCP port 30003. RADIMCOM reads it here:
-              its aircraft are a source of the COMPOSITE map (FR24) and, with FR24 ticked in DECODERS › ADS-B, they join the
-              aircraft decoded by the VFO. One setting for the whole station (<code>data\fr24.json</code>); the connection
-              is held only while the map, the ADS-B decoder or this page wants the data.</p>
+            <p class="note">Every receiver (the Flightradar24 receiver of the station, any dump1090 / readsb box, the ADS-B
+              decoder of a Raspberry Pi in SETTINGS › REMOTE DONGLES) decodes ADS-B on its own antenna and sends every message
+              as a line of the BaseStation (SBS-1) format, usually on TCP port 30003. RADIMCOM reads the ticked ones: their
+              aircraft, joined by the ICAO address, are a source of the COMPOSITE map (FR24) and, with FR24 ticked in
+              DECODERS › ADS-B, they join the aircraft decoded by the VFO. A Raspberry Pi whose ADS-B decoder runs is added
+              here by itself (AUTO), ticked; untick it to leave it out. One list for the whole station
+              (<code>data\fr24.json</code>); the connections are held only while the map, the ADS-B decoder or this page
+              wants the data.</p>
           </div>
         </div>
         <!-- ===== STATION: callsign, operator, QTH, location, antenna in one place (station.py, static/station.js) ===== -->
@@ -3896,6 +3900,13 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/hamlog.js"></script><!-- HAMLOG tab, LOG key (hamlog.py) -->
 <script src="/static/hlstats.js"></script><!-- HAMLOG › LOG › STATS: detailed statistics (hamlogstats.py) -->
 <script src="/static/cod.js"></script><!-- COMPOSITE DECODER tab, COD key (cod.css) -->
+<script src="/static/cod_pi.js"></script><!-- sondes and ships of the Pi decoders, for COD and the COMPOSITE MAP -->
+<script src="/static/cod_map.js"></script><!-- COMPOSITE DECODER: the COMPOSITE map in the decoder pages -->
+<script src="/static/comsrc.js"></script><!-- COMPOSITE map: Sources bar and STATS window (after cod_pi.js and cod_map.js: it takes their filter and keys) -->
+<script src="/static/cod_core.js"></script><!-- COMPOSITE DECODER: the frame of the decoder pages, SOURCES -->
+<script src="/static/cod_ism.js"></script><!-- COMPOSITE DECODER › UTILITY › ISM: all VFOs and remote decoders joined -->
+<script src="/static/cod_air.js"></script><!-- COMPOSITE DECODER › ADS-B and RADIOSONDE: all VFOs and the Pi decoders joined -->
+<script src="/static/cod_ais.js"></script><!-- COMPOSITE DECODER › SEA › AIS -->
 <script src="/static/nc.js"></script><!-- QRM local interference remover: key + RX CHAIN card + quick group (noisecancel.py) -->
 <script src="/static/ft8huntset.js"></script><!-- SETTINGS › FT-897 › HUNT: the calling priority (ft8hunt.py) -->
 <script src="/static/ft8logged.js"></script><!-- FT8: the QSO LOGGED bubble over the map (HAMLOG card look) -->
@@ -3907,6 +3918,22 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/specphoto.js"></script><!-- SPECTRUM SETTINGS › Photo: own picture as the spectrum background -->
 <script src="/static/adsbehs.js"></script><!-- ADS-B › WIND, the EHS and TCAS RA lines of an aircraft (ehs.py) -->
 <script src="/static/gnssjam.js"></script><!-- ADS-B › GNSS chip and the GNSS JAM layer of the MAP (gnssjam.py) -->
+<div class="rtlsd" id="fr24Dlg" hidden role="dialog" aria-label="ADS-B receiver">
+  <form class="rtlsd-box rtlpf fr24-dlg" id="fr24Form" autocomplete="off">
+    <div class="rtlsd-head"><b id="fr24DlgTitle">NEW ADS-B RECEIVER</b></div>
+    <div class="rtlpf-grid">
+      <label>Name</label><input type="text" name="name" maxlength="30" spellcheck="false" placeholder="FR24">
+      <label>IP address</label><input type="text" name="host" spellcheck="false" placeholder="192.168.1.10" required>
+      <label>Port</label><input type="number" name="port" min="1" max="65535" step="1" value="30003">
+      <label>Use it</label><span><label class="switch"><input type="checkbox" name="on" checked><span></span></label>
+        <a id="fr24DlgWeb" class="muted" href="#" target="_blank" rel="noopener" hidden>web page of the receiver</a></span>
+    </div>
+    <p class="note">The Flightradar24 receiver of the station, or any dump1090 / readsb box: its BaseStation (SBS-1)
+      stream, usually TCP port 30003.</p>
+    <div class="rtlsd-keys"><span class="rtlpf-msg" id="fr24DlgMsg"></span><button type="submit" class="key small accent">SAVE</button>
+      <button type="button" class="key small" id="fr24DlgCancel">CANCEL</button></div>
+  </form>
+</div>
 <script src="/static/fr24.js"></script><!-- SETTINGS › ADS-B RECEIVER, COMPOSITE source FR24, ADS-B FR24 (fr24.py) -->
 <script src="/static/mqttwx.js"></script><!-- SETTINGS › MQTT, the weather in the AD (mqtt.py, mqttwx.py) -->
 <script src="/static/community.js"></script><!-- SETTINGS › COMMUNITY (community.py) -->

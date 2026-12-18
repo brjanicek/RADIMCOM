@@ -98,6 +98,10 @@ def main():
     pskheard.register(app)                  # /api/pskheard: who heard our signal (PSK Reporter), FT8 TX › HEARD
     import mqtt
     mqtt.register(app)                      # /api/mqtt: one MQTT connection for the station (SETTINGS › NETWORK › MQTT)
+    import pi_mqtt
+    pi_mqtt.register(app)                   # the Pis and their decoders found through MQTT (broadcast = fallback)
+    import pi_msgs
+    pi_msgs.register(app)                   # /api/pimsgs: the single messages of the Pi decoders (COMPOSITE DECODER)
     import mqttwx
     wx = mqttwx.register(app)               # /api/mqtt/weather: MQTT WEATHER (your weather station)
     import community

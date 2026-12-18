@@ -1,5 +1,5 @@
 """Community mode of the rtltcp-manager (rpi/community_pi.py): off by default, the envelope of a message, the precision of the
-place, only radimcom/v1/<decoder>/<userid> topics (never the LAN branch radimcom/v1/lan/...), the command whitelist."""
+place, only the topics of this device (never the local branch radimcom/v1/local/...), the command whitelist."""
 import json
 import os
 import sys
@@ -11,6 +11,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "rpi"))
+sys.path.insert(1, ROOT)
 import community_pi as cp  # noqa: E402
 
 
@@ -110,13 +111,22 @@ class CommunityTest(unittest.TestCase):
         com.sonde("S3", {"serial": "W1", "freq_hz": 403000000})
         com.sonde("S3", {"serial": "W1", "freq_hz": 403000000})                     # within 5 s
         topics = [q[0] for q in com.q]
-        assert topics == ["radimcom/v1/ism/Dano-1459", "radimcom/v1/sonde/Dano-1459"]
+        assert topics == ["radimcom/v1/community/Dano-1459/device/Pi-SDR_PI_3/dec/ism", "radimcom/v1/community/Dano-1459/device/Pi-SDR_PI_3/dec/sonde"]
         assert json.loads(com.q[0][1])["freq_hz"] == 433920000
         com.set(settings(decoders=["adsb"]))
         com.active = True
         com.q.clear()
         com.ism("S2", {"model": "B"})
         assert len(com.q) == 0                                      # not enabled
+
+    def test_state_is_read_by_the_community_tab(self):
+        import community_users
+        com = self.com
+        com.set(settings())
+        users = community_users.Users()
+        self.assertTrue(users.message(com.topics()["state"], json.dumps(com.snapshot()).encode()))
+        self.assertTrue(users.message(com.topics()["status"], b"online"))
+        self.assertIn("Pi-SDR_PI_3", users.users["Dano-1459"])
 
     def test_only_community_topics_are_sent(self):
         com = self.com
@@ -125,12 +135,13 @@ class CommunityTest(unittest.TestCase):
 
             def sendall(self, b):
                 self.sent.append(b)
-        for bad in ("radimcom/v1/lan/rtltcp/MYPI/status", "radimcom/rtltcp/MYPI/status", "homeassistant/x/config", "radimcom/v1x/a"):
+        com.set(settings())
+        for bad in ("radimcom/v1/local/rtltcp/MYPI/status", "radimcom/v1/community/Dano-1459/device/radimcom/status", "radimcom/rtltcp/MYPI/status", "homeassistant/x/config", "radimcom/v1x/a"):
             with self.assertRaises(ValueError):
                 com._publish(Sock(), bad, "x", 0, False)
         assert not Sock.sent
-        com._publish(Sock(), "radimcom/v1/adsb/u", "x", 0, False)
-        com._publish(Sock(), "radimcom/v1/ctl/u/h/ack", "x", 0, False)
+        com._publish(Sock(), "radimcom/v1/community/Dano-1459/device/Pi-SDR_PI_3/dec/adsb", "x", 0, False)
+        com._publish(Sock(), "radimcom/v1/community/Dano-1459/device/Pi-SDR_PI_3/cmd/ack", "x", 0, False)
         assert len(Sock.sent) == 2
 
     def test_commands_whitelist(self):
@@ -148,7 +159,7 @@ class CommunityTest(unittest.TestCase):
                               ("stop", {"serial": "S1", "target": "power"}), ("set", {"serial": "S3", "gain": 10}), ("start", b"not json")):
             assert command(com, verb, payload)["ok"] is False, (verb, payload)
         assert len(m.calls) == n                                     # nothing was run
-        assert com.q[-1][0] == "radimcom/v1/ctl/Dano-1459/SDR_PI_3/ack"
+        assert com.q[-1][0] == "radimcom/v1/community/Dano-1459/device/Pi-SDR_PI_3/cmd/ack"
 
     def test_commands_are_rate_limited(self):
         com = self.com
@@ -168,9 +179,53 @@ class CommunityTest(unittest.TestCase):
         f.write_text(json.dumps({"aircraft": [{"hex": "4ca2d1", "flight": "RYR12AB ", "alt_baro": 37000, "gs": 450, "seen": 1, "messages": 5, "lat": 48.9, "lon": 17.3, "seen_pos": 2}]}))
         com.adsb_poll()
         com.adsb_poll()                                              # nothing changed: nothing sent
-        assert [q[0] for q in com.q] == ["radimcom/v1/adsb/Dano-1459"]
+        assert [q[0] for q in com.q] == ["radimcom/v1/community/Dano-1459/device/Pi-SDR_PI_3/dec/adsb"]
         ac = json.loads(com.q[0][1])["data"]["ac"]
         assert ac[0]["icao"] == "4CA2D1" and ac[0]["call"] == "RYR12AB" and ac[0]["lat"] == 48.9
+
+
+class TestLocalTopics(unittest.TestCase):
+    """rtltcp_manager 1.5.3: the local branch and what happens to the topics of older versions."""
+
+    def mqtt(self, prefix=""):
+        import rtltcp_manager as rm
+        m = rm.Mqtt.__new__(rm.Mqtt)
+        m.cfg, m.state = {"prefix": prefix}, {"tx": 0}
+        patch = mock.patch.object(rm, "host_name", lambda: "pi1")       # os.uname() exists only on Linux
+        patch.start()
+        self.addCleanup(patch.stop)
+        return rm, m
+
+    def test_default_and_saved_old_prefixes(self):
+        rm, m = self.mqtt()
+        self.assertTrue(m.prefix().startswith("radimcom/v1/local/rtltcp/"))
+        for old in ("radimcom/v1/lan/rtltcp/pi1", "radimcom/rtltcp/pi1"):
+            self.assertEqual(rm.Mqtt.new_prefix(old), "")
+        self.assertEqual(rm.Mqtt.new_prefix("home/pi1"), "home/pi1")
+
+    def test_old_retained_messages_are_cleared_only_with_the_default_prefix(self):
+        rm, m = self.mqtt()
+        old = m.old_prefixes()
+        self.assertEqual([p.rsplit("/", 1)[0] for p in old], ["radimcom/v1/lan/rtltcp", "radimcom/rtltcp"])
+        self.assertEqual(self.mqtt("home/pi1")[1].old_prefixes(), [])
+
+        class Sock:
+            def __init__(self):
+                self.sent = []
+
+            def sendall(self, b):
+                self.sent.append(b)
+
+        def packet(topic, payload, retain):
+            body = rm.mqtt_str(topic) + payload
+            return bytes([0x30 | retain]) + rm.mqtt_len(len(body)) + body
+
+        sock, got = Sock(), []
+        m.command = lambda sub, p: got.append(sub)
+        m._handle(sock, packet(old[0] + "/status", b'{"a":1}', 1) + packet(old[0] + "/online", b"", 1)
+                  + packet(old[0] + "/cmd", b"{}", 0) + packet(m.prefix() + "/cmd", b"{}", 0))
+        self.assertEqual(sock.sent, [b"\x31" + rm.mqtt_len(len(rm.mqtt_str(old[0] + "/status"))) + rm.mqtt_str(old[0] + "/status")])
+        self.assertEqual(got, ["cmd"])                      # an old topic is never a command
 
 
 if __name__ == "__main__":

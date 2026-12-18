@@ -6284,3 +6284,46 @@ body.map-only .hl-mapbox.map-only-box { flex-direction: column; gap: 4px; }
 .cwtx-prog { height: 18px; overflow: hidden; white-space: pre; text-overflow: ellipsis; color: var(--dim);
   font: 600 13px/18px ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .cwtx-prog .sent { color: #ffb547; }
+/* a small form dialog over the page (the form of an ADS-B receiver) */
+.rtlsd { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding-top: clamp(12px, 8vh, 72px);
+.rtlsd[hidden] { display: none; }
+.rtlsd-box { width: 600px; max-width: 92vw; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 6px; background: #10151c;
+.rtlsd-head { margin-bottom: 8px; color: var(--orange); letter-spacing: .05em; }
+.rtlsd-keys { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.rtlpf { width: 480px; }
+.rtlpf-grid > label { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rtlpf-grid > span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.rtlpf-grid input[type=number], .rtlpf-grid > span > input[type=text] { width: 86px; }
+.rtlpf-grid input.rtlpf-wide, .rtlpf-grid > input[type=text], .rtlpf-grid select { width: 100%; box-sizing: border-box; }
+.rtlpf-grid input[type=number] { justify-self: start; }
+.rtlpf-msg { flex: 1; color: var(--red); align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* SETTINGS › ADS-B RECEIVERS: one row per receiver (fr24.js) */
+/* SETTINGS › ADS-B RECEIVERS: one STATION block per receiver, as wide as the panel, its values in one row
+   (fr24.js fr24SetRender); a narrow panel puts them in two columns */
+.fr24-rx { margin: 6px 0; container-type: inline-size; }
+.fr24-rx > .sdg-sec { margin: 8px 0 4px; }
+.fr24-grid { display: flex; flex-direction: column; gap: 6px; }
+.fr24-b { font-size: 11px; flex-direction: row; align-items: center; gap: 12px; }
+.fr24-b > b { display: flex; align-items: center; gap: 5px; flex: 0 0 300px; min-width: 0; }
+.fr24-b > b input { margin: 0; flex: none; }
+.fr24-b > b .fr24-nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr24-b > b .rtl-tag { flex: none; }
+.fr24-b .fr24-body { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+.fr24-b .fr24-kv { flex: 1 1 auto; min-width: 0; display: grid; align-items: baseline; gap: 1px 6px;
+  grid-template-columns: max-content minmax(0, 1.2fr) max-content minmax(0, .6fr) max-content minmax(0, 1fr)
+    max-content minmax(0, 1.4fr) max-content minmax(0, 1fr); }
+.fr24-b .fr24-kv > span { color: var(--muted); white-space: nowrap; }
+.fr24-b .fr24-kv > em { font-style: normal; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums; }
+.fr24-b .fr24-kv a { color: inherit; }
+.fr24-b.fr24-found { cursor: pointer; user-select: none; }
+.fr24-b .fr24-keys { display: flex; gap: 4px; flex: none; width: 96px; justify-content: flex-end; }
+.fr24-b .fr24-keys .key { min-width: 44px; }
+@container (max-width: 960px) {
+  .fr24-b { flex-direction: column; align-items: stretch; gap: 3px; }
+  .fr24-b > b { flex: none; }
+  .fr24-b .fr24-kv { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+}
+.fr24-dlg { width: 420px; }
+.fr24-rx .fr24-n { text-align: right; font-variant-numeric: tabular-nums; }
+.fr24-rx a { color: inherit; }
