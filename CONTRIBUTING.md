@@ -59,7 +59,11 @@ keep the two from conflicting. AI assistants find the same rules in [CLAUDE.md](
 
 ## Testing
 
-There is no automated test suite, so please test by hand and say in the pull request what you tested and on which
+The automated tests are in `tests/`. They use `unittest` of the standard library, not pytest: write yours as methods of a
+`unittest.TestCase` class, and run all of them before the pull request:
+`.venv\Scripts\python -m unittest discover -s tests`.
+
+They do not replace a real test, so please test by hand too and say in the pull request what you tested and on which
 hardware. Where it helps, include a recording or a sample message for a decoder change.
 
 ## Transmitting

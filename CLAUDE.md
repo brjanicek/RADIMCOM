@@ -54,6 +54,12 @@ To avoid the most common conflicts, a pull request must not edit these:
 - Verify everything you build before you call it done: run it for real (tests, the running server, the page in a
   browser; a phone page in an Android emulator), look at the result yourself, and fix what you see. Unit tests or a
   syntax check alone are not a verification.
+- **Tests: `unittest` of the standard library only, never pytest** (it is not installed, and the project gets no new
+  dependency for tests). A test is a method of a `unittest.TestCase` class in `tests/test_<module>.py`; plain
+  `def test_…()` functions are not found by unittest and so never run. No `import pytest`: use `self.assertRaises`,
+  `setUp` / `tearDown` and `tempfile` instead of `pytest.raises`, fixtures and `tmp_path`. A test needs no dongle, radio,
+  internet or Raspberry Pi. Before a pull request run all of them from the RADIMCOM folder, all must pass, and write the
+  result in its description: `.venv\Scripts\python -m unittest discover -s tests`
 - Code, comments and documentation in English.
 - Every new feature is built with the least CPU and memory it can do with: the cheapest algorithm that is good enough,
   work done once and shared (not per channel / per client), nothing running while the feature is off. Some features
