@@ -72,6 +72,21 @@ See [docs/decoders/adsb.md](docs/decoders/adsb.md).
 - Cost, measured: TX kHz about 0.25 % of one core, the decoding of the rest 2–3 µs per message (below 0.1 % even at 300
   messages a second); memory below 1 MB.
 
+### Raspberry Pi server: rtltcp-manager 1.5.2 (by Brano, PR #27)
+
+See [docs/rtltcp-manager.md](docs/rtltcp-manager.md) and [docs/community.md](docs/community.md). RADIMCOM has no page for the
+new functions yet: they are set over HTTP or MQTT.
+
+- **Decoders on the Pi:** a dongle can be given to ADS-B (dump1090-mutability), ISM (rtl_433), radiosondes (rs1729) or AIS
+  (rtl_ais) instead of rtl_tcp, or to a SPY Server.
+- **MQTT in the LAN:** the state of the server and its dongles, the messages of its decoders, commands, and Home Assistant
+  discovery, under `radimcom/v1/lan/rtltcp/<host>`. Off until a broker is set.
+- **Community mode, optional and off by default:** shares what the decoders of the Pi hear with the community MQTT server.
+- **System updates of the Pi** (apt) by a helper with fixed actions and a key. The install script switches them on;
+  `SYSUPDATE=0` before it leaves them off.
+- **Install script for a Raspberry Pi 1 / Zero** (`rpi/install_rtltcp_pi1.sh`).
+- The **UPDATE** key of SETTINGS › RTL_TCP SERVER sends only the manager: for the community mode run the install script again.
+
 ### CELLS: GSM, LTE and NB-IoT cells
 
 See [docs/decoders/cells.md](docs/decoders/cells.md).

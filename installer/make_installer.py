@@ -105,7 +105,10 @@ CODE = ["app.py", "launcher.py", "paths.py", "serverlog.py", "sdr.py", "gainctl.
         "memories.py", "datafiles.py", "satellites.py", "update_check.py", "sattrack.py", "moon.py", "satplan.py", "audiofx.py", "nrx.py", "wfcomp.py", "imd.py", "msk144.py", "msk144_ldpc.py", "q65.py", "bpsk.py", "funcube.py", "vectormaps.py", "spotting.py", "meteor.py", "meteor_sat.py", "meteor_air.py", "meteor_store.py", "meteor_hist.py", "meteor_audio.py", "meteor_fine.py", "meteor_weak.py", "meteor_rec.py", "meteor_phys.py", "meteor_head.py", "meteor_size.py", "navtex.py", "drm.py","dbgstats.py", "audiolat.py","retro.py", "sunnoise.py", "location.py", "antennas.py", "sysload.py", "rotor.py", "iqshare.py", "iqresample.py", "eeprom_tool.py", "setup_sdr.py", "setup_web.py", "rtltcp.py", "spacewx.py", "dxcluster.py", "rig897.py", "rigfollow.py", "catlog.py", "txaudio.py", "txmon.py", "txdsp.py", "ft8tx.py", "ft8qso.py", "mictx.py", "micnr.py", "cwtx.py", "mobile.py", "ft8hunt.py", "hamlog.py", "hamlogstats.py", "contest.py", "hamcal.py", "dvk.py", "noisecancel.py", "alclink.py", "outvol.py", "pskheard.py", "ssbproc.py", "bwtest.py", "miccheck.py", "micsetup.py", "winmic.py", "mqtt.py", "mqttwx.py", "wxsource.py", "station.py", "tlsserve.py", "start.bat", "setup.bat", "README.md", "CHANGELOG.md",
         "LICENSE", "NOTICE.md", "API/API.md",
         # rtl_tcp server for a Raspberry Pi (brjanicek): install script + manager, also pushed by the UPDATE key (rtltcp.latest_manager)
-        "rpi/install_rtltcp.sh", "rpi/rtltcp_manager.py"]
+        "rpi/install_rtltcp.sh", "rpi/rtltcp_manager.py",
+        # install_rtltcp.sh stops without enable_sysupdate.sh + rtltcp-sys; the rest are optional parts of the manager
+        "rpi/install_rtltcp_pi1.sh", "rpi/enable_sysupdate.sh", "rpi/rtltcp-sys", "rpi/community_pi.py", "rpi/spyshare_pi.py",
+        "rpi/sonde_pi.py", "rpi/build_sonde_pi.sh"]
 LIBS = ["lib/librtlsdr.dll", "lib/libusb-1.0.dll"]
 # VDL2: dumpvdl2 built with MSYS2 (see installer/VDL2.txt), with its MSYS2 runtime DLLs
 LIBS += ["lib/vdl2/" + f for f in ("dumpvdl2.exe", "msys-2.0.dll", "msys-acars-2-2.dll", "msys-gcc_s-seh-1.dll",

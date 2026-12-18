@@ -125,6 +125,11 @@ ADS-B
   run off the bottom), a table with a fixed row per value and the COMM-B REGISTERS to open.
 - MESSAGES coloured by type, the Hex column removed.
 - Cost: TX kHz about 0.25 % of one core, the rest below 0.1 %; memory below 1 MB.
+Raspberry Pi server: rtltcp-manager 1.5.2 (by Brano, PR #27)
+- A dongle on the Pi can run ADS-B, ISM, radiosondes or AIS there, or a SPY Server; MQTT in the LAN with Home Assistant;
+  optional community mode (off by default); system updates of the Pi (the install script switches them on, SYSUPDATE=0
+  leaves them off); install script for a Pi 1 / Zero. Set over HTTP or MQTT, RADIMCOM has no page for it yet.
+  See docs/rtltcp-manager.md.
 CELLS (new decoder)
 - DECODERS > UTILITY > CELLS: the GSM, LTE and NB-IoT cells around, from what the base stations broadcast to every phone
   (no calls, no data of users). GSM: operator, LAC, cell id, BSIC, neighbours. LTE: cell id (PCI), width, antennas; the
