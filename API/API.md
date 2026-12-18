@@ -338,6 +338,23 @@ Airspaces, airports, navaids, reporting points and obstacles drawn on the decode
 | POST | `/api/vectormaps/note` | `{"key": "openaip:<id>", "name", "note"}` stores the own name and note of an object (key `src:srcId` as in `hidden`; both empty removes them) in `data\vectormaps_notes.json` and answers `{"notes": {...}}`; `GET /api/vectormaps` also answers `notes` |
 | POST | `/api/vectormaps/view` | `{"cats": {"kind" or "kind.cat": bool}, "lbl": {kind: bool}, "maxFL", "style", "srcs": {source: bool}, "maps": {id: bool}, "hidden": ["<src>:<srcId>", ...]}` stores what is shown into every map file (only the files that change are rewritten); answers `{"view"}` |
 
+## Remote dongle servers (rtltcp)
+
+### POST /api/rtltcp/community
+
+The optional community mode of a server (rtltcp-manager 1.5.2+, see [Community](../docs/community.md)); only from the page of this
+RADIMCOM and only for a server of `vfos.json`.
+
+```json
+{"server": "192.168.1.50", "action": "get" | "send" | "off", "settings": {…}}
+```
+
+- `get`: the saved settings (`server`, `port`, `tls`, `tls_verify`, `user`, `userid`, `grid6`, `prec`, `decoders`, `ctl_enabled`, `has_password`; never the password).
+- `send`: saves `settings` in `data\rtltcp_community.json` and sends them to the server, which switches the community on. An empty password keeps the saved one.
+- `off`: the server leaves the community.
+
+The manager takes the same settings at `POST /community` (and shows them, without the password, at `GET /community` and as `community` in `/status.json`).
+
 ## Examples
 
 ```bash

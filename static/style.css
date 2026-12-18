@@ -3664,6 +3664,15 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
   color: var(--red); background: rgba(255, 75, 62, .08); }
 .rtl-warn.amber { border-color: rgba(255, 181, 71, .5); color: var(--amber); background: rgba(255, 181, 71, .07); }
 .rtl-warn b { letter-spacing: .04em; }
+.rtl-comm-txt { display: inline-block; max-width: min(100%, 420px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.rtl-comm-back { position: fixed; inset: 0; z-index: 9000; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; }
+.rtl-comm-win { font-size: 12px; background: var(--panel, #181a1f); border: 1px solid var(--border, #444); border-radius: 6px; padding: 12px 14px; width: min(560px, 94vw); max-height: 92vh; overflow-y: auto; }
+.rtl-comm-title { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.rtl-comm-grid { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 6px 10px; font-size: 12px; align-items: center; margin-bottom: 8px; }
+.rtl-comm-grid > label { color: var(--muted); }
+.rtl-comm-grid input:not([type=checkbox]), .rtl-comm-grid select { width: 100%; box-sizing: border-box; }
+.rtl-comm-ck { color: inherit !important; white-space: nowrap; }
+.rtl-comm-msg { min-height: 16px; margin-bottom: 6px; overflow-wrap: anywhere; }
 .rtl-btns { display: flex; gap: 6px; align-items: center; }
 .rtl-btns .key.danger { color: var(--red); }
 .sdg { gap: 10px; }
