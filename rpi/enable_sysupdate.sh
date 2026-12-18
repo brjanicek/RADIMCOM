@@ -1,13 +1,13 @@
 #!/bin/bash
-# Sets up the UPDATES of RADIMCOM (SETTINGS › REMOTE DONGLES) on a Pi that runs rtltcp-manager 2.0+:
+# Sets up the system updates (CHECK / UPGRADE of this computer, POST /sys/... of the manager) on a Pi that runs rtltcp-manager 2.0+:
 #   sudo bash enable_sysupdate.sh          shows what it would do, changes nothing
 #   sudo bash enable_sysupdate.sh on       installs the helper, the sudoers rule and the key, SYSUPDATE=1
-#   sudo bash enable_sysupdate.sh install  the same, but leaves SYSUPDATE as it is (0 when not set): install_rtltcp*.sh
-#   sudo bash enable_sysupdate.sh off      SYSUPDATE=0 (the helper stays, RADIMCOM cannot start it)
-#   sudo bash enable_sysupdate.sh newkey   a new key (the old one stops working; enter the new one in RADIMCOM)
+#   sudo bash enable_sysupdate.sh install  the same, but leaves SYSUPDATE as it is (0 when not set)
+#   sudo bash enable_sysupdate.sh off      SYSUPDATE=0 and the sudoers rule for the helper is removed (the files stay)
+#   sudo bash enable_sysupdate.sh newkey   a new key (the old one stops working)
 # Running it again is safe: it installs the current helper and keeps the key (unless newkey).
 # The helper /usr/local/sbin/rtltcp-sys is owned by root (the service user cannot change it) and knows fixed actions
-# only. The key /etc/rtltcp/syskey is entered once in RADIMCOM (UPDATES › KEY); POST /sys/... needs it.
+# only. The key /etc/rtltcp/syskey is the header X-Rtltcp-Key of POST /sys/...; RADIMCOM has no page for it yet.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODE="${1:-show}"
@@ -42,6 +42,18 @@ if [ "$MODE" != "off" ]; then
         head -c 18 /dev/urandom | base64 | tr -d '/+=\n' | head -c 20 > "$KEYF"
     fi
     chown rtltcp:rtltcp "$KEYF"; chmod 600 "$KEYF"
+else
+    # off also takes the root helper away from the service user (a manager replaced through POST /update cannot use it)
+    if [ -f /etc/sudoers.d/rtltcp ]; then
+        tmp=$(mktemp)
+        printf 'rtltcp ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff\n' > "$tmp"
+        if visudo -cf "$tmp" >/dev/null; then
+            install -m 440 -o root -g root "$tmp" /etc/sudoers.d/rtltcp
+        else
+            echo "sudoers rule invalid, not changed"
+        fi
+        rm -f "$tmp"
+    fi
 fi
 touch "$CONF"
 grep -q '^SYSUPDATE=' "$CONF" || echo 'SYSUPDATE=0             # RADIMCOM may check for system updates (key in syskey); 1 = yes' >> "$CONF"
@@ -52,4 +64,4 @@ esac
 chown rtltcp:rtltcp "$CONF"
 systemctl restart rtltcp-manager 2>/dev/null || true
 echo "SYSUPDATE: $(grep '^SYSUPDATE=' "$CONF" | cut -d= -f2 | cut -c1)"
-[ "$MODE" = "off" ] || echo "Key for RADIMCOM (SETTINGS › REMOTE DONGLES › this server › KEY): $(cat "$KEYF")"
+[ "$MODE" = "off" ] || echo "Key (header X-Rtltcp-Key of POST /sys/...): $(cat "$KEYF")"

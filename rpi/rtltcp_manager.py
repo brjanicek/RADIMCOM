@@ -89,7 +89,7 @@ install rtl-ais; AIS_BIN may name another build). It receives 161.975 and 162.02
 status.json ("ais" of the dongle), GET /decoder/messages and MQTT (<prefix>/ais/<serial> numbers,
 <prefix>/ais/<serial>/message one JSON each). Profile "ais": {"gain"}; the ppm of the profile.
 Every 10 s (1.7+) it announces itself with one UDP broadcast to port 1232 ({"rtltcp_manager": 1, "host", "port",
-"version", "dongles"}), so RADIMCOM lists it under REMOTE DONGLES without scanning the network.
+"version", "dongles"}), so RADIMCOM lists it under SETTINGS › RTL_TCP SERVER without scanning the network.
 The POSTs are accepted only as JSON (a web page cannot send that here) and only from private (LAN) addresses.
 Like rtl_tcp itself, nothing here has a password: keep the server in your own network.
 
@@ -1281,7 +1281,7 @@ class Manager:
         self.history.append({"t": round(time.time(), 1), "mbps": by_serial, "signal": sig})
 
     def status(self, caller):
-        """GET /status.json: what the REMOTE DONGLES page of RADIMCOM shows about this server."""
+        """GET /status.json: what the SETTINGS › RTL_TCP SERVER page of RADIMCOM shows about this server."""
         total, used = meminfo()
         ifs = interfaces()
         dev = route_dev(caller) if caller else ""

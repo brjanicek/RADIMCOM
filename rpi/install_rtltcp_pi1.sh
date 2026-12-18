@@ -29,7 +29,7 @@
 # Optional SPY Server: skipped on ARMv6 (see above), only for forcing:
 #   ssh pi@<pi> "sudo FORCE_SPYSERVER=1 SPYSERVER=1 bash rpi/install_rtltcp_pi1.sh"
 # downloads spyserver from airspy.com into /opt/spyserver. It is free but closed source and its terms are
-# Airspy's: it is not part of RADIMCOM. Which dongle uses it is chosen in RADIMCOM (SETTINGS > REMOTE DONGLES)
+# Airspy's: it is not part of RADIMCOM. Which dongle uses it is chosen in RADIMCOM (SETTINGS > RTL_TCP SERVER)
 # or in /etc/rtltcp/servers.conf ("SDR2_101 = spyserver"); its port is the rtl_tcp port + 4321 (1234 -> 5555).
 #
 # rtl_tcp has no password: anyone on the network can use the dongles. Keep the Pi in your LAN only.
@@ -124,7 +124,7 @@ id rtltcp >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin
 getent group plugdev >/dev/null || groupadd --system plugdev
 usermod -aG plugdev rtltcp
 getent group video >/dev/null && usermod -aG video rtltcp     # vcgencmd (power / throttling state)
-# the program lives in /opt/rtltcp, owned by the service user: RADIMCOM can update it (SETTINGS > REMOTE DONGLES)
+# the program lives in /opt/rtltcp, owned by the service user: RADIMCOM can update it (SETTINGS > RTL_TCP SERVER)
 mkdir -p /opt/rtltcp
 install -m 755 -o rtltcp -g rtltcp "$HERE/rtltcp_manager.py" /opt/rtltcp/rtltcp_manager.py
 # the optional community mode (off by default, rtltcp-manager 1.5.2) is a module next to the manager; the manager runs without it
@@ -155,7 +155,7 @@ EOF
 fi
 grep -q '^UPDATE=' /etc/rtltcp/rtltcp.conf || echo 'UPDATE=1                # RADIMCOM may install a newer rtltcp-manager (LAN only); 0 = no' >> /etc/rtltcp/rtltcp.conf
 grep -q '^POWER=' /etc/rtltcp/rtltcp.conf || echo 'POWER=1                 # RADIMCOM may reboot / shut down this computer (LAN only); 0 = no' >> /etc/rtltcp/rtltcp.conf
-# reboot / poweroff from RADIMCOM (SETTINGS > REMOTE DONGLES): the service user may run exactly these two commands
+# reboot / poweroff from RADIMCOM (SETTINGS > RTL_TCP SERVER): the service user may run exactly these two commands
 cat > /etc/sudoers.d/rtltcp <<'EOF'
 rtltcp ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff
 EOF
@@ -163,12 +163,11 @@ chmod 440 /etc/sudoers.d/rtltcp
 visudo -cf /etc/sudoers.d/rtltcp >/dev/null || { echo "sudoers rule invalid, removed"; rm -f /etc/sudoers.d/rtltcp; }
 touch /etc/rtltcp/ports.conf
 chown -R rtltcp:rtltcp /etc/rtltcp
-# UPDATES in RADIMCOM (CHECK / UPGRADE of this computer): the root helper rtltcp-sys, its sudoers rule and the key.
-# On from the first install; SYSUPDATE=0 sudo bash ... installs everything but leaves it off (enable_sysupdate.sh on).
-if [ "${SYSUPDATE:-1}" = "1" ]; then
+# System updates (CHECK / UPGRADE of this computer; the root helper rtltcp-sys, its sudoers rule and the key) are OFF by
+# default: nothing of it is installed. Switch them on with "sudo bash enable_sysupdate.sh on", or already here with
+# "sudo SYSUPDATE=1 bash ...". A server that has them on keeps them (running this script again does not touch it).
+if [ "${SYSUPDATE:-0}" = "1" ]; then
     bash "$HERE/enable_sysupdate.sh" on
-else
-    bash "$HERE/enable_sysupdate.sh" install
 fi
 
 cat > /etc/systemd/system/rtltcp-manager.service <<'EOF'
@@ -258,6 +257,6 @@ fi
 
 if [ "$(grep '^SYSUPDATE=' /etc/rtltcp/rtltcp.conf | cut -d= -f2 | cut -c1)" = "1" ]; then
     echo
-    echo "UPDATES are on. Key for RADIMCOM: $(cat /etc/rtltcp/syskey)"
-    echo "Enter it in RADIMCOM: SETTINGS > REMOTE DONGLES > this server > KEY."
+    echo "System updates are on. Key (header X-Rtltcp-Key): $(cat /etc/rtltcp/syskey)"
+    echo "RADIMCOM has no page for it yet: use it as the header X-Rtltcp-Key of POST /sys/... (enable_sysupdate.sh)."
 fi
