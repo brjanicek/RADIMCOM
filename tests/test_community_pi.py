@@ -11,6 +11,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "rpi"))
+sys.path.insert(1, ROOT)
 import community_pi as cp  # noqa: E402
 
 
@@ -117,6 +118,15 @@ class CommunityTest(unittest.TestCase):
         com.q.clear()
         com.ism("S2", {"model": "B"})
         assert len(com.q) == 0                                      # not enabled
+
+    def test_state_is_read_by_the_community_tab(self):
+        import community_users
+        com = self.com
+        com.set(settings())
+        users = community_users.Users()
+        self.assertTrue(users.message(com.topics()["state"], json.dumps(com.snapshot()).encode()))
+        self.assertTrue(users.message(com.topics()["status"], b"online"))
+        self.assertIn("Pi-SDR_PI_3", users.users["Dano-1459"])
 
     def test_only_community_topics_are_sent(self):
         com = self.com
