@@ -2540,6 +2540,8 @@ def api_ism():
     if request.args.get("dev"):                # one device with its 24 h history (its tab in DEVICES)
         d = ism.device_history(request.args["dev"])
         return jsonify(d) if d else (jsonify(error="unknown device"), 404)
+    if request.args.get("devices"):            # COMPOSITE DECODER › ISM: the devices and names only, no message rows
+        return jsonify(dict(ism.info(), devices=ism.device_list(), names=ism_mod.load_names()))
     return jsonify(dict(ism.info(), messages=ism.messages(), devices=ism.device_list(), names=ism_mod.load_names()))
 
 

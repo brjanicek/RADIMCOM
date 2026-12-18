@@ -17757,7 +17757,9 @@ function mapOnlySetup() {
     box.hidden = false;
     box.classList.add("map-only-box");
     document.body.classList.add("map-only");
-    document.title = "Composite map · RADIMCOM";
+    const cat = new URLSearchParams(location.search).get("cat");   // the map of a COMPOSITE DECODER page
+    if (["air", "sonde", "ship"].includes(cat)) { comCat = cat; box.dataset.cat = cat; }
+    document.title = `${({ air: "ADS-B", sonde: "Radiosonde", ship: "AIS" })[comCat] || "Composite"} map · RADIMCOM`;
     bodyTab = "com";
     comShown(true);
     return;
@@ -17783,7 +17785,7 @@ function mapViewKeep(map, kind) {
   if (v) map.setView([v.lat, v.lon], v.z, { animate: false });
   map.on("moveend", () => {
     const c = map.getCenter();
-    store(`mapView.${kind}`, JSON.stringify({ lat: +c.lat.toFixed(5), lon: +c.lng.toFixed(5), z: map.getZoom() }));
+    store(`mapView.${kind === "com" && comCat ? `cod_${comCat}` : kind}`, JSON.stringify({ lat: +c.lat.toFixed(5), lon: +c.lng.toFixed(5), z: map.getZoom() }));
   });
 }
 
@@ -17813,7 +17815,7 @@ const comShareTr = new Map();   // hex -> [[lat, lon, t]…] of the last 15 minu
 async function comShareLoad(force) {
   await comShareAisLoad(force);
   await comShareShLoad(force);
-  if (!mapOpts.shAfi) return;
+  if (!mapOpts.shAfi || !comCatOk("air")) return;
   if (!force && Date.now() - comShareAt < mapOpts.shInt * 1000) return;
   comShareAt = Date.now();
   try {
@@ -17836,7 +17838,7 @@ async function comShareLoad(force) {
 }
 /** Ships around the station from aisstream.io (the server keeps the WebSocket while windows ask). */
 async function comShareAisLoad(force) {
-  if (!mapOpts.shAis) return;
+  if (!mapOpts.shAis || !comCatOk("ship")) return;
   if (!force && Date.now() - comShareAisAt < 10000) return;
   comShareAisAt = Date.now();
   try {
@@ -17846,7 +17848,7 @@ async function comShareAisLoad(force) {
 }
 /** Radiosondes around the station from SondeHub (open data; the server asks at most every 15 s). */
 async function comShareShLoad(force) {
-  if (!mapOpts.shSh) return;
+  if (!mapOpts.shSh || !comCatOk("sonde")) return;
   if (!force && Date.now() - comShareShAt < 20000) return;
   comShareShAt = Date.now();
   try {
@@ -17856,10 +17858,10 @@ async function comShareShLoad(force) {
 }
 /** The SondeHub radiosondes that pass the filter, as items of the COMPOSITE feed (records as the SONDE decoder makes them). */
 function comShareShItems() {
-  if (!mapOpts.shSh) return [];
+  if (!mapOpts.shSh || !comCatOk("sonde")) return [];
   const o = mapOpts, local = new Set(), now = Date.now() / 1000;
-  if (o.shShNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (i.sonde && i.sonde.serial) local.add(String(i.sonde.serial));
-  const list = comShareSh.sondes.filter((x) => !local.has(String(x.serial)) && (!o.shShFlying || (now - x.t < 600 && (x.alt || 0) > 500)));
+  if (o.shShNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src)) && i.sonde && i.sonde.serial) local.add(comSondeSn(i.sonde.serial));
+  const list = comShareSh.sondes.filter((x) => !local.has(comSondeSn(x.serial)) && (!o.shShFlying || (now - x.t < 600 && (x.alt || 0) > 500)));
   comShareSh.shown = list.length;
   return list.map((x) => {
     const tr = x.trail || [], top = tr.reduce((m, p) => (p[2] > m ? p[2] : m), x.alt || 0);
@@ -17873,9 +17875,9 @@ function comShareShItems() {
 }
 /** The aisstream ships that pass the filter, as items of the COMPOSITE feed (ship records as the AIS decoder makes them). */
 function comShareAisItems() {
-  if (!mapOpts.shAis) return [];
+  if (!mapOpts.shAis || !comCatOk("ship")) return [];
   const o = mapOpts, q = mapQthV, local = new Set(), now = Date.now() / 1000;
-  if (o.shAisNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (i.ship && i.ship.mmsi) local.add(String(i.ship.mmsi));
+  if (o.shAisNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src)) && i.ship && i.ship.mmsi) local.add(String(i.ship.mmsi));
   let list = comShareAis.ships.filter((x) => x.lat != null && !local.has(String(x.mmsi)) && (!o.shAisMoving || (x.sog != null && x.sog >= 0.5)));
   if (q) {
     const lim = o.shAisDist * 1.852;
@@ -17894,9 +17896,9 @@ function comShareAisItems() {
 }
 /** The adsb.fi aircraft that pass the filter, as items of the COMPOSITE feed. */
 function comShareItems() {
-  if (!mapOpts.shAfi) return [];
+  if (!mapOpts.shAfi || !comCatOk("air")) return [];
   const o = mapOpts, q = mapQthV, local = new Set();
-  if (o.shNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (i.air && i.air.hex) local.add(String(i.air.hex).toUpperCase());
+  if (o.shNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src)) && i.air && i.air.hex) local.add(String(i.air.hex).toUpperCase());
   let list = comShare.ac.filter((a) => {
     const hex = String(a.hex || "").toUpperCase(), gnd = a.alt_baro === "ground", alt = typeof a.alt_baro === "number" ? a.alt_baro : null;
     if (!/^[0-9A-F]{6}$/.test(hex) || local.has(hex) || (a.seen_pos || 0) > 60) return false;
@@ -17921,6 +17923,10 @@ const COM_GND_ZOOM = 11;   // aircraft on the ground shown from this zoom on (an
 let comMap = null, comLayers = null, comTimer = null, comFeeds = new Map(), comFitted = !!mapViewSaved("com");
 let comOff = new Set((recall("comOff") || "").split(",").filter(Boolean));   // "A:vdl2" … switched off by the user
 let comMerged = [], comDrawn = [], comMarks = new Map();
+// the map of a COMPOSITE DECODER page (cod_map.js) shows one kind only: "air" | "sonde" | "ship"; null = everything
+var comCat = null;
+const comCatOk = (k) => !comCat || comCat === k;
+const comSrcOff = (k) => !comCat && comOff.has(k);   // one kind: its sources are those of the decoder page
 // the sources switched off: kept in the browser for every window of the address (also the map alone in a new tab)
 function comOffSave() { try { localStorage.setItem("comOff", [...comOff].join(",")); } catch { /* this page only */ } }
 window.addEventListener("storage", (e) => {   // switched in another window
@@ -17931,10 +17937,10 @@ window.addEventListener("storage", (e) => {   // switched in another window
 });   // … and the marks on the map by object id   // all joined objects / those on the map now
 
 function comShown(open) {
-  if (open && !comTimer) {
+  if ((open || comCat) && !comTimer) {
     comPoll();
     comTimer = setInterval(comPoll, COM_POLL_MS);
-  } else if (!open && comTimer) {
+  } else if (!open && !comCat && comTimer) {
     clearInterval(comTimer);
     comTimer = null;
   }
@@ -17947,9 +17953,13 @@ async function comPoll() {
     try { return [v.name, await satFetch("/api/positions", undefined, v.base)]; } catch { return [v.name, null]; }
   }));
   const got = await (comFeeds.size ? all : busy("com", all));   // the first read (6 h history) takes a while
-  comFeeds = new Map(got.filter(([, d]) => d));
-  const f24 = typeof fr24ComFeed === "function" ? await fr24ComFeed() : null;   // the ADS-B RECEIVER (fr24.js, loads after app.js: not there at the first poll), when set up
-  if (f24) comFeeds.set("~fr24", f24);
+  const feeds = new Map(got.filter(([, d]) => d));   // put together here, shown only when whole and filtered
+  const f24 = comCatOk("air") && typeof fr24ComFeed === "function" ? await fr24ComFeed() : null;   // the ADS-B RECEIVERS (fr24.js, loads after app.js: not yet at the first poll), when set up
+  if (f24) feeds.set("~fr24", f24);
+  if (comCat !== "air" && typeof piComFeeds === "function") for (const [k, f] of await piComFeeds()) feeds.set(k, f);   // sondes and ships of the Pi decoders (cod_pi.js)
+  if (comCat && typeof codMapCat === "function") codMapCat(feeds);   // one kind only (cod_map.js)
+  if (typeof codMapFilter === "function") codMapFilter(feeds);   // a source switched off in the COMPOSITE DECODER adds nothing to the map (cod_pi.js)
+  comFeeds = feeds;
   await comShareLoad();
   renderComSrcs();
   await renderComMap();
@@ -17966,7 +17976,7 @@ function renderComSrcs() {
       b.className = "key small" + (comOff.has(k) ? "" : " on");
       b.dataset.k = k;
       b.style.setProperty("--sc", (COM_SRC[src] || ["", "#fff"])[1]);
-      b.textContent = `${vfo && vfo[0] !== "~" ? `VFO ${vfo} · ` : ""}${(COM_SRC[src] || [src.toUpperCase()])[0]} (${n})${hist ? " · history" : ""}`;
+      b.textContent = `${vfo && vfo[0] !== "~" ? `VFO ${vfo} · ` : vfo.startsWith("~pi ") ? `${vfo.split(" ")[1]} · ` : ""}${(COM_SRC[src] || [src.toUpperCase()])[0]} (${n})${hist ? " · history" : ""}`;
       b.title = hist ? "This decoder does not run now: the positions it saw in the last 6 hours (history kept over a server restart)"
         : "Positions of this decoder: live + what it saw in the last 6 hours (history kept over a server restart)";
       btns.push(b);
@@ -18022,9 +18032,11 @@ function comKm(a, b) {
 /** The items of the switched-on sources, the same object joined. Aircraft are joined by ICAO hex, registration,
  *  flight number (IATA and ICAO forms) or an uncommon squawk seen near in place and time; ships and sondes by
  *  source + id. The newest position wins; the trails are joined by time. */
+/** The serial of a radiosonde without the type the local decoder puts in front ("M20-507-2-02978" = SondeHub "507-2-02978"). */
+const comSondeSn = (sn) => String(sn || "").trim().toUpperCase().replace(/^(?:M10|M20|RS41|RS92|DFM|IMS100|IMET)[-_ ]/, "");
 function comMerge() {
   const list = [];
-  for (const [vfo, d] of comFeeds) for (const i of d.items) if (!comOff.has(comKey(vfo, i.src))) list.push({ vfo, i });
+  for (const [vfo, d] of comFeeds) for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src))) list.push({ vfo, i });
   for (const i of comShareItems()) list.push({ vfo: "~share", i });   // Sharing (adsb.fi), filtered
   for (const i of comShareAisItems()) list.push({ vfo: "~share", i });   // Sharing (aisstream), filtered
   for (const i of comShareShItems()) list.push({ vfo: "~share", i });   // Sharing (SondeHub), filtered
@@ -18042,6 +18054,10 @@ function comMerge() {
   const byKey = new Map(), sq = [];
   list.forEach(({ i }, k) => {
     const a = i.air;
+    // a radiosonde by its serial, a ship by its MMSI: the same one from a local decoder and from sharing = one object
+    const other = i.sonde && comSondeSn(i.sonde.serial).length >= 4 ? ["sn:" + comSondeSn(i.sonde.serial), "serial"]
+      : i.ship && i.ship.mmsi ? ["mmsi:" + i.ship.mmsi, "MMSI"] : null;
+    if (other) { if (byKey.has(other[0])) join(byKey.get(other[0]), k, other[1]); else byKey.set(other[0], k); }
     if (!a) return;
     const hex = /^[0-9A-F]{6}$/i.test(a.hex || "") ? a.hex.toUpperCase() : /^[0-9A-F]{6}$/i.test(i.id) ? i.id.toUpperCase() : "";
     const reg = String(a.reg || "").toUpperCase().replace(/[\s.-]/g, "");
@@ -18311,7 +18327,7 @@ const comGoneAt = new Map();
 let comPruneAt = 0;
 function comPrune() {
   const now = Date.now();
-  if (now - comPruneAt < 60000 || !comMap) return;
+  if (now - comPruneAt < 60000 || !comMap || comCat) return;   // one kind shown: the others are not gone
   comPruneAt = now;
   const ids = new Set(comMerged.map((m) => m.id)), offs = mapLblOffs(comMap);
   let trk = false, off = false;
@@ -18517,6 +18533,16 @@ async function comMapOpen() {
   let gndIn = comMap.getZoom() >= COM_GND_ZOOM;
   comMap.on("zoomend", () => { const v = comMap.getZoom() >= COM_GND_ZOOM; if (v !== gndIn) { gndIn = v; renderComMap(); } });
   comLayers = { gs: L.layerGroup().addTo(comMap), tracks: L.layerGroup().addTo(comMap), marks: L.layerGroup().addTo(comMap) };
+  const st = $("comStatus"), gap = st && st.querySelector(".com-status-gap");   // the zoom of the map in the status row
+  if (gap && !$("comStatZoom")) {
+    const z = document.createElement("span");
+    z.id = "comStatZoom";
+    z.title = "The zoom level of the map";
+    st.insertBefore(z, gap);
+    const zs = () => { z.textContent = `Zoom ${comMap.getZoom()}`; };
+    comMap.on("zoomend", zs);
+    zs();
+  }
   comMapSettings(comMap, "com", () => renderComMap());   // the map settings window (⚙)
   try {
     const s = await satFetch("/api/location");
@@ -18532,7 +18558,7 @@ async function comMapOpen() {
 
 async function renderComMap() {
   if (mapLblDrag) return;   // a label is being dragged: the marks are made again on each render
-  if (bodyTab !== "com" || !(await comMapOpen())) return;
+  if ((bodyTab !== "com" && !comCat) || !(await comMapOpen())) return;
   comMap.invalidateSize();
   const esc = escHtml, now = Date.now() / 1000;
   comMerged = comMerge();
@@ -18543,7 +18569,7 @@ async function renderComMap() {
   for (const [vfo, d] of comFeeds) {
     for (const g of d.gs) {
       const k = `${g.src}:${g.id}`;
-      if (comOff.has(comKey(vfo, g.src)) || seen.has(k)) continue;
+      if (comSrcOff(comKey(vfo, g.src)) || seen.has(k)) continue;
       seen.add(k);
       const [name, col] = COM_SRC[g.src] || [g.src, "#fff"];
       L.marker([g.lat, g.lon], { icon: L.divIcon({ className: "com-gs", html: `<span style="--sc:${col}">▲</span>`, iconSize: [12, 12], iconAnchor: [6, 6] }), zIndexOffset: -1000 })
@@ -19837,6 +19863,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
   });
   // COMPOSITE: one switch per VFO and decoder with positions (the SOURCES row above the map does the same)
   function srcHtml() {
+    if (comCat) return codMapSrcHtml(comCat === "air" ? shareHtml() : comCat === "sonde" ? shareShHtml() : shareAisHtml());   // cod_map.js
     const rows = { air: [], sonde: [], ship: [] }, kindOf = (src) => (src === "sonde" ? "sonde" : src === "ais" ? "ship" : "air");
     for (const [vfo, d] of comFeeds) {
       if (vfo === "~share") continue;
@@ -19894,6 +19921,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
         `<label><input type="checkbox" data-o="shNotLocal"${o.shNotLocal ? " checked" : ""}> only aircraft the local decoders do not hear</label>` +
         `<label><input type="checkbox" data-o="shGround"${o.shGround ? " checked" : ""}> also aircraft on the ground</label>` : "");
   }
+  if (kind === "com") map._optsCat = () => { rangeApply(); if (panel && !panel.hidden) fill(); };   // the kind shown changed (cod_map.js)
   if (kind === "com") map._optsSources = (force) => {   // the sources changed (each poll): the section shows them again
     const body = panel && !panel.hidden && panel.querySelector('details[data-sec="sources"] .map-opts-body');
     if (body && (force || !body.contains(document.activeElement))) body.innerHTML = srcHtml();
@@ -19945,7 +19973,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
     const mapSec = part("vmaps", "Vector maps", "airspaces, FUA, airports, navaids, transmitters, channels", "",
       part("vsrc", "Map sources", "openAIP, OurAirports, OSM, FUA, MEMORIES, own files", vmSourcesHtml()) + part("vlist", "Maps", "what is shown", vmSettingsHtml())) +
       part("mbase", "Base map", "tiles, OpenSeaMap", baseSec) +
-      part("mad", "A/D map", "azimuth / distance rings", adSec) + part("mrng", "ADS-B range", "farthest positions per altitude", rngSec) +
+      part("mad", "A/D map", "azimuth / distance rings", adSec) + (kind !== "com" || comCatOk("air") ? part("mrng", "ADS-B range", "farthest positions per altitude", rngSec) : "") +
       (stSec ? part("mst", "Station", "your location (MENU › SETUP › LOCATION)", stSec) : "");
     const weatherSec =
       sub("Precipitation", "RainViewer radar") +
@@ -20408,7 +20436,7 @@ function mapPopout(map, kind) {
       L.DomEvent.disableClickPropagation(bar);
       L.DomEvent.on(a, "click", (e) => {
         L.DomEvent.preventDefault(e);
-        const q = `?map=${kind}${active && active.name ? `&vfo=${encodeURIComponent(active.name)}` : ""}`;
+        const q = `?map=${kind}${active && active.name ? `&vfo=${encodeURIComponent(active.name)}` : ""}${kind === "com" && comCat ? `&cat=${comCat}` : ""}`;
         window.open(location.pathname + q, "_blank", "noopener");
       });
       return bar;

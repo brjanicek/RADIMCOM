@@ -14,6 +14,9 @@
 <link rel="stylesheet" href="/static/comsrc.css"><!-- COMPOSITE map: Sources bar, STATS window (comsrc.js) -->
 <link rel="stylesheet" href="/static/cod.css"><!-- COMPOSITE DECODER tab (cod.js) -->
 <link rel="stylesheet" href="/static/cmtytab.css"><!-- COMMUNITY tab (cmtytab.js) -->
+<link rel="stylesheet" href="/static/cod_ism.css"><!-- COMPOSITE DECODER › ISM (cod_ism.js) -->
+<link rel="stylesheet" href="/static/cod_map.css"><!-- COMPOSITE DECODER: the MAP of a page = the COMPOSITE map, one kind -->
+<link rel="stylesheet" href="/static/cod_core.css"><!-- COMPOSITE DECODER: decoder pages (cod_core.js) -->
 <link rel="stylesheet" href="/static/hlstats.css"><!-- HAMLOG › LOG › STATS (hlstats.js) -->
 <link rel="stylesheet" href="/static/ft8logged.css"><!-- FT8: the QSO LOGGED bubble over the map (ft8logged.js) -->
 <link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
@@ -3896,8 +3899,14 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/multiwatch.js"></script><!-- MULTIWATCH (multiwatch.py) -->
 <script src="/static/hamlog.js"></script><!-- HAMLOG tab, LOG key (hamlog.py) -->
 <script src="/static/hlstats.js"></script><!-- HAMLOG › LOG › STATS: detailed statistics (hamlogstats.py) -->
-<script src="/static/comsrc.js"></script><!-- COMPOSITE map: Sources bar and STATS window (after app.js) -->
 <script src="/static/cod.js"></script><!-- COMPOSITE DECODER tab, COD key (cod.css) -->
+<script src="/static/cod_pi.js"></script><!-- sondes and ships of the Pi decoders, for COD and the COMPOSITE MAP -->
+<script src="/static/cod_map.js"></script><!-- COMPOSITE DECODER: the COMPOSITE map in the decoder pages -->
+<script src="/static/comsrc.js"></script><!-- COMPOSITE map: Sources bar and STATS window (after cod_pi.js and cod_map.js: it takes their filter and keys) -->
+<script src="/static/cod_core.js"></script><!-- COMPOSITE DECODER: the frame of the decoder pages, SOURCES -->
+<script src="/static/cod_ism.js"></script><!-- COMPOSITE DECODER › UTILITY › ISM: all VFOs and remote decoders joined -->
+<script src="/static/cod_air.js"></script><!-- COMPOSITE DECODER › ADS-B and RADIOSONDE: all VFOs and the Pi decoders joined -->
+<script src="/static/cod_ais.js"></script><!-- COMPOSITE DECODER › SEA › AIS -->
 <script src="/static/nc.js"></script><!-- QRM local interference remover: key + RX CHAIN card + quick group (noisecancel.py) -->
 <script src="/static/ft8huntset.js"></script><!-- SETTINGS › FT-897 › HUNT: the calling priority (ft8hunt.py) -->
 <script src="/static/ft8logged.js"></script><!-- FT8: the QSO LOGGED bubble over the map (HAMLOG card look) -->

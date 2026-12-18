@@ -6,6 +6,8 @@ One map with everything that has a position from the decoders running on **all V
 and HFDL, ships from AIS and radiosondes from SONDE. For example VFO A on VDL2, VFO B on HFDL and VFO C on the sondes, all
 on one map. It is also a test of a format to merge the feeds of more stations (a community feed).
 
+The same map with one kind of object is the MAP of the pages of the [COMPOSITE DECODER](cod.md).
+
 ## Opening it
 
 The **COM** key (group DECODE, under DEC) shows / hides the **COMPOSITE** tab next to DECODERS (one switch for all VFOs).

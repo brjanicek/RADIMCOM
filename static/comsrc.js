@@ -1,4 +1,4 @@
-// ---------- COMPOSITE map: the Sources bar and the STATS window of the sources (comsrc.js) ----------
+// ---------- COMPOSITE map (also in the decoder pages): the Sources bar and the STATS window of the sources (comsrc.js) ----------
 // The Sources bar (bottom left of the map, as Tracks / Tracker / Maps) is there in full screen and in a map window of its own,
 // where the SOURCES of the settings window are not at hand: one key per VFO decoder / ADS-B receiver (a click switches it
 // on / off on the map, as in the settings) and per sharing network, and the Stats key, which opens a window over the map.
@@ -8,22 +8,21 @@
 // comSrcBarHtml() / comSrcBarClick() from the bars of the map.
 
 (() => {
-  const NETS = [["shAfi", "air", "adsbfi"], ["shSh", "sonde", "sondehub"], ["shAis", "ship", "aisstream"]];
-  const NETS_KIND = { shAfi: "air", shSh: "sonde", shAis: "ship" };
-  const KIND = { ais: "ship", sonde: "sonde" };      // the other sources hear aircraft
-  const EVERY_MS = 5000;
+  const BAR_NETS = [["shAfi", "air", "adsbfi"], ["shSh", "sonde", "sondehub"], ["shAis", "ship", "aisstream"]];
 
   // ----- the Sources bar -----
   const srcKey = (tb, k, on, src, text, title) => `<button type="button" data-tb="${tb}" data-k="${escHtml(k)}" class="com-src${on ? " on" : ""}" ` +
     `aria-pressed="${on}" title="${escHtml(title)}"><span class="map-opts-dot" style="--sc: ${(COM_SRC[src] || ["", "#fff"])[1]}"></span>${escHtml(text)}</button>`;
   window.comSrcBarHtml = () => {
     const keys = ['<button type="button" data-tb="src" data-k="*stats" class="com-stats-key" title="Statistics of the sources in a window over the map">Stats</button>'];
-    for (const [vfo, d] of comFeeds) for (const src of [...d.sources, ...(d.hist_sources || [])]) {
+    if (comCat) keys.push(...codMapSrcKeys(srcKey));   // the sources of the decoder page (cod_map.js)
+    else for (const [vfo, d] of comFeeds) for (const src of [...d.sources, ...(d.hist_sources || [])]) {
       const k = comKey(vfo, src), n = d.items.filter((i) => i.src === src).length, hist = !d.sources.includes(src);
-      const text = `${vfo && vfo[0] !== "~" ? `VFO ${vfo} · ` : ""}${(COM_SRC[src] || [src.toUpperCase()])[0]} (${n})${hist ? " · history" : ""}`;
+      const where = vfo && vfo[0] !== "~" ? `VFO ${vfo} · ` : vfo.startsWith("~pi ") ? `${vfo.split(" ")[1]} · ` : "";
+      const text = `${where}${(COM_SRC[src] || [src.toUpperCase()])[0]} (${n})${hist ? " · history" : ""}`;
       keys.push(srcKey("src", k, !comOff.has(k), src, text, hist ? `${text}: this decoder does not run now, positions of the last 6 hours` : `${text}: live + the last 6 hours`));
     }
-    for (const [opt, , src] of NETS)
+    for (const [opt, cat, src] of BAR_NETS) if (comCatOk(cat))
       keys.push(srcKey("share", opt, !!mapOpts[opt], src, COM_SRC[src][0], `${COM_SRC[src][0]}: objects heard by other stations (Sharing)`));
     return keys.join("");
   };
@@ -34,7 +33,8 @@
       mapOptsSet({ [k]: on });
       if (k === "shAis" && on) mapKeysGet();
       comShareLoad(true).then(() => { renderComMap(); if (comMap._optsSources) comMap._optsSources(true); });
-    } else {
+    } else if (comCat) codMapSetSrc(k, on);
+    else {
       if (on) comOff.delete(k); else comOff.add(k);
       comOffSave();
       renderComSrcs();
@@ -43,42 +43,57 @@
   };
 
   // ----- the STATS window -----
-  let box = null, timer = null, busy = false;
-  const msgHist = new Map();                         // source id -> [[t, messages]…] of the last minute
+  const EVERY_MS = 5000;
+  const NETS = { shAfi: ["adsbfi", "air"], shSh: ["sondehub", "sonde"], shAis: ["aisstream", "ship"] };
+  const KIND = { ais: "ship", sonde: "sonde" };        // the other sources hear aircraft
+  let snap = new Map(), box = null, timer = null, busy = false;
+  const msgHist = new Map();                           // source id -> [[t, messages]…] of the last minute
+
+  // the feeds of the last read, before the switched-off sources of the decoder pages are taken out of them
+  const filter = window.codMapFilter;
+  window.codMapFilter = (feeds) => { snap = new Map(feeds); if (filter) filter(feeds); };
+
   const age = (t) => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`; };
-  // a radiosonde of a local decoder is "M20-507-2-02978", the same one from SondeHub "507-2-02978"
-  const sn = (v) => String(v || "").trim().toUpperCase().replace(/^(?:M10|M20|RS41|RS92|DFM|IMS100|IMET)[-_ ]/, "");
+  const offPages = () => {
+    const off = new Set();
+    for (const k of ["adsb", "ais", "sonde"]) {
+      try { for (const id of JSON.parse(recall(`cod_${k}_off`) || "[]")) off.add(`${k} ${id}`); } catch { /* an old value */ }
+    }
+    return off;
+  };
 
   /** One row per source: of each feed and decoder (each ADS-B receiver on its own), then the sharing networks. */
   function rows() {
-    const out = new Map();
+    const out = new Map(), off = offPages();
     const row = (id, label, more) => {
       let r = out.get(id);
       if (!r) out.set(id, r = { id, label, state: "running", keys: new Set(), last: 0, msgs: null, info: "", ...more });
       return r;
     };
-    for (const [key, d] of comFeeds) {
+    for (const [key, d] of snap) {
       for (const src of [...d.sources, ...(d.hist_sources || [])]) {
         if (key === "~fr24") continue;
-        const r = row(`${key} ${src}`, `${key ? `VFO ${key}` : "VFO"} · ${(COM_SRC[src] || [src.toUpperCase()])[0]}`, { key, src });
+        const where = key.startsWith("~pi ") ? `${key.split(" ")[1]} · ${key.split(" ")[2]}` : key ? `VFO ${key}` : "VFO";
+        const r = row(`${key} ${src}`, `${where} · ${(COM_SRC[src] || [src.toUpperCase()])[0]}`, { key, src, codId: d.codId || "vfo:" + key });
         if (!d.sources.includes(src)) r.state = "history";
-        if (comOff.has(comKey(key, src))) r.state = "hidden";
+        const page = src === "fr24" ? "adsb" : src;
+        if (off.has(`${page} ${r.codId}`) || (!comCat && comOff.has(comKey(key, src)))) r.state = "hidden";
       }
       for (const i of d.items) {
         const r = key === "~fr24"
-          ? row(`~fr24 ${i.rx || ""}`, i.rx || "FR24", { src: "fr24", rx: i.rx, state: comOff.has(comKey(key, "fr24")) ? "hidden" : "running" })
+          ? row(`~fr24 ${i.rx}`, i.rx, { src: "fr24", rx: i.rx, state: off.has(`adsb rx:${i.rx}`) || (!comCat && comOff.has(comKey(key, "fr24"))) ? "hidden" : "running" })
           : out.get(`${key} ${i.src}`);
         if (!r) continue;
-        r.keys.add(`${KIND[i.src] || "air"}:${i.src === "sonde" ? sn(i.id) : String(i.id).toUpperCase()}`);
+        r.keys.add(`${KIND[i.src] || "air"}:${i.src === "sonde" ? comSondeSn(i.id) : String(i.id).toUpperCase()}`);
         r.last = Math.max(r.last, i.t || 0);
       }
     }
-    for (const [opt, cat, src] of NETS) {
-      if (!mapOpts[opt]) continue;
+    for (const [opt, [src, cat]] of Object.entries(NETS)) {
+      if (!comCatOk(cat) || !mapOpts[opt]) continue;
       const r = row(src, COM_SRC[src][0], { src, info: "sharing" });
       for (const m of comMerged) {
         if (!m.srcs.includes(src)) continue;
-        r.keys.add(`${cat}:${cat === "sonde" ? sn(m.sonde.serial) : String(cat === "air" ? m.air.hex || m.id : m.ship.mmsi).toUpperCase()}`);
+        r.keys.add(`${cat}:${cat === "sonde" ? comSondeSn(m.sonde.serial) : String(cat === "air" ? m.air.hex || m.id : m.ship.mmsi).toUpperCase()}`);
         r.last = Math.max(r.last, m.t || 0);
       }
     }
@@ -87,21 +102,31 @@
 
   /** The message counters of the decoders (only while the window is open). */
   async function counters(list) {
-    const jobs = [];
-    for (const r of list.filter((x) => x.key && x.key[0] !== "~" && x.state !== "history")) {
-      const v = vfos.find((x) => x.name === r.key);
-      jobs.push(satFetch(`/api/${r.src}`, undefined, v ? v.base : vbase).then((d) => {
+    const jobs = [], vfo = list.filter((r) => r.key && r.key[0] !== "~" && r.state !== "history");
+    for (const r of vfo) {
+      const v = vfos.find((x) => x.name === r.key), api = r.src;
+      jobs.push(satFetch(`/api/${api}`, undefined, v ? v.base : vbase).then((d) => {
         r.msgs = d.count ?? d.ok ?? null;
         r.info = d.offset_hz != null ? `offset ${Math.round(d.offset_hz)} Hz` : d.bad ? `${d.bad} bad` : "";
       }).catch(() => {}));
     }
     if (list.some((r) => r.rx)) jobs.push(satFetch("/api/fr24?peek=1").then((d) => {
       for (const r of list) {
-        const x = r.rx && (d.receivers || []).find((y) => y.name === r.rx);
+        const x = r.rx && d.receivers.find((y) => y.name === r.rx);
         if (!x) continue;
         r.msgs = x.count;
         r.info = x.rate ? `${x.rate} msg/s` : "";
         if (x.status !== "connected" && r.state === "running") r.state = "off";
+      }
+    }).catch(() => {}));
+    if (list.some((r) => r.key && r.key.startsWith("~pi "))) jobs.push(satFetch("/api/rtltcp/servers").then((d) => {
+      for (const s of d.servers || []) for (const g of s.status?.dongles || []) {
+        for (const r of list) {
+          if (r.codId !== `pi:${s.server}|${g.serial}`) continue;
+          const a = g[r.src] || {};
+          r.msgs = a.messages ?? null;
+          r.info = a.cpu_pct != null ? `decoder CPU ${a.cpu_pct} %` : "";
+        }
       }
     }).catch(() => {}));
     await Promise.all(jobs);
@@ -130,7 +155,6 @@
     place(box.offsetLeft, box.offsetTop);
   }
 
-  // the Sources bar (and with it the window) is there in full screen and in a map window of its own only
   const shownHere = () => MAP_ONLY || document.fullscreenElement === $("comPane");
 
   async function tick() {
@@ -166,8 +190,7 @@
     L.DomEvent.disableScrollPropagation(box);
     box.addEventListener("contextmenu", (e) => e.stopPropagation());
     const head = ["Source", "State", "Objects", "Only", "Share", "Msgs", "Per min", "Last", "Info"];
-    const tip = ["", "", "Objects of the source on the map (live + the last 6 hours)", "Only here: objects no other source has", "Of all objects of all sources",
-      "Messages decoded", "Messages per minute", "Age of the newest object", ""];
+    const tip = ["", "", "Objects of the source on the map (live + the last 6 hours)", "Only here: objects no other source has", "Of all objects of all sources", "Messages decoded", "Messages per minute", "Age of the newest position", ""];
     box.innerHTML = `<div class="com-stats-head"><b>SOURCE STATS</b><button type="button" class="com-stats-x" title="Close">✕</button></div>` +
       `<div class="com-stats-body"><table><thead><tr>${head.map((h, i) => `<th title="${tip[i] || h}">${h}</th>`).join("")}</tr></thead><tbody></tbody></table></div>`;
     box.querySelector(".com-stats-x").addEventListener("click", close);
