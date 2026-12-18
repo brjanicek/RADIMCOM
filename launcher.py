@@ -98,6 +98,8 @@ def main():
     pskheard.register(app)                  # /api/pskheard: who heard our signal (PSK Reporter), FT8 TX › HEARD
     import mqtt
     mqtt.register(app)                      # /api/mqtt: one MQTT connection for the station (SETTINGS › NETWORK › MQTT)
+    import mqttbroker
+    mqttbroker.register(app)                # /api/mqtt/broker: the MQTT broker built into RADIMCOM (SETTINGS › MQTT)
     import pi_mqtt
     pi_mqtt.register(app)                   # the Pis and their decoders found through MQTT (broadcast = fallback)
     import pi_msgs

@@ -2654,14 +2654,43 @@ def api_rtltcp_servers():
     for x in out[len(servers):]:
         x["found"] = True                             # heard / found in the LAN, not saved in the SDR sources
     for x in out:
+        x["syskey"] = bool(rtltcp.sys_key(x["server"]))   # only whether a key is saved, never the key
+        x["stop_pref"] = rtltcp.stop_pref(x["server"])    # the last choice of the UPGRADE dialog (None: by the board)
         st = x.get("status") or {}
-        for dec in st.get("decoders") or []:          # a running ADS-B decoder of the Pi -> SETTINGS › ADS-B RECEIVERS
+        for dec in st.get("decoders") or []:              # manager 2.3: a running ADS-B decoder -> ADS-B RECEIVERS
             if dec.get("kind") == "adsb" and dec.get("running") and isinstance(dec.get("port"), int):
                 try:
                     fr24.auto_add(x["server"], x["host"], dec["port"], f"ADS-B {st.get('hostname') or x['host']}")
                 except (OSError, ValueError):
                     pass
-    return jsonify({"servers": out, "latest_manager": rtltcp.latest_manager()[0], "listen": rtltcp.listen_state()})
+    import rtltcp_community
+    return jsonify({"servers": out, "latest_manager": rtltcp.latest_manager()[0], "scan": rtltcp.scan_state(),
+                    "listen": rtltcp.listen_state(), "community_station": rtltcp_community.station_public()})
+
+
+@app.route("/api/rtltcp/scan", methods=["POST"])
+def api_rtltcp_scan():
+    """SETTINGS › REMOTE DONGLES › SCAN LAN: one manual scan of the local network (for servers that do not announce)."""
+    import rtltcp
+    if not same_host(request):
+        return jsonify({"error": "not allowed"}), 403
+    body = request.get_json(force=True, silent=True) or {}
+    extra = _vfos_cfg().get("rtltcp_scan")
+    if isinstance(body.get("nets"), list):            # the networks ticked in the dialog; only offered ones count
+        offered = [n["net"] for n in rtltcp.networks(extra)]
+        ticked = [n for n in offered if n in {str(x) for x in body["nets"]}]
+        rtltcp.save_scan_selection(offered, ticked)
+        rtltcp.scan_start(nets=ticked)
+    else:
+        rtltcp.scan_start(extra)
+    return jsonify({"scan": rtltcp.scan_state()})
+
+
+@app.route("/api/rtltcp/networks")
+def api_rtltcp_networks():
+    """The SCAN LAN dialog: every network of this PC with the remembered tick."""
+    import rtltcp
+    return jsonify({"networks": rtltcp.networks(_vfos_cfg().get("rtltcp_scan"))})
 
 
 def _rtltcp_post(action):
@@ -2687,6 +2716,80 @@ def api_rtltcp_restart():
     return jsonify(res), (200 if res.get("ok") else 502)
 
 
+@app.route("/api/rtltcp/sys/<action>", methods=["POST"])
+def api_rtltcp_sys(action):
+    """{"server": …, "stop_dongles": bool}: UPDATES › CHECK (apt-get update + simulated upgrade, manager 2.0+),
+    UPGRADE and RECOVER (2.1+) on the server, with its saved key. "key" is the KEY dialog (below)."""
+    if action == "key":
+        return api_rtltcp_sys_key()
+    rtltcp, args, err = _rtltcp_post("sys")
+    if not err and action not in rtltcp.SYS_ACTIONS:
+        return jsonify({"error": "unknown action"}), 404
+    if err:
+        return err
+    stop = args[1].get("stop_dongles") is True
+    if action == "upgrade":
+        rtltcp.save_stop_pref(args[0], stop)
+    res = rtltcp.server_sys(args[0], action, stop)
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
+def api_rtltcp_sys_key():
+    """{"server": …, "key": "…"}: UPDATES › KEY: saves the key of a server in data\rtltcp_keys.json ("" removes it)."""
+    rtltcp, args, err = _rtltcp_post("syskey")
+    if err:
+        return err
+    res = rtltcp.save_sys_key(args[0], args[1].get("key", ""))
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/rtltcp/mqtt", methods=["POST"])
+def api_rtltcp_mqtt():
+    """{"server": …, "action": "station" | "off"}: the MQTT of an rtltcp-manager (1.4.6+): publishes its status and decoder
+    messages to the broker of SETTINGS > MQTT ("station") or stops doing so."""
+    rtltcp, args, err = _rtltcp_post("mqtt")
+    if err:
+        return err
+    res = rtltcp.server_mqtt(args[0], str(args[1].get("action", "")))
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
+@app.route("/api/rtltcp/run", methods=["POST"])
+def api_rtltcp_run():
+    """{"server": …, "serial": "SDR1_060", "action": "start" | "stop"}: serve one dongle or not."""
+    rtltcp, args, err = _rtltcp_post("run")
+    if err:
+        return err
+    res = rtltcp.server_run(args[0], str(args[1].get("serial", "")), str(args[1].get("action", "")))
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
+@app.route("/api/rtltcp/profile", methods=["POST"])
+def api_rtltcp_profile():
+    """{"server": …, "serial": "SDR1_060", "profile": {...} | null}: the profile of one dongle, kept on its rtltcp-manager
+    (1.8+): what a VFO takes over when it gets the dongle as a new source (SETTINGS › SDR SOURCES)."""
+    rtltcp, args, err = _rtltcp_post("profile")
+    if err:
+        return err
+    profile = args[1].get("profile")
+    if isinstance(profile, dict) and (profile.get("spy") or {}).get("engine") == "radimcom":
+        res = rtltcp.server_spy_files(args[0])         # RADIMCOM's own SpyServer goes to the Pi first
+        if not res.get("ok"):
+            return jsonify(res), 502
+    res = rtltcp.server_profile(args[0], str(args[1].get("serial", "")), profile)
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
+@app.route("/api/rtltcp/server", methods=["POST"])
+def api_rtltcp_server():
+    """{"server": …, "serial": "SDR1_060", "to": "rtl_tcp" | "spyserver"}: what serves one dongle."""
+    rtltcp, args, err = _rtltcp_post("server")
+    if err:
+        return err
+    res = rtltcp.server_switch(args[0], str(args[1].get("serial", "")), str(args[1].get("to", "")))
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
 @app.route("/api/rtltcp/update", methods=["POST"])
 def api_rtltcp_update():
     """{"server": …}: installs rpi/rtltcp_manager.py of this RADIMCOM on the server."""
@@ -2699,9 +2802,9 @@ def api_rtltcp_update():
 
 @app.route("/api/rtltcp/community", methods=["POST"])
 def api_rtltcp_community():
-    """{"server": …, "action": "get" | "send" | "off", "settings": {…}}: the optional community mode of an rtltcp-manager
+    """{"server": …, "action": "get" | "send" | "station" | "on" | "off", "settings": {…}}: the optional community mode of an rtltcp-manager
     (1.5.2+, rtltcp_community.py): "get" gives the saved settings (no password), "send" saves and sends them (the server
-    shares its decoders with the community server), "off" switches it off."""
+    shares its decoders with the community server), "station" sends the account of this RADIMCOM, "off" switches it off."""
     rtltcp, args, err = _rtltcp_post("community")
     if err:
         return err

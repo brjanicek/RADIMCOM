@@ -8,6 +8,7 @@ also added to SETTINGS > ADS-B RECEIVERS at once. Without a broker nothing runs.
 
 Cost: a few small messages per Pi every 30 s and one small file written for each status."""
 import json
+import subprocess
 import os
 import threading
 import time
@@ -24,12 +25,14 @@ STATUS_TOPIC = LOCAL + "/+/status"
 ONLINE_TOPIC = LOCAL + "/+/online"
 ADSB_TOPIC = LOCAL + "/+/adsb/+"
 RESULT_TOPIC = LOCAL + "/+/cmd/result"
+POWER_FILE = data("pi_power.json")      # per server (address): the socket of the Pi in Home Assistant (topic, payloads, delay)
 FRESH_S = 90            # a retained status older than this is from a Pi that is gone
 LIST_PORT = 1233
 
 _lock = threading.Lock()
 _wait = {}              # prefix of a Pi -> {"ev", "cmd", "res"} of the command that waits for its answer (1.4.10 managers)
 _cmd_lock = threading.Lock()    # one command at a time: the answer says only the action and the dongle
+_jobs = {}              # server address -> state of the last switching on / off (for the POWER dialog)
 CMD_WAIT_S = 6          # shorter than the 8 s rtltcp._via_mqtt waits for us
 _pis = {}               # host name (from the topic) -> {ip, port, host, version, dongles, last_seen}
 
@@ -152,9 +155,139 @@ def _cmd_api(app):
         return jsonify(handled=res is not None, result=res)
 
 
+def _power_load():
+    try:
+        with open(POWER_FILE, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _power_cfg(host):
+    c = _power_load().get(host) or {}
+    p = _pi_of(host)
+    topic = c.get("topic") or (f"{p['prefix']}/socket/set" if p and p.get("prefix") else "")
+    try:
+        delay = max(0, min(600, int(c.get("delay_s", 15))))
+    except (TypeError, ValueError):
+        delay = 15
+    return {"topic": topic, "on": str(c.get("on") or "ON"), "off": str(c.get("off") or "OFF"), "delay_s": delay}
+
+
+def _ping(host):
+    """One ICMP echo (the real ping); without ping.exe / ping the TCP connect to the manager port."""
+    try:
+        if os.name == "nt":
+            r = subprocess.run(["ping", "-n", "1", "-w", "1000", host], capture_output=True, text=True, timeout=5,
+                               creationflags=0x08000000)
+            return r.returncode == 0 and "TTL=" in r.stdout.upper()
+        return subprocess.run(["ping", "-c", "1", "-W", "1", host], capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        import rtltcp
+        return rtltcp.tcp_ping(host, LIST_PORT, count=1, timeout=1.0) is not None
+
+
+def _job(host, **kw):
+    j = _jobs.setdefault(host, {})
+    j.update(kw, at=time.time())
+
+
+def _off_job(host, cfg, was_up):
+    """After the poweroff command: wait until the Pi no longer answers ping, then (after the delay) switch the socket off.
+    A Pi that did not answer ping before the key was pressed gets the socket message at once."""
+    if was_up:
+        _job(host, state="shutting down", msg="waiting until the Pi stops answering ping")
+        time.sleep(5)
+        t0, fails = time.time(), 0
+        while time.time() - t0 < 240 and fails < 3:
+            fails = fails + 1 if not _ping(host) else 0
+            time.sleep(2)
+        if fails < 3:
+            _job(host, state="error", msg="the Pi still answers ping after 4 minutes: the socket was NOT switched off")
+            return
+        for k in range(cfg["delay_s"], 0, -1):
+            _job(host, state="delay", msg=f"no ping; socket off in {k} s")
+            time.sleep(1)
+    if mqtt.publish(cfg["topic"], cfg["off"]):
+        _job(host, state="off", msg=f"socket switched off ({cfg['topic']} = {cfg['off']})")
+    else:
+        _job(host, state="error", msg="no MQTT connection: the socket was NOT switched off")
+
+
+def _on_job(host):
+    t0 = time.time()
+    _job(host, state="starting", msg="socket on; waiting for ping")
+    while time.time() - t0 < 300:
+        if _ping(host):
+            _job(host, state="on", msg=f"the Pi answers ping after {int(time.time() - t0)} s")
+            return
+        time.sleep(3)
+    _job(host, state="error", msg="the socket is on but the Pi does not answer ping after 5 minutes")
+
+
+def _power_api(app):
+    """SETTINGS › REMOTE DONGLES › POWER (local): the socket of a Pi in Home Assistant, switched through MQTT."""
+    import rtltcp
+
+    def host_of(server):
+        try:
+            return rtltcp.split_server(str(server))[0]
+        except ValueError:
+            return ""
+
+    @app.route("/api/pimqtt/power", methods=["GET", "POST"])
+    def api_pimqtt_power():
+        """SETTINGS › REMOTE DONGLES › POWER: switch a Pi on / off (Home Assistant switches the socket through MQTT)."""
+        b = request.get_json(force=True, silent=True) or {} if request.method == "POST" else request.args
+        host = host_of(b.get("server"))
+        if not host:
+            return jsonify(error="no server"), 400
+        cfg = _power_cfg(host)
+        if request.method == "POST" and b.get("action"):
+            act = str(b.get("action"))
+            if act == "save":
+                d = _power_load()
+                d[host] = {"topic": str(b.get("topic") or "").strip()[:200], "on": str(b.get("on") or "ON")[:50],
+                           "off": str(b.get("off") or "OFF")[:50], "delay_s": b.get("delay_s", 15)}
+                tmp = POWER_FILE + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump(d, fh, indent=1)
+                os.replace(tmp, POWER_FILE)
+                cfg = _power_cfg(host)
+            elif act in ("on", "off"):
+                if not cfg["topic"] or "#" in cfg["topic"] or "+" in cfg["topic"]:
+                    return jsonify(error="set the topic of the socket first (SAVE)"), 400
+                if mqtt.state().get("status") != "connected":
+                    return jsonify(error="MQTT is not connected (SETTINGS › MQTT)"), 502
+                if act == "on":
+                    if not mqtt.publish(cfg["topic"], cfg["on"]):
+                        return jsonify(error="could not publish"), 502
+                    threading.Thread(target=_on_job, args=(host,), daemon=True).start()
+                else:
+                    if (_jobs.get(host) or {}).get("state") in ("shutting down", "delay"):
+                        return jsonify(error="already shutting down"), 409
+                    was_up = _ping(host)
+                    if was_up:                          # the poweroff command: MQTT, else HTTP
+                        res = command(host, {"action": "poweroff"})
+                        if res is None:
+                            res = rtltcp.server_power(str(b.get("server")), "poweroff")
+                        elif res.get("status") != 200:
+                            res = {"error": res.get("error", "refused")}
+                        if res.get("error"):
+                            return jsonify(error=f"poweroff: {res['error']}"), 502
+                    threading.Thread(target=_off_job, args=(host, cfg, was_up), daemon=True).start()
+            else:
+                return jsonify(error="unknown action"), 400
+        j = _jobs.get(host) or {}
+        return jsonify(ok=True, cfg=cfg, up=_ping(host) if request.method == "GET" else None, job=j,
+                       mqtt=mqtt.state().get("status"))
+
+
 def register(app=None):
     if app is not None:
         _cmd_api(app)
+        _power_api(app)
     mqtt.subscribe(RESULT_TOPIC, on_result)
     mqtt.subscribe(STATUS_TOPIC, on_status)
     mqtt.subscribe(ONLINE_TOPIC, on_online)

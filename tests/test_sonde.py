@@ -1,4 +1,4 @@
-"""Tests of the radiosonde decoder (sonde.py): Reed–Solomon, geodesy, the RS41 frame and the whole chain on synthetic
+"""Tests of the radiosonde decoder (sonde.py): Reedâ€“Solomon, geodesy, the RS41 frame and the whole chain on synthetic
 GFSK, no radio.
 
 Run: python -m unittest tests.test_sonde   (from the RADIMCOM folder)
@@ -71,7 +71,7 @@ def settle(feed, out, quiet=1.0, limit=20.0):
 
 def band_limited_fsk(sym, baud, fs, dev, snr_db, offset, seed=1):
     """gfsk() made at 300 kHz and decimated to fs (the Gaussian filter of gfsk() is a fixed number of samples: at a
-    low rate it would smear the 3–4 samples of a 9600 Bd symbol)."""
+    low rate it would smear the 3â€“4 samples of a 9600 Bd symbol)."""
     from scipy.signal import resample_poly
     z = gfsk(sym, baud=baud, fs=300000.0, dev=dev, snr_db=snr_db + 10 * np.log10(300000.0 / fs), offset=offset, seed=seed)
     up, down = int(fs), 300000
@@ -249,7 +249,7 @@ class Chain(unittest.TestCase):
         self.assertEqual(sonde.dfm_info(cs)["serial"], "")          # once: not yet
         halves(cs, 0xB, sn)                                          # twice the same: believed
         self.assertEqual((sonde.dfm_info(cs)["serial"], sonde.dfm_info(cs)["subtype"]), ("23038743", "DFM17"))
-        # measurements 0-8: R = (f - f1) / (f2 / Rf) = 10000 / (33200 / 332 kΩ) = 100 kΩ -> -39.2 °C
+        # measurements 0-8: R = (f - f1) / (f2 / Rf) = 10000 / (33200 / 332 kÎ©) = 100 kÎ© -> -39.2 Â°C
         for ch, val in ((0, 40000.0), (1, 1000.0), (2, 1000.0), (3, 30000.0), (4, 33200.0), (5, 1000.0),
                         (6, 300000.0), (7, 1000.0), (8, 1000.0)):
             put(cs, ch, val)
@@ -268,12 +268,12 @@ class Chain(unittest.TestCase):
         self.assertEqual((sonde.dfm_info(ps)["serial"], sonde.dfm_info(ps)["subtype"]), ("12345678", "PS15"))
 
     def test_mm_ptu(self):
-        # the real M20 frame at 11.1 km: -58.3 °C, 219 hPa (standard atmosphere at 11.1 km: 220 hPa)
+        # the real M20 frame at 11.1 km: -58.3 Â°C, 219 hPa (standard atmosphere at 11.1 km: 220 hPa)
         real = bytes.fromhex("452062232126ab0e10f47a0357031b00aa5bc25c2e484100019d098d02e3093000fc6b64b10dc0f6"
                              "001d000002fe05b245d208654972243bada542f500320020000a0a07841b")
         m = sonde.m20_parse(real)
         self.assertEqual((m["temp"], m["temp_h"], m["rh"], m["pres"]), (-58.3, -57.8, 27.9, 219.1))
-        # M10: range 1, ADC 2000 -> R = 36.5k / (2095/2000 - 36.5/330) = 38.96 kΩ -> -20.2 °C (table of rs1729: -20 °C = 38.48 kΩ)
+        # M10: range 1, ADC 2000 -> R = 36.5k / (2095/2000 - 36.5/330) = 38.96 kÎ© -> -20.2 Â°C (table of rs1729: -20 Â°C = 38.48 kÎ©)
         f = bytearray(sonde.M10_LEN)
         f[0x3E] = 1
         f[0x3F:0x41] = (0xA000 + 2000).to_bytes(2, "little")
@@ -291,7 +291,7 @@ class Chain(unittest.TestCase):
 
 
 def calibration():
-    """816 calibration bytes: reference resistors 750 / 1100 Ω, Pt1000-like polynomial, type RS41-SG."""
+    """816 calibration bytes: reference resistors 750 / 1100 Î©, Pt1000-like polynomial, type RS41-SG."""
     import struct
     cal = bytearray(sonde.CAL_FRAGS * sonde.CAL_LEN)
     put = lambda pos, *v: cal.__setitem__(slice(pos, pos + 4 * len(v)), struct.pack(f"<{len(v)}f", *v))
@@ -375,7 +375,7 @@ class Position(unittest.TestCase):
 
 
 class Telemetry(unittest.TestCase):
-    R_T, R_TH = 1100.0, 1000.0           # sensor resistances, Ω
+    R_T, R_TH = 1100.0, 1000.0           # sensor resistances, Î©
 
     def meas(self):
         g, rb = 100.0, 20.0               # gain and offset of the measuring circuit
@@ -447,6 +447,67 @@ class Log(unittest.TestCase):
             r._frame(frame_bytes(sonde.rs41_build(dict(FIELDS, frame=9))), False, 2000.0)
             self.assertEqual(len(os.listdir(tmp)), 1)
             self.assertNotIn("from_log", r.sondes["W1234567"])
+
+
+class FrameCounter(unittest.TestCase):
+    def test_8bit_counter_is_continuous(self):
+        # the 8-bit frame counter of the M20 wraps 255 -> 0; the shown number goes on (252..260), also after a restart
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            d = sonde.SondeDecoder(lambda k, m: None, log_dir=tmp, tag="D")
+            seen = []
+            for i, raw in enumerate([252, 253, 254, 255, 0, 1, 2, 2, 1]):    # the last two: a repeated / late frame
+                rec = {"type": "M20", "serial": "M20-1", "frame": raw, "lat": 48.0, "lon": 16.0, "alt": 1000.0, "vh": 1.0, "dir": 90.0}
+                d._publish(rec, False, 1000.0 + i)
+                seen.append(rec["frame"])
+            self.assertEqual(seen, [252, 253, 254, 255, 256, 257, 258, 258, 257])
+            os.utime(d._log_files()[0])
+            r = sonde.SondeDecoder(lambda k, m: None, log_dir=tmp, tag="D")
+            rec = {"type": "M20", "serial": "M20-1", "frame": 2, "lat": 48.0, "lon": 16.0, "alt": 1000.0, "vh": 1.0, "dir": 90.0}
+            r._publish(rec, False, 1010.0)
+            self.assertEqual(rec["frame"], 258)
+            gap = dict(rec, frame=127)                # 130 s without a frame: the wrap is found by the time
+            r._publish(gap, False, 1140.0)
+            self.assertEqual(gap["frame"], 383)
+            rs = {"type": "RS41", "serial": "W1", "frame": 60000}
+            r._unwrap_frame(rs)
+            self.assertEqual(rs["frame"], 60000)
+
+
+class Builtin(unittest.TestCase):
+    """Without the rs1729 programs (lib\sonde not built) the built-in Python demodulators decode."""
+
+    def setUp(self):
+        self._avail = sonde_ext.available
+        sonde_ext.available = lambda: []
+
+    def tearDown(self):
+        sonde_ext.available = self._avail
+
+    def test_rs41(self):
+        d, out = run(gfsk(transmission(6)), station=lambda: (48.1, 17.1))
+        self.assertGreaterEqual(len(out), 5)
+        self.assertEqual((out[-1]["serial"], out[-1]["type"], out[-1]["sats"]), ("W1234567", "RS41", 11))
+        self.assertTrue(d.info()["builtin"])
+        self.assertEqual(d.info()["decoders"], list(sonde.BUILTIN))
+
+    def test_m20(self):
+        f = dict(alt=12345.67, ve=10.0, vn=-5.0, tow=43611, week=2445, lat=48.62, lon=17.35)
+        sym = [0, 1] * 300
+        for i in range(4):
+            sym += sonde.m20_build(dict(f, frame=i, alt=f["alt"] + 5 * i, tow=f["tow"] + i, vu=5.0)) + [0, 1] * 4000
+        fs = 2.4e6 / 64
+        _, out = run(band_limited_fsk(sym, 9600, fs, 4000, 15, 1000), fs=fs)
+        self.assertGreaterEqual(len(out), 3)
+        self.assertEqual((out[-1]["type"], out[-1]["lat"], out[-1]["lon"]), ("M20", 48.62, 17.35))
+
+    def test_types_off(self):
+        sonde_ext.set_enabled(["dfm09mod"])
+        try:
+            _, out = run(gfsk(transmission(3)))
+        finally:
+            sonde_ext.set_enabled(None)
+        self.assertEqual(out, [])
 
 
 if __name__ == "__main__":

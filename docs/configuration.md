@@ -33,13 +33,41 @@
 
 - **Sources:** the local devices (RTL-SDR, LimeSDR, Airspy on USB) and the network ones as cards. A USB dongle open in a running
   VFO is shown with its USB name, index, tuner and *in use by VFO X* (the VFO reports it; a busy dongle cannot be read over USB).
-  ⟳ looks again.
-- **Network servers:** type their addresses (commas between them) and FIND. A host alone is an rtltcp-manager (all its
+  ⟳ opens a dialog: **SAVED SERVERS** (ticked = asked for its dongles; an unticked one stays in the list and is saved by
+  APPLY, only its dongles are not shown) and **NETWORKS** (the networks of this PC to scan for rtl_tcp servers, as SCAN LAN
+  in REMOTE DONGLES). **SCAN** looks for the USB dongles again (always), asks the ticked servers and scans the ticked
+  networks (about 15 s each); CANCEL or Esc does nothing. The ticks are remembered (`data\rtltcp_scan.json`).
+- **State of a network source:** a green dot = its server serves it; a grey dashed block with **STOPPED** = the rtl_tcp
+  of the dongle is stopped on its rtltcp-manager (STOP); a grey dotted block with **OFFLINE** = a dongle of a VFO whose
+  saved server does not answer. The pool lists running ones first, then stopped, then offline. Small keys on the right
+  of a block of an rtltcp-manager: ▶ START, ■ STOP (asks first, and says which VFO uses it) and ⇄ rtl_tcp ↔ SpyServer
+  (asks first); ✕ takes a saved server out of the list. A stopped dongle can be given to a VFO: APPLY starts it first
+  (waits up to 10 s until its server runs) and applies nothing if that fails.
+- **ADS-B receivers:** SETTINGS › ADS-B RECEIVERS (was FR24 RECEIVER): a list of BaseStation (SBS-1) sources, each with a
+  name, address (host:port, 30003 by default) and a tick; their aircraft are joined by ICAO address for the COMPOSITE map
+  and DECODERS › ADS-B (FR24). A Raspberry Pi whose ADS-B decoder runs is added by itself (AUTO). Kept in
+  `data\fr24.json` ("receivers"; the single receiver of older versions becomes the first one).
+- **Local decoders on a Raspberry Pi:** EDIT of a dongle › SERVER / DECODER: ADS-B 1090 MHz (dump1090) or ISM 433 / 868 MHz
+  (rtl_433, channel, rate, gain, after boot); ▶ / ■ on the dongle row gives the dongle to it. See
+  [remote-dongles.md](remote-dongles.md#ism-decoder-rtl_433-on-the-server-rtltcp-manager-141).
+- **System updates:** REMOTE DONGLES › a server card › Updates: CHECK counts the packages that can be upgraded on
+  that Pi (rtltcp-manager 2.0+), UPGRADE installs them after a dialog with the warnings and an estimated time, RECOVER
+  repairs a cut-off upgrade (2.1+). On from the first install (`install_rtltcp*.sh`), on older Pis with
+  `rpi/enable_sysupdate.sh on`; the key is entered once by KEY and kept in `data\rtltcp_keys.json`; CHECK ALL for every
+  ready server. See [remote dongles](remote-dongles.md).
+- **Dongle profile:** a dongle whose rtltcp-manager (1.8+) keeps a profile for it (REMOTE DONGLES › EDIT) shows an
+  amber line under its name (name · note · ppm · antenna; the tooltip has every value). A VFO that gets it as a new source takes
+  over its ppm (filled in at once), upconverter, sample rate and antenna (with APPLY); a VFO that keeps its source keeps its
+  own settings.
+- **Network servers:** rtltcp-manager 1.7+ servers in the LAN are found by themselves (their UDP broadcast; older ones and
+  plain rtl_tcp by SCAN LAN in REMOTE DONGLES): their dongles show with the tag FOUND IN LAN, their server is not saved. Other
+  servers are added with **+ SERVER** (an address, ADD; ✕ on a dongle of a saved server takes the server out of the list;
+  APPLY saves the list). A host alone is an rtltcp-manager (all its
   dongles), `host:port` is asked by its protocol – an rtl_tcp server sends its `RTL0` header at once, a SpyServer waits for the
   client – so a SpyServer on any port is found and saved as `sdr://host:port`.
 - **DIRECTORY:** the public SpyServers of the Airspy directory (<https://airspy.com/directory/>), sorted by the distance from
   the QTH, with device, range, IQ rate, clients, full control and antenna; filters for text, device, band, a free slot and full
-  control. A click on a row adds it to the servers and FINDs it.
+  control. A click on a row adds it to the servers and looks for its dongle.
 - **VFO A–H:** (eight VFOs; more than four are shown on the page in two banks, see
   [VFO window](controls.md#vfo-window)) drag a source onto a VFO (or click it, then the VFO); onto a VFO that has one, the two swap; ✕ takes it off.
   An empty VFO can *share* the dongle of an earlier VFO (chaining) or IDENTIFY a USB dongle by unplugging it. Per VFO:

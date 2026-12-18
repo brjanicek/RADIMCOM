@@ -212,7 +212,8 @@ def net_devices(servers):
             if d.get("error"):
                 errors.append(f"{d['server']}: {d['error']}")
             else:
-                devs.append({"driver": driver, "serial": d["serial"], "name": d["name"]})
+                devs.append({"driver": d.get("driver", driver), "serial": d["serial"], "name": d["name"],
+                             **{k: d[k] for k in ("manager", "stopped", "profile", "spy_ok") if k in d}})
     return devs, errors
 
 

@@ -8,6 +8,8 @@
 | [rtltcp-manager](rtltcp-manager.md) | the service on a Raspberry Pi that serves RTL-SDR dongles (rtl_tcp, SPY Server), runs decoders on the Pi, publishes to MQTT; install script, files, HTTP and LAN MQTT |
 | [Community (Pi)](community.md) | optional sharing of what a Pi server decodes (ADS-B, ISM, radiosondes) with the community MQTT server: settings, topics, message format, commands |
 | [Features](features.md) | the complete feature list |
+| [Community (Pi)](community.md) | optional sharing of what a Raspberry Pi server decodes with the community MQTT server: topics, message format, settings, commands |
+| [Remote dongles](remote-dongles.md) | dongles on a Raspberry Pi over the network: rtl_tcp and SPY Server, install script, rtltcp-manager, diagram |
 | [QRM – local interference remover](qrm.md) | a second antenna as the reference: the comb of switching supplies taken out of the whole I/Q band, DEEP, the reference antenna, limits, cost |
 | [Shortwave (HF) with an upconverter](hf-upconverter.md) | LO of common upconverters, CONV / BYPASS, setup |
 | [Controls](controls.md) | tuning, VFO window, frequency display, function keys, SETTINGS, MEM |
