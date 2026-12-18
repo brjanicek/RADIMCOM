@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -69,6 +70,14 @@ class TestFr24Receivers(Tmp):
         own = [{"id": "r1", "name": "FR24", "host": "10.0.0.7", "port": 30003, "on": True, "auto": False, "server": "", "radar": ""}]
         self.assertIsNone(fr24.auto_list(own, "x", "10.0.0.7", 30003, "dup"))               # the user has it already
 
+    def test_receiver_saved_by_name_is_not_added_again(self):
+        with mock.patch.object(rtltcp.socket, "gethostbyname", lambda h: {"pi.local": "10.0.0.9"}[h]), mock.patch.dict(rtltcp._ips, clear=True):
+            named = fr24.auto_list([], "pi.local", "pi.local", 30003, "ADS-B pi")
+            self.assertIsNone(fr24.auto_list(named, "10.0.0.9", "10.0.0.9", 30003, "ADS-B pi"))
+            addr = fr24.auto_list([], "10.0.0.9", "10.0.0.9", 30003, "ADS-B pi")
+            self.assertIsNone(fr24.auto_list(addr, "pi.local", "pi.local", 30003, "ADS-B pi"))
+            self.assertEqual(len(fr24.auto_list(addr, "10.0.0.8", "10.0.0.8", 30003, "other")), 2)
+
     def test_sbs_text(self):
         self.assertEqual(fr24.sbs_text({"flight": "OKABC", "alt": 36000, "lat": 48.1, "lon": 17.1}), "OKABC · 36000 ft · 48.1000, 17.1000")
 
@@ -117,6 +126,61 @@ class TestPiMqtt(Tmp):
         h = [x for x in rtltcp.heard() if x["host"] == "192.168.1.50"]
         self.assertEqual(len(h), 1)
         self.assertEqual((h[0]["server"], h[0]["kind"], h[0]["name"]), ("192.168.1.50", "manager", "pi3"))
+
+
+class TestServersFound(unittest.TestCase):
+    def test_server_saved_by_name_is_not_found_again(self):
+        asked = []
+
+        def dns(h):
+            asked.append(h)
+            if h != "pi.local":
+                raise OSError("not found")
+            return "10.0.0.9"
+        around = [{"server": "10.0.0.9", "host": "10.0.0.9"}, {"server": "10.0.0.8", "host": "10.0.0.8"}]
+        with mock.patch.object(rtltcp.socket, "gethostbyname", dns), mock.patch.object(rtltcp, "heard", lambda: around), \
+                mock.patch.dict(rtltcp._ips, clear=True):
+            for _ in range(2):
+                self.assertEqual(rtltcp.servers_found({"rtltcp_servers": ["pi.local", "gone.local"]}), ["10.0.0.8"])
+            self.assertEqual(sorted(asked), ["gone.local", "pi.local"])      # asked once, the answer is kept
+
+
+class TestCommand(Tmp):
+    """A command through MQTT: never again over HTTP once it was sent."""
+    P = f"{pi_mqtt.LOCAL}/pi3"
+    CMD = {"action": "restart", "serial": "S1"}
+
+    def setUp(self):
+        super().setUp()
+        self.sent = []
+        for p in (mock.patch.dict(pi_mqtt._pis, {"pi3": {"ip": "10.0.0.9", "host": "pi3", "version": "1.5.3", "prefix": self.P,
+                                                         "last_seen": time.time()}}, clear=True),
+                  mock.patch.object(pi_mqtt.mqtt, "state", lambda: {"status": "connected"}),
+                  mock.patch.object(pi_mqtt.mqtt, "publish", self.publish)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.answers = []
+
+    def publish(self, topic, payload):
+        self.sent.append((topic, json.loads(payload)))
+        for a in self.answers:
+            pi_mqtt.on_result(self.P + "/cmd/result", json.dumps(a).encode(), False)
+        return True
+
+    def test_answer(self):
+        self.answers = [{"action": "stop", "serial": "S1", "status": 200}, {"action": "restart", "serial": "S1", "status": 200, "ok": True}]
+        self.assertEqual(pi_mqtt.command("10.0.0.9", self.CMD), self.answers[1])      # the late answer to "stop" is not it
+        self.assertEqual(self.sent, [(self.P + "/cmd", self.CMD)])
+
+    def test_no_answer_is_an_error_not_a_second_try(self):
+        self.assertEqual(pi_mqtt.command("10.0.0.9", self.CMD, 0.05)["status"], 504)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_old_manager_and_unknown_pi_use_http(self):
+        self.assertIsNone(pi_mqtt.command("10.0.0.8", self.CMD))
+        pi_mqtt._pis["pi3"]["version"] = "1.4.9"
+        self.assertIsNone(pi_mqtt.command("10.0.0.9", self.CMD))
+        self.assertEqual(self.sent, [])
 
 
 class TestPiMsgs(unittest.TestCase):

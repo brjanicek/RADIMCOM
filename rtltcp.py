@@ -241,12 +241,42 @@ def listen_state():
             "port": ANNOUNCE_PORT, "count": len(heard())}
 
 
+_ips = {}               # host name -> (ip or "", time.monotonic() it was asked)
+IP_AGAIN_S, IP_FAIL_AGAIN_S = 300, 60
+
+
+def ip_of(host):
+    """The IPv4 address of a host name (the answer is kept 5 min, "not found" 1 min); an address, or a name nobody knows,
+    comes back as it is. So a server saved by its name is the same one as that heard by its address."""
+    host = str(host or "").strip()
+    try:
+        socket.inet_aton(host)
+        return host
+    except OSError:
+        pass
+    if not host:
+        return host
+    ip, at = _ips.get(host, ("", None))
+    if at is None or time.monotonic() - at > (IP_AGAIN_S if ip else IP_FAIL_AGAIN_S):
+        try:
+            ip = socket.gethostbyname(host)
+        except (OSError, UnicodeError):
+            ip = ""
+        _ips[host] = (ip, time.monotonic())
+    return ip or host
+
+
 def servers_found(vfos_cfg):
-    """Servers heard by MQTT or broadcast that are not in vfos.json / used by a VFO yet (same host, or the same host:port)."""
+    """Servers heard by MQTT or broadcast that are not in vfos.json / used by a VFO yet (same host, also when one is saved by
+    its name, or the same host:port)."""
+    around = heard()
+    if not around:
+        return []
     known = servers_in_use(vfos_cfg)
     hosts = {_host_of(s) for s in known}
+    hosts |= {ip_of(h) for h in hosts}
     out = []
-    for f in heard():
+    for f in around:
         if f["server"] in known or f["server"] in out or f["host"] in hosts or f["host"] in [_host_of(x) for x in out]:
             continue
         out.append(f["server"])

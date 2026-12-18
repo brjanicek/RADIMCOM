@@ -180,13 +180,15 @@ def save_cfg(rx):
 
 def auto_list(cfg, server, host, port, name):
     """A receiver announced by an rtltcp-manager (its ADS-B decoder runs): added once, on. Its tick is the user's
-    from then on; the address follows the server. The new list, None when nothing changes."""
+    from then on; the address follows the server. The new list, None when nothing changes. The same receiver is also one
+    known by its name ("raspberrypi.local") when the address comes now, and the other way round."""
+    from rtltcp import ip_of
     for r in cfg:
         if r.get("auto") and r.get("server") == server:
             if (r["host"], r["port"]) == (host, port):
                 return None
             return [dict(x, host=host, port=port) if x is r else dict(x) for x in cfg]
-        if (r["host"], r["port"]) == (host, port):
+        if r["port"] == port and ip_of(r["host"]) == ip_of(host):
             return None                            # the user has it already
     if len(cfg) >= MAX_RECEIVERS:
         return None

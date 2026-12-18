@@ -22,6 +22,11 @@ window.codPi = (() => {
     return Promise.resolve(s.job).then(() => s);
   };
 
+  // A Pi that is switched off answers only after the timeouts of the server (~7.5 s): the map and the pages do not wait for
+  // it, they draw what was read until now and the answer comes with their next poll
+  const WAIT_MS = 500;
+  const soon = (p, s) => Promise.race([p, new Promise((r) => setTimeout(r, WAIT_MS))]).then(() => s);
+
   // the single messages of the Pis (MQTT, kept by the launcher: pi_msgs.py): every one once, the newest 500 of a dongle
   const msg = {};
   function msgs(kind) {
@@ -135,7 +140,7 @@ window.codPi = (() => {
     }
   }
 
-  return { sondes: () => once(sonde, readSondes), ships: () => once(ais, readShips), msgs, mine };
+  return { sondes: () => soon(once(sonde, readSondes), sonde), ships: () => soon(once(ais, readShips), ais), soon, msgs, mine };
 })();
 
 /** COMPOSITE MAP: the sondes and ships of the Pis as feeds of their own (one button each among the sources), in the

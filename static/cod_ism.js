@@ -400,7 +400,9 @@
   async function poll(remote) {
     if (S.busy) return;
     S.busy = true;
-    try { await Promise.all(remote ? [pollVfos(S.view === "msgs"), pollRemote()] : [pollVfos(S.view === "msgs")]); } finally { S.busy = false; }
+    // a Pi that is off answers late: the VFOs do not wait for it, its devices come with a later poll
+    if (remote && !S.remote) S.remote = pollRemote().catch(() => {}).finally(() => { S.remote = null; });
+    try { await Promise.all([pollVfos(S.view === "msgs"), remote && codPi.soon(S.remote)]); } finally { S.busy = false; }
     S.loaded = true;
     merge();
     render();

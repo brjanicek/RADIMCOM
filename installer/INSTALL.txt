@@ -133,13 +133,22 @@ COMMUNITY (optional, off: nothing is sent before you register and tick Share)
 - COMMUNITY tab and key: the members in a list and on a map, their VFOs and decoders. Green = a RADIMCOM runs, amber = only
   a Raspberry Pi runs, grey = offline. More PCs on one account: give each its own name (This PC).
 - TAKE OVER sets one of your VFOs as a VFO of a member: you choose the VFO and what to take.
-- The decoders do not send their data yet; a Raspberry Pi joins with its next rtltcp-manager.
+- The decoders do not send their data yet; a Raspberry Pi joins with rtltcp-manager 1.5.3 (UPDATE it).
 - Cost: nothing while off; connected a fraction of a ms per 15 s, 9 ms for a new list of 500 members with the tab open.
 Raspberry Pi server: rtltcp-manager 1.5.2 (by Brano, PR #27, #28, #29)
 - A dongle on the Pi can run ADS-B, ISM, radiosondes or AIS there, or a SPY Server; MQTT in the LAN with Home Assistant;
   install script for a Pi 1 / Zero. Set over HTTP or MQTT, RADIMCOM has no page for it yet. See docs/rtltcp-manager.md.
 - Optional community mode (off by default): Community row in SETTINGS > RTL_TCP SERVER; UPDATE sends its module too.
 - System updates of the Pi are off by default (SYSUPDATE=1 before the install script switches them on).
+COMPOSITE DECODER and receiving from the Raspberry Pis (by Brano, PR #31)
+- COD key: pages ADS-B, RADIOSONDE, AIS and ISM join the decoders of all VFOs and of the Pis: sources, stats, lists, messages
+  (the same message heard by several sources is one row) and a MAP of the kind; a sonde PROFILE window. See docs/cod.md.
+- COMPOSITE map: settings column Remote decoders, Sources bar with Stats in full screen and in the map window, a narrow list
+  drops columns from the right.
+- The Pis and their decoders are found through MQTT; REMOTE DONGLES shows the decoder on a dongle and what it decoded.
+- SETTINGS > ADS-B RECEIVERS: several receivers (FR24 box, dump1090 / readsb, the ADS-B decoder of a Pi by itself).
+- rtltcp-manager 1.5.3 with new MQTT topics: at home radimcom/v1/local/rtltcp/<host>/... (was radimcom/v1/lan/...): update the
+  Pis (UPDATE); own Home Assistant automations need the new topics.
 CELLS (new decoder)
 - DECODERS > UTILITY > CELLS: the GSM, LTE and NB-IoT cells around, from what the base stations broadcast to every phone
   (no calls, no data of users). GSM: operator, LAC, cell id, BSIC, neighbours. LTE: cell id (PCI), width, antennas; the

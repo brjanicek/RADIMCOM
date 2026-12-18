@@ -15,6 +15,11 @@
 .cod-hosted #aisBands, .cod-hosted #aisClear, .cod-hosted #aisInfo, .cod-hosted #aisChannels,
 .cod-hosted .bands:has(#sondeGo), .cod-hosted #sondeTypes, .cod-hosted #sondeChans { display: none !important; }
 .cod-hosted col.cod-col { width: 156px; }
+/* AIS: room for the SOURCE column, the whole time and speed */
+#codPane table.ais-table { min-width: 1884px; }
+#codPane table.ais-ship-table { min-width: 1684px; }
+#codPane .ais-table col.c-utc, #codPane .ais-ship-table col.c-utc { width: 88px; }
+#codPane .ais-table col.c-sog, #codPane .ais-ship-table col.c-sog { width: 72px; }
 /* the tags of several sources go to a second line rather than being cut */
 .cod-hosted td.cod-col { overflow: hidden; white-space: normal; line-height: 1.5; }
 .cod-hosted td.cod-col .cod-src { display: inline-block; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }

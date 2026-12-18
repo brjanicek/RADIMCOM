@@ -28,7 +28,9 @@ FRESH_S = 90            # a retained status older than this is from a Pi that is
 LIST_PORT = 1233
 
 _lock = threading.Lock()
-_wait = {}              # prefix of a Pi -> [Event, result] of a command that waits for its answer (1.4.10 managers)
+_wait = {}              # prefix of a Pi -> {"ev", "cmd", "res"} of the command that waits for its answer (1.4.10 managers)
+_cmd_lock = threading.Lock()    # one command at a time: the answer says only the action and the dongle
+CMD_WAIT_S = 6          # shorter than the 8 s rtltcp._via_mqtt waits for us
 _pis = {}               # host name (from the topic) -> {ip, port, host, version, dongles, last_seen}
 
 
@@ -93,32 +95,41 @@ def on_adsb(topic, payload, retained):
 def on_result(topic, payload, retained):
     if retained:
         return
-    w = _wait.get(topic[:-len("/cmd/result")])
-    if w:
-        w[1] = _json(payload)
-        w[0].set()
+    w, res = _wait.get(topic[:-len("/cmd/result")]), _json(payload)
+    if w and all(str(res.get(k) or "") == str(w["cmd"].get(k) or "") for k in ("action", "serial")):   # not a late answer to another one
+        w["res"] = res
+        w["ev"].set()
 
 
 def _pi_of(host):
+    from rtltcp import ip_of
+    ip = ip_of(host)                                          # the server may be saved by its name
     with _lock:
         for p in _pis.values():
-            if p["ip"] == host and time.time() - p["last_seen"] <= FRESH_S:
+            if p["ip"] == ip and time.time() - p["last_seen"] <= FRESH_S:
                 return dict(p)
     return None
 
 
-def command(host, sub, payload, timeout=4.0):
-    """Sends one command to the manager of the Pi with this address and waits for its answer. None = could not be sent through
-    MQTT (no connection, the Pi is not known through MQTT, an older manager that does not answer): the caller uses HTTP."""
+def command(host, cmd, timeout=CMD_WAIT_S):
+    """Sends one command {"action", "serial", ...} to the manager of the Pi with this address and waits for its answer.
+    None = not sent (no connection, the Pi is not known through MQTT, an older manager that does not answer): the caller
+    uses HTTP. Sent but not answered in time = an error, never None: over HTTP the command would run twice."""
+    from rtltcp import version_tuple
     p = _pi_of(host)
-    if not p or not p.get("prefix") or mqtt.state().get("status") != "connected":
+    if not p or not p.get("prefix") or version_tuple(p["version"]) < (1, 4, 10) or mqtt.state().get("status") != "connected":
         return None
-    w = _wait.setdefault(p["prefix"], [threading.Event(), None])
-    w[0].clear()
-    w[1] = None
-    if not mqtt.publish(f"{p['prefix']}/{sub}", payload if isinstance(payload, str) else json.dumps(payload)):
-        return None
-    return w[1] if w[0].wait(timeout) else None
+    with _cmd_lock:
+        w = _wait[p["prefix"]] = {"ev": threading.Event(), "cmd": cmd, "res": None}
+        try:
+            if not mqtt.publish(f"{p['prefix']}/cmd", json.dumps(cmd)):
+                return None
+            if w["ev"].wait(timeout):
+                return w["res"]
+        finally:
+            _wait.pop(p["prefix"], None)
+    return {"action": cmd.get("action"), "status": 504,
+            "error": f"sent, but {p['host'] or p['ip']} has not answered in {timeout:g} s: look at its state before trying again"}
 
 
 def _cmd_api(app):
@@ -137,7 +148,7 @@ def _cmd_api(app):
             return jsonify(error="not allowed"), 403
         b = request.get_json(force=True, silent=True) or {}
         cmd = b.get("cmd")
-        res = command(host_of(b.get("server")), "cmd", cmd) if isinstance(cmd, dict) else None
+        res = command(host_of(b.get("server")), cmd) if isinstance(cmd, dict) else None
         return jsonify(handled=res is not None, result=res)
 
 

@@ -94,8 +94,8 @@ Optional and off: nothing is sent before you register, activate the account and 
   squelch, gain).
 - Announcements of the admin of the server in the display under the S-meter.
 - The server itself is in [server/](server/README.md) (own MQTT broker, registration, administration).
-- The decoders of RADIMCOM do not send their data yet. A Raspberry Pi joins with its next rtltcp-manager: 1.5.2 still uses the
-  older topics, which the server does not take any more.
+- The decoders of RADIMCOM do not send their data yet. A Raspberry Pi joins with rtltcp-manager **1.5.3** (UPDATE it: 1.5.2
+  used other topics).
 - Cost: nothing while off. Connected, measured without the network: 0.1 ms per 15 s for what 8 VFOs do, 0.16 ms for a message
   (one per device in 5 minutes), and with the tab open 9 ms for a new list of 500 members, at most every 5 s.
 
@@ -115,6 +115,38 @@ new functions have no page in RADIMCOM yet: they are set over HTTP or MQTT.
 - **Install script for a Raspberry Pi 1 / Zero** (`rpi/install_rtltcp_pi1.sh`).
 - The **UPDATE** key of SETTINGS › RTL_TCP SERVER sends the community module too. A manager older than 1.5 updates only itself
   the first time: the key then stays and asks to UPDATE ONCE MORE.
+
+### New MQTT topics, rtltcp-manager 1.5.3 (by Brano, brjanicek, PR #31)
+
+- **Community:** a Pi shares under its own branch `radimcom/v1/community/<userid>/device/Pi-<host>/`.
+- **At home:** the topics are `radimcom/v1/local/rtltcp/<host>/…` (before `radimcom/v1/lan/…`); the old retained messages are
+  cleared. Update the Pis (UPDATE). Own Home Assistant automations on the old topics need the new ones.
+
+### COMPOSITE DECODER: ADS-B, RADIOSONDE, AIS, ISM (by Brano, brjanicek, PR #31)
+
+See [docs/cod.md](docs/cod.md).
+
+- **Four new pages** (COD key) join the decoders of all VFOs and of the Pis: sources, stats, lists and messages; the same message
+  heard by several sources is one row.
+- **MAP** of a page: the COMPOSITE map with one kind of object, with a sonde **PROFILE** window.
+
+### COMPOSITE map: remote decoders, Sources bar, narrow list (by Brano, brjanicek, PR #31)
+
+- **Remote decoders** column in the object / symbol / label settings, for objects heard only by remote decoders (ADS-B
+  receivers, Pi decoders); at first a copy of Local.
+- **Sources** bar with a **Stats** window (objects, only here, share, messages, last) in full screen and in the map window.
+- A narrow list panel drops columns from the right (flag and callsign stay); smaller zoom icons; "undefined frames" of a
+  radiosonde without a frame counter fixed.
+
+### Receiving from the Raspberry Pis (by Brano, brjanicek, PR #31)
+
+- **The Pis and their decoders are found through MQTT** (the broadcast stays the fallback); REMOTE DONGLES shows the decoder on
+  a dongle and what it decoded, and such a dongle is no VFO source. A server saved by its name is not listed again by its address.
+- **SETTINGS › ADS-B RECEIVERS:** several ADS-B receivers (FR24 box, dump1090 / readsb, the ADS-B decoder of a Pi, added by
+  itself); their single messages.
+- A Pi that is switched off does not hold up the maps and pages: a read of the COMPOSITE map waits for it at most 0.5 s.
+- Cost, estimated: a few small MQTT messages per Pi every 30 s and about 1 MB of memory per busy dongle; nothing without a broker
+  and with the COD and COM tabs closed. An open page or map asks the Pis every 3–10 s.
 
 ### CELLS: GSM, LTE and NB-IoT cells
 
