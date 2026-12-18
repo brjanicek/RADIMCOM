@@ -1,7 +1,8 @@
 """rtltcp-managers (the Pis) and their decoders found through MQTT; their UDP broadcast (rtltcp.py) stays the fallback.
 
 Runs in the launcher on the station's one MQTT connection (mqtt.py). Each manager 1.4.8+ publishes its address in
-radimcom/v1/lan/rtltcp/<host>/status every 30 s: kept in data\\rtltcp_mqtt.json, which rtltcp.heard() reads in every VFO
+radimcom/v1/local/rtltcp/<host>/status every 30 s (a 1.5.2 manager is found by its broadcast until it is
+updated): kept in data\\rtltcp_mqtt.json, which rtltcp.heard() reads in every VFO
 server, so every decoder of that Pi (present or future) is reachable without the broadcast. A running ADS-B decoder is
 also added to SETTINGS > ADS-B RECEIVERS at once. Without a broker nothing runs.
 
@@ -18,11 +19,11 @@ import mqtt
 from paths import data
 
 FILE = data("rtltcp_mqtt.json")
-LAN = "radimcom/v1/lan/rtltcp"          # 1.5.2: the LAN branch of the servers (the community branch is radimcom/v1/<decoder>/<userid>)
-STATUS_TOPIC = LAN + "/+/status"
-ONLINE_TOPIC = LAN + "/+/online"
-ADSB_TOPIC = LAN + "/+/adsb/+"
-RESULT_TOPIC = LAN + "/+/cmd/result"
+LOCAL = "radimcom/v1/local/rtltcp"      # 1.5.3: the local branch of the servers
+STATUS_TOPIC = LOCAL + "/+/status"
+ONLINE_TOPIC = LOCAL + "/+/online"
+ADSB_TOPIC = LOCAL + "/+/adsb/+"
+RESULT_TOPIC = LOCAL + "/+/cmd/result"
 FRESH_S = 90            # a retained status older than this is from a Pi that is gone
 LIST_PORT = 1233
 
@@ -141,9 +142,9 @@ def _cmd_api(app):
 
 
 def register(app=None):
-    mqtt.subscribe(RESULT_TOPIC, on_result)
     if app is not None:
         _cmd_api(app)
+    mqtt.subscribe(RESULT_TOPIC, on_result)
     mqtt.subscribe(STATUS_TOPIC, on_status)
     mqtt.subscribe(ONLINE_TOPIC, on_online)
     mqtt.subscribe(ADSB_TOPIC, on_adsb)

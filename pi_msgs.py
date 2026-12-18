@@ -1,7 +1,7 @@
 """The single messages of the Pi decoders from MQTT, for the COMPOSITE DECODER (static/cod_pi.js).
 
 Runs in the launcher on the station's one MQTT connection (mqtt.py). An rtltcp-manager publishes every message once:
-radimcom/v1/lan/rtltcp/<host>/ais/<serial>/message (AIS), .../sonde/<serial> (radiosonde frame), .../ism/<serial> (rtl_433).
+radimcom/v1/local/rtltcp/<host>/ais/<serial>/message (AIS), .../sonde/<serial> (radiosonde frame), .../ism/<serial> (rtl_433).
 The newest KEEP of each kind and dongle are held in memory; /api/pimsgs?kind=ais|sonde|ism&since=N gives those after N.
 An AIS message is decoded again from its NMEA sentences (ais.py), so it has the same fields as one of a VFO.
 
@@ -19,8 +19,8 @@ import mqtt
 
 KEEP = 500
 MAX_DONGLES = 32
-LAN = "radimcom/v1/lan/rtltcp"          # 1.5.2
-TOPICS = {"ais": LAN + "/+/ais/+/message", "sonde": LAN + "/+/sonde/+", "ism": LAN + "/+/ism/+"}
+LOCAL = "radimcom/v1/local/rtltcp"      # 1.5.3
+TOPICS = {"ais": LOCAL + "/+/ais/+/message", "sonde": LOCAL + "/+/sonde/+", "ism": LOCAL + "/+/ism/+"}
 
 _lock = threading.Lock()
 _rings = {}             # (kind, host, serial) -> {"ring": deque of (n, time, message), "total": int}

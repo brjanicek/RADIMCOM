@@ -84,28 +84,28 @@ class TestPiMqtt(Tmp):
     def status(self, host="pi3", **kw):
         d = {"ip": "192.168.1.50", "port": 1233, "host": host, "version": "1.5.2", "dongles": 1, "time": time.time()}
         d.update(kw)
-        pi_mqtt.on_status(f"{pi_mqtt.LAN}/{host}/status", json.dumps(d).encode(), kw.pop("retained", False))
+        pi_mqtt.on_status(f"{pi_mqtt.LOCAL}/{host}/status", json.dumps(d).encode(), kw.pop("retained", False))
 
     def test_status_online_and_last_will(self):
         self.status()
         d = load(pi_mqtt.FILE)
         self.assertEqual(d["192.168.1.50"]["host"], "pi3")
-        self.assertEqual(d["192.168.1.50"]["prefix"], f"{pi_mqtt.LAN}/pi3")
-        pi_mqtt.on_online(f"{pi_mqtt.LAN}/pi3/online", b"0", True)      # the last will: the Pi is gone
+        self.assertEqual(d["192.168.1.50"]["prefix"], f"{pi_mqtt.LOCAL}/pi3")
+        pi_mqtt.on_online(f"{pi_mqtt.LOCAL}/pi3/online", b"0", True)      # the last will: the Pi is gone
         self.assertEqual(load(pi_mqtt.FILE), {})
 
     def test_old_retained_status_and_bad_ip_ignored(self):
-        pi_mqtt.on_status(f"{pi_mqtt.LAN}/a/status", json.dumps({"ip": "10.0.0.2", "time": time.time() - 3600}).encode(), True)
-        pi_mqtt.on_status(f"{pi_mqtt.LAN}/b/status", json.dumps({"ip": "127.0.0.1", "time": time.time()}).encode(), False)
-        pi_mqtt.on_status(f"{pi_mqtt.LAN}/c/status", b"not json", False)
+        pi_mqtt.on_status(f"{pi_mqtt.LOCAL}/a/status", json.dumps({"ip": "10.0.0.2", "time": time.time() - 3600}).encode(), True)
+        pi_mqtt.on_status(f"{pi_mqtt.LOCAL}/b/status", json.dumps({"ip": "127.0.0.1", "time": time.time()}).encode(), False)
+        pi_mqtt.on_status(f"{pi_mqtt.LOCAL}/c/status", b"not json", False)
         self.assertEqual(pi_mqtt._pis, {})
 
     def test_running_adsb_decoder_becomes_a_receiver(self):
         self.status()
-        pi_mqtt.on_adsb(f"{pi_mqtt.LAN}/pi3/adsb/SDR1", json.dumps({"state": "running", "sbs_port": 30003}).encode(), False)
+        pi_mqtt.on_adsb(f"{pi_mqtt.LOCAL}/pi3/adsb/SDR1", json.dumps({"state": "running", "sbs_port": 30003}).encode(), False)
         rx = fr24.load_cfg()
         self.assertEqual([(r["host"], r["port"], r["auto"]) for r in rx], [("192.168.1.50", 30003, True)])
-        pi_mqtt.on_adsb(f"{pi_mqtt.LAN}/pi3/adsb/SDR1", json.dumps({"state": "running", "sbs_port": 30003}).encode(), True)  # retained: ignored
+        pi_mqtt.on_adsb(f"{pi_mqtt.LOCAL}/pi3/adsb/SDR1", json.dumps({"state": "running", "sbs_port": 30003}).encode(), True)  # retained: ignored
         self.assertEqual(len(fr24.load_cfg()), 1)
 
     def test_rtltcp_heard_reads_the_file(self):
@@ -132,9 +132,9 @@ class TestPiMsgs(unittest.TestCase):
 
     def test_sonde_ring_numbers_and_limits(self):
         for i in range(3):
-            pi_msgs._add("sonde", f"{pi_msgs.LAN}/pi3/sonde/SDR1", json.dumps({"serial": f"S{i}"}).encode(), False)
-        pi_msgs._add("sonde", f"{pi_msgs.LAN}/pi3/sonde/SDR1", b'{"serial": "old"}', True)      # retained: ignored
-        pi_msgs._add("sonde", f"{pi_msgs.LAN}/pi3/sonde/SDR1", b"junk", False)
+            pi_msgs._add("sonde", f"{pi_msgs.LOCAL}/pi3/sonde/SDR1", json.dumps({"serial": f"S{i}"}).encode(), False)
+        pi_msgs._add("sonde", f"{pi_msgs.LOCAL}/pi3/sonde/SDR1", b'{"serial": "old"}', True)      # retained: ignored
+        pi_msgs._add("sonde", f"{pi_msgs.LOCAL}/pi3/sonde/SDR1", b"junk", False)
         (key, r), = pi_msgs._rings.items()
         self.assertEqual(key, ("sonde", "pi3", "SDR1"))
         self.assertEqual([m[2]["serial"] for m in r["ring"]], ["S0", "S1", "S2"])
