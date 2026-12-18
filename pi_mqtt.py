@@ -1,0 +1,149 @@
+"""rtltcp-managers (the Pis) and their decoders found through MQTT; their UDP broadcast (rtltcp.py) stays the fallback.
+
+Runs in the launcher on the station's one MQTT connection (mqtt.py). Each manager 1.4.8+ publishes its address in
+radimcom/v1/lan/rtltcp/<host>/status every 30 s: kept in data\\rtltcp_mqtt.json, which rtltcp.heard() reads in every VFO
+server, so every decoder of that Pi (present or future) is reachable without the broadcast. A running ADS-B decoder is
+also added to SETTINGS > ADS-B RECEIVERS at once. Without a broker nothing runs.
+
+Cost: a few small messages per Pi every 30 s and one small file written for each status."""
+import json
+import os
+import threading
+import time
+
+from flask import jsonify, request
+
+import fr24
+import mqtt
+from paths import data
+
+FILE = data("rtltcp_mqtt.json")
+LAN = "radimcom/v1/lan/rtltcp"          # 1.5.2: the LAN branch of the servers (the community branch is radimcom/v1/<decoder>/<userid>)
+STATUS_TOPIC = LAN + "/+/status"
+ONLINE_TOPIC = LAN + "/+/online"
+ADSB_TOPIC = LAN + "/+/adsb/+"
+RESULT_TOPIC = LAN + "/+/cmd/result"
+FRESH_S = 90            # a retained status older than this is from a Pi that is gone
+LIST_PORT = 1233
+
+_lock = threading.Lock()
+_wait = {}              # prefix of a Pi -> [Event, result] of a command that waits for its answer (1.4.10 managers)
+_pis = {}               # host name (from the topic) -> {ip, port, host, version, dongles, last_seen}
+
+
+def _save():
+    tmp = FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump({p["ip"]: p for p in _pis.values()}, fh)
+    os.replace(tmp, FILE)
+
+
+def _json(payload):
+    try:
+        d = json.loads(payload)
+        return d if isinstance(d, dict) else {}
+    except (ValueError, TypeError):
+        return {}
+
+
+def on_status(topic, payload, retained):
+    d = _json(payload)
+    ip = str(d.get("ip") or "")
+    if not ip or ip.startswith("127.") or len(ip) > 45:       # an older manager does not say where it is
+        return
+    try:
+        if retained and abs(time.time() - float(d.get("time") or 0)) > FRESH_S:
+            return
+        p = {"ip": ip, "port": int(d.get("port") or LIST_PORT), "host": str(d.get("host") or "")[:64],
+             "version": str(d.get("version") or "")[:16], "dongles": int(d.get("dongles") or 0), "last_seen": time.time(),
+             "decoders": [x for x in d.get("decoders") or [] if isinstance(x, dict)][:16],
+             "prefix": topic[:-len("/status")]}
+    except (ValueError, TypeError):
+        return
+    with _lock:
+        _pis[topic.split("/")[4]] = p
+        _save()
+
+
+def on_online(topic, payload, _retained):
+    if payload == b"0":                                       # the last will: the Pi or its network went away
+        with _lock:
+            if _pis.pop(topic.split("/")[4], None):
+                _save()
+
+
+def on_adsb(topic, payload, retained):
+    if retained:                                              # may be from a decoder that no longer runs; live every 30 s
+        return
+    d = _json(payload)
+    with _lock:
+        p = _pis.get(topic.split("/")[4])                     # only a Pi whose status is fresh
+    port = d.get("sbs_port")
+    if not p or time.time() - p["last_seen"] > FRESH_S or d.get("state") != "running" or not isinstance(port, int):
+        return
+    server = p["ip"] if p["port"] == LIST_PORT else f"{p['ip']}:{p['port']}"
+    rx = fr24.auto_list(fr24.load_cfg(), server, p["ip"], port, f"ADS-B {p['host'] or p['ip']}")
+    if rx is not None:
+        fr24.save_cfg(rx)                                     # the VFO servers see the change of the file
+
+
+# ---------- control of the Pis through MQTT (rtltcp-manager 1.4.10+) ----------
+
+def on_result(topic, payload, retained):
+    if retained:
+        return
+    w = _wait.get(topic[:-len("/cmd/result")])
+    if w:
+        w[1] = _json(payload)
+        w[0].set()
+
+
+def _pi_of(host):
+    with _lock:
+        for p in _pis.values():
+            if p["ip"] == host and time.time() - p["last_seen"] <= FRESH_S:
+                return dict(p)
+    return None
+
+
+def command(host, sub, payload, timeout=4.0):
+    """Sends one command to the manager of the Pi with this address and waits for its answer. None = could not be sent through
+    MQTT (no connection, the Pi is not known through MQTT, an older manager that does not answer): the caller uses HTTP."""
+    p = _pi_of(host)
+    if not p or not p.get("prefix") or mqtt.state().get("status") != "connected":
+        return None
+    w = _wait.setdefault(p["prefix"], [threading.Event(), None])
+    w[0].clear()
+    w[1] = None
+    if not mqtt.publish(f"{p['prefix']}/{sub}", payload if isinstance(payload, str) else json.dumps(payload)):
+        return None
+    return w[1] if w[0].wait(timeout) else None
+
+
+def _cmd_api(app):
+    import rtltcp
+
+    def host_of(server):
+        try:
+            return rtltcp.split_server(str(server))[0]
+        except ValueError:
+            return ""
+
+    @app.route("/api/pimqtt/cmd", methods=["POST"])
+    def api_pimqtt_cmd():
+        """{"server", "cmd": {...}}: one command of the manager through MQTT; handled false = use HTTP."""
+        if request.remote_addr not in ("127.0.0.1", "::1"):
+            return jsonify(error="not allowed"), 403
+        b = request.get_json(force=True, silent=True) or {}
+        cmd = b.get("cmd")
+        res = command(host_of(b.get("server")), "cmd", cmd) if isinstance(cmd, dict) else None
+        return jsonify(handled=res is not None, result=res)
+
+
+def register(app=None):
+    mqtt.subscribe(RESULT_TOPIC, on_result)
+    if app is not None:
+        _cmd_api(app)
+    mqtt.subscribe(STATUS_TOPIC, on_status)
+    mqtt.subscribe(ONLINE_TOPIC, on_online)
+    mqtt.subscribe(ADSB_TOPIC, on_adsb)

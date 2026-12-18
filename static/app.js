@@ -21396,14 +21396,26 @@ function rtlChart(title, unit, series, span, opt = {}) {
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${ref}${lines}${empty}</svg>
     <div class="rtl-ch-axis"><span>−${Math.round(span / 60)} min</span><span>${opt.refTxt || ""}</span><span>now</span></div></div>`;
 }
+/** A dongle a decoder of the server has (ADS-B, ISM, SONDE, AIS): its name, what it listens on and how much it decoded. */
+function rtlDecUse(d) {
+  const mhz = (hz) => (hz / 1e6).toFixed(3), num = (v, what) => (v == null ? "" : `${(+v).toLocaleString("en-US")} ${what}`);
+  const a = d[d.server === "rtl433" ? "ism" : d.server] || {};
+  if (d.server === "adsb") return { name: "ADS-B", tune: "1090 MHz", data: num(a.messages, "msg") };
+  if (d.server === "rtl433") return { name: "ISM", tune: `${a.preset || "433.92"} MHz · ${a.rate ? a.rate / 1000 : 250} kS/s`, data: num(a.messages, "msg") };
+  if (d.server === "ais") return { name: "AIS", tune: "161.975 / 162.025 MHz", data: num(a.messages, "msg") };
+  if (d.server !== "sonde") return null;
+  const ch = (a.channels || []).filter((c) => c.hz).map((c) => mhz(c.hz)).join(", ");
+  return { name: "SONDE", tune: ch ? `${ch} MHz` : a.center_hz ? `${mhz(a.center_hz)} MHz (searching)` : "", data: num(a.frames, "frames") };
+}
 function rtlCard(x, latest) {
   const st = x.status, esc = rtlEsc;
+  const foundTag = x.found ? ' <span class="rtl-tag" title="Heard in the LAN (MQTT or the broadcast of rtltcp-manager); its dongles are offered in SDR SOURCES, the server is not saved there.">FOUND IN LAN</span>' : "";
   const ping = x.ping_ms == null ? '<span class="rtl-tag bad">NO PING</span>'
     : `<span class="rtl-tag ${x.ping_ms > 50 ? "warn" : "ok"}">PING ${x.ping_ms.toFixed(x.ping_ms < 10 ? 1 : 0)} ms</span>`;
   if (!st) {
     const body = x.plain ? `plain rtl_tcp on port ${x.plain.port}, tuner ${esc(x.plain.tuner)} (no rtltcp-manager: no details)`
       : esc(x.error || "no answer");
-    return `<div class="rtl-card ${x.plain ? "" : "err"}"><div class="rtl-head"><b>${esc(x.server)}</b>${ping}<span class="grow"></span></div>
+    return `<div class="rtl-card ${x.plain ? "" : "err"}"><div class="rtl-head"><b>${esc(x.server)}</b>${foundTag}${ping}<span class="grow"></span></div>
       <div class="muted small">${body}</div></div>`;
   }
   const ln = st.link || {};
@@ -21442,13 +21454,15 @@ function rtlCard(x, latest) {
     const ratio = own.net_ratio;
     const samples = ratio == null ? "" : `<span class="rtl-tag ${ratio < 0.97 ? "warn" : "ok"}" title="share of the samples arriving at RADIMCOM">${(ratio * 100).toFixed(ratio < 0.995 ? 1 : 0)} %</span>`;
     const rateTxt = d.tx_mbps == null ? "" : `${d.tx_mbps.toFixed(1)}${need ? ` / ${need.toFixed(1)}` : ""} Mb/s`;
+    const use = rtlDecUse(d), dec = !!use;   // the dongle runs a decoder of the server (ADS-B, ISM, SONDE, AIS): no VFO
     const state = d.error ? `<span class="rtl-tag warn">${esc(d.error)}</span>`
+      : dec ? `<span class="rtl-tag ${d.running ? "ok" : "warn"}" title="The ${use.name} decoder has this dongle: no VFO can use it${d.running ? "" : " · it is starting or exited"}">${use.name}</span>`
       : d.running ? (users ? '<span class="rtl-tag ok">IN USE</span>' : '<span class="rtl-tag">FREE</span>')
       : '<span class="rtl-tag bad">STOPPED</span>';
     const btn = d.running ? `<button class="key small" data-rtl-restart="${esc(d.serial)}" data-server="${esc(x.server)}"
       title="Restart the rtl_tcp of this dongle; its VFO reconnects in a few seconds">RESTART</button>` : "";
     return `<tr><td class="mono">${esc(d.serial || "?")}</td><td class="mono">${d.port || "–"}</td><td>${esc(d.product || "")}</td>
-      <td>${state}</td><td>${esc(v)}</td><td class="muted">${tune}</td><td class="mono">${rateTxt}</td><td>${samples}</td>
+      <td>${state}</td><td>${esc(dec ? `${use.name} decoder` : v)}</td><td class="muted">${esc(dec ? use.tune : tune)}</td><td class="mono">${esc(dec ? use.data : rateTxt)}</td><td>${samples}</td>
       <td class="mono">${esc(users)}</td><td class="r">${btn}</td></tr>`;
   }).join("") || '<tr><td colspan="10" class="muted">no dongle connected</td></tr>';
   // warnings: red while under-voltage lasts, amber when it happened since the last start; temperature
@@ -21479,7 +21493,7 @@ function rtlCard(x, latest) {
       [{ name: "", color: "var(--amber)", pts: hist.map((h) => ({ t: h.t - (off || 0), v: h.signal })) }], span, { dec: 0 }) : "");
   const ifs = (st.interfaces || []).map((i) => `${esc(i.kind)} ${esc(i.addr)}`).join(" · ");
   return `<div class="rtl-card ${uvNow ? "err" : ""}">
-    <div class="rtl-head"><b>${esc(st.host)}</b><span class="mono">${esc(x.host)}</span>
+    <div class="rtl-head"><b>${esc(st.host)}</b><span class="mono">${esc(x.host)}</span>${foundTag}
       <span class="rtl-tag ${kindCls}" title="${esc(ln.dev || "")}: the way the server reaches this PC">${esc(ln.kind || "?")}</span>${ping}
       <span class="grow"></span>
       <span class="rtl-btns">${st.power ? `<button class="key small" data-rtl-power="reboot" data-server="${esc(x.server)}">RESTART SERVER</button>
