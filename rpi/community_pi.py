@@ -6,7 +6,7 @@ Shares decoded data of this server (ADS-B, ISM, radiosondes) and its state with 
 Next to rtltcp_manager.py; the manager works without this file. Standard library only (MQTT 3.1.1 written here, ssl
 from the standard library for TLS: no package on a Pi 1).
 
-It is independent of the LAN MQTT of the manager (class Mqtt: radimcom/v1/lan/rtltcp/<host>/... (never sent here), commands, Home Assistant, the
+It is independent of the LAN MQTT of the manager (class Mqtt: radimcom/v1/local/rtltcp/<host>/... (never sent here), commands, Home Assistant, the
 local broker): the LOCAL BRANCH IS NEVER SENT TO THE COMMUNITY. Nothing runs while "on" is false: no thread works, no
 socket is open, the hooks of the manager return at once.
 
@@ -15,14 +15,15 @@ Settings /etc/rtltcp/community.json (mode 600): {"on": false, "server", "port" (
 "decoders": [] (adsb | ism | sonde; default none), "ctl_enabled": false}. GET /community shows them without the password,
 POST /community changes them.
 
-Topics (QoS 0 data, QoS 1 state), <u> = userid, <h> = host name of this server (letters, digits, _ -):
-    radimcom/v1/adsb/<u>      every 10 s: the aircraft that changed, in one message {"ac": [...]}, one message per dongle
-    radimcom/v1/ism/<u>       one message of rtl_433 each (the same one is not sent twice within a minute)
-    radimcom/v1/sonde/<u>     one frame per sonde and 5 s
+Topics (QoS 0 data, QoS 1 state), all below this device, <D> = radimcom/v1/community/<u>/device/Pi-<h>
+(<u> = userid, <h> = host name of this server: letters, digits, _ -):
+    <D>/dec/adsb              every 10 s: the aircraft that changed, in one message {"ac": [...]}, one message per dongle
+    <D>/dec/ism               one message of rtl_433 each (the same one is not sent twice within a minute)
+    <D>/dec/sonde             one frame per sonde and 5 s
         envelope: {v, id (UUID), ts (ISO UTC), uid, sw, loc (by "prec"), vfo "<h>.<dongle>", dev "rtl_tcp", freq_hz, dec, data}
-    radimcom/v1/community/<u>          state (retained, QoS 1): who, where, vfos[]; at start, at a change, every 5 min
-    radimcom/v1/community/<u>/status   online / offline (retained, QoS 1, last will)
-    radimcom/v1/ctl/<u>/<h>/<verb>     (only with ctl_enabled) commands, JSON; answer: radimcom/v1/ctl/<u>/<h>/ack
+    <D>/station-state         state (retained, QoS 1): who, where, vfos[]; at start, at a change, every 5 min
+    <D>/status                online / offline (retained, QoS 1, last will)
+    <D>/cmd/<verb>            (only with ctl_enabled) commands, JSON; answer: <D>/cmd/ack
         start | stop   {"serial", "target": "server" (default: the dongle is served or not) | "decoder", "decoder": adsb|ism|sonde}
         set            {"serial", "gain" (-10..50, -10 = AGC), "preset" (ISM) | "freq_hz" (sonde 400..406.5 MHz, 0 = search; ISM: a preset)}
         status         the state is published again
@@ -51,7 +52,7 @@ SONDE_EVERY_S = 5
 ISM_REPEAT_S = 60
 HEARTBEAT_S = 300
 ISM_VARIABLE = ("time", "rssi", "snr", "noise", "freq", "freq1", "freq2", "mic", "mod", "protocol", "raw")   # differ between two receptions of one packet
-TOP = "radimcom/v1"
+TOP = "radimcom/v1/community"
 STATION_FIELDS = ("dist_km", "dist", "az", "el", "bearing", "distance", "azimuth", "elevation")   # tell the place of the station
 
 
@@ -150,9 +151,9 @@ class Community:
         return dict(c, **{"state": dict(self.state, queued=len(self.q))})
 
     def topics(self):
-        u = self.cfg["userid"] or "<userid>"
-        return {"data": [f"{TOP}/{d}/{u}" for d in self.cfg["decoders"]], "state": f"{TOP}/community/{u}",
-                "status": f"{TOP}/community/{u}/status", "ctl": f"{TOP}/ctl/{u}/{self.host()}/#" if self.cfg["ctl_enabled"] else ""}
+        dev = self.device()
+        return {"data": [f"{dev}/dec/{d}" for d in self.cfg["decoders"]], "state": f"{dev}/station-state",
+                "status": f"{dev}/status", "ctl": f"{dev}/cmd/#" if self.cfg["ctl_enabled"] else ""}
 
     def set(self, j):
         """POST /community. An empty password keeps the stored one."""
@@ -233,6 +234,10 @@ class Community:
     def host(self):
         return re.sub(r"[^A-Za-z0-9_-]", "_", self.host_fn())
 
+    def device(self):
+        """The branch of this Pi in the community: nothing outside it is ever sent."""
+        return f"{TOP}/{self.cfg['userid'] or '<userid>'}/device/Pi-{self.host()[:61]}"
+
     def loc(self):
         """The place of the station as far as the settings let it be shown."""
         c = self.cfg
@@ -266,7 +271,7 @@ class Community:
 
     def out(self, dec, serial, freq_hz, data):
         if self.cfg["userid"] and dec in self.cfg["decoders"]:
-            self.put(f"{TOP}/{dec}/{self.cfg['userid']}", self.envelope(dec, serial, freq_hz, data))
+            self.put(f"{self.device()}/dec/{dec}", self.envelope(dec, serial, freq_hz, data))
 
     # ---- hooks of the manager (called by the readers of the decoders: must not wait) ----
     def ism(self, serial, j):
@@ -374,7 +379,7 @@ class Community:
 
     # ---- commands (only with ctl_enabled) ----
     def command(self, verb, payload):
-        """One message of radimcom/v1/ctl/<u>/<h>/<verb>. Only the whitelist below is run; the answer goes to .../ack."""
+        """One message of <device>/cmd/<verb>. Only the whitelist below is run; the answer goes to .../ack."""
         j = {}
         try:
             if payload.strip():
@@ -400,7 +405,7 @@ class Community:
                "ok": res[0] == 200, "status": res[0], "ts": _iso()}
         if res[0] != 200:
             ack["error"] = str(res[1].get("error", ""))[:120]
-        self.put(f"{TOP}/ctl/{self.cfg['userid']}/{self.host()}/ack", ack)
+        self.put(f"{self.device()}/cmd/ack", ack)
 
     def _run(self, verb, serial, j):
         mgr = self.mgr
@@ -474,7 +479,7 @@ class Community:
                 ctx.verify_mode = ssl.CERT_NONE
             sock = ctx.wrap_socket(sock, server_hostname=c["server"])
         flags = 0x02 | 0x04 | 0x08 | 0x20              # clean session, will, will QoS 1, will retain
-        will = f"{TOP}/community/{c['userid']}/status"
+        will = f"{self.device()}/status"
         cid = "rtltcp-" + re.sub(r"[^A-Za-z0-9]", "", c["userid"])[:20] + "-" + self.host()[:20]
         pay = _str(cid) + _str(will) + _str("offline")
         if c["user"]:
@@ -502,8 +507,8 @@ class Community:
         return buf
 
     def _publish(self, sock, topic, payload, qos, retain):
-        if not topic.startswith(TOP + "/") or topic.startswith(TOP + "/lan/"):
-            raise ValueError("the LAN branch is never sent to the community")      # a guard: only radimcom/v1/<...>, never v1/lan
+        if not topic.startswith(self.device() + "/"):     # a guard: only the branch of this device, never the local one
+            raise ValueError("only the topics of this device are sent to the community")
         body = _str(topic)
         if qos:
             self.pid = self.pid % 65535 + 1
@@ -513,7 +518,7 @@ class Community:
         self.state["tx"] += 1
 
     def _handle(self, buf):
-        pre = f"{TOP}/ctl/{self.cfg['userid']}/{self.host()}/"
+        pre = f"{self.device()}/cmd/"
         while len(buf) >= 2:
             mult, n, i = 1, 0, 1
             while True:
@@ -559,9 +564,10 @@ class Community:
                 sock.settimeout(1.0)
                 u = c["userid"]
                 self.q.clear()
-                self._publish(sock, f"{TOP}/community/{u}/status", "online", 1, True)
+                dev = self.device()
+                self._publish(sock, f"{dev}/status", "online", 1, True)
                 if c["ctl_enabled"]:
-                    sub = _str(f"{TOP}/ctl/{u}/{self.host()}/#") + b"\x00"
+                    sub = _str(f"{dev}/cmd/#") + b"\x00"
                     sock.sendall(b"\x82" + _len(2 + len(sub)) + b"\x00\x01" + sub)
                 self.state.update(status="connected", error="", since=time.time())
                 self.active = bool(c["decoders"])
@@ -573,7 +579,7 @@ class Community:
                     if self.dirty or now - last_hb >= HEARTBEAT_S:
                         self.dirty = False
                         last_hb = now
-                        self._publish(sock, f"{TOP}/community/{u}", json.dumps(self.snapshot(), separators=(",", ":")), 1, True)
+                        self._publish(sock, f"{dev}/station-state", json.dumps(self.snapshot(), separators=(",", ":")), 1, True)
                     if now - last_adsb >= ADSB_EVERY_S:
                         last_adsb = now
                         self.adsb_poll()
@@ -596,7 +602,7 @@ class Community:
                         if "timed out" not in str(e):
                             raise
                 try:
-                    self._publish(sock, f"{TOP}/community/{u}/status", "offline", 1, True)
+                    self._publish(sock, f"{dev}/status", "offline", 1, True)
                     sock.sendall(b"\xe0\x00")
                 except OSError:
                     pass

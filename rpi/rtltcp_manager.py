@@ -253,7 +253,7 @@ DEFAULTS = {"BIND": "0.0.0.0", "FIRST_PORT": "1234", "HTTP_PORT": "1233", "BUFFE
             "SPY_CLIENTS": "4", "SYSUPDATE": "0", "SYS_HELPER": "/usr/local/sbin/rtltcp-sys",
             "ADSB_BIN": "/usr/bin/dump1090-mutability", "RTL433": "/usr/bin/rtl_433",
             "AIS_BIN": "/usr/bin/rtl_ais"}
-VERSION = "1.5.2"        # numbering: the branch of RADIMCOM + a patch counter (1.4.N); the older 1.x / 2.x managers count as older
+VERSION = "1.5.3"        # numbering: the branch of RADIMCOM + a patch counter (1.4.N); the older 1.x / 2.x managers count as older
 ANNOUNCE_PORT = 1232         # UDP: RADIMCOM listens here for the announcements of the servers in the LAN
 ANNOUNCE_S = 10              # one small broadcast datagram this often (no reply is expected)
 HISTORY = 200                # samples of data rate and WiFi signal (every SCAN_S, 3 s -> 10 min)
@@ -775,7 +775,8 @@ MQTT_FILE = os.path.join(CONF_DIR, "mqtt.json")      # 1.4.6: broker of this ser
 MQTT_STATUS_S = 30           # status of the server and of every dongle, retained
 MQTT_DECODERS = (("adsb", "adsb_available", 30003), ("rtl433", "ism_available", None),
                  ("sonde", "sonde_available", None), ("ais", "ais_available", AIS_TCP_PORT))     # kind (= server of a dongle), "installed?" of the manager, TCP port
-MQTT_PREFIX = "radimcom/v1/lan/rtltcp"     # 1.5.2: default topic prefix of the LAN branch
+MQTT_PREFIX = "radimcom/v1/local/rtltcp"   # 1.5.3: default topic prefix of the local branch
+MQTT_OLD_PREFIXES = ("radimcom/v1/lan/rtltcp", "radimcom/rtltcp")     # the defaults of 1.5.2 and before: moved and cleared
 MQTT_QUEUE = 300             # ISM messages waiting for the broker; older ones are dropped when it is slow or away
 
 
@@ -796,7 +797,8 @@ def mqtt_str(s):
 class Mqtt:
     """1.4.6: publishes this server to an MQTT broker (the one of RADIMCOM's SETTINGS > MQTT, or any other). Publish only,
     QoS 0, MQTT 3.1.1 written here with the standard library (no package to install on a Pi 1). Topics under
-    <prefix> (default radimcom/v1/lan/rtltcp/<host>, 1.5.2: the LAN branch under v1; before radimcom/rtltcp/<host>):
+    <prefix> (default radimcom/v1/local/rtltcp/<host>; 1.5.2: radimcom/v1/lan/rtltcp/<host>; before radimcom/rtltcp/<host>. With
+    the default prefix the retained messages under the old ones are cleared):
         <prefix>/online          1 / 0 (retained; 0 is the last will when the server or its network goes away)
         <prefix>/status          JSON of the server every MQTT_STATUS_S s (retained): version, uptime, cpu, temp, memory ...
                                  1.4.8: also ip, port, dongles - RADIMCOM finds the server with it (default prefix only) -
@@ -829,8 +831,9 @@ class Mqtt:
 
     @staticmethod
     def new_prefix(p):
-        """1.5.2: a saved prefix of the old default radimcom/rtltcp/<host> becomes the (new) default, no double topics."""
-        return "" if p.startswith("radimcom/rtltcp/") else p
+        """A saved prefix of an old default (radimcom/rtltcp/<host>, radimcom/v1/lan/rtltcp/<host>) becomes the (new) default,
+        no double topics."""
+        return "" if p.startswith(tuple(o + "/" for o in MQTT_OLD_PREFIXES)) else p
 
     @staticmethod
     def load():
@@ -976,6 +979,19 @@ class Mqtt:
             value_template="{{ value_json.temp_c }}", unit_of_measurement="°C", device_class="temperature")))
         return [(t, json.dumps(p, separators=(",", ":"))) for t, p in out]
 
+    def old_prefixes(self):
+        """The default prefixes of older versions for this host: only with the default prefix (an own prefix is left alone)."""
+        if self.cfg["prefix"]:
+            return []
+        h = re.sub(r"[^A-Za-z0-9_.-]", "_", host_name())
+        return [f"{o}/{h}" for o in MQTT_OLD_PREFIXES]
+
+    def _clear_old(self, sock, topic):
+        """An empty retained message removes the retained one of an old topic (Home Assistant would show old data)."""
+        body = mqtt_str(topic)
+        sock.sendall(b"\x31" + mqtt_len(len(body)) + body)
+        self.state["tx"] += 1
+
     def _handle(self, sock, buf):
         """Incoming packets of the broker (buf = bytes read so far): PUBLISH to <prefix>/cmd/... is a command, the rest is ignored.
         Returns the bytes that are left (an incomplete packet)."""
@@ -1000,7 +1016,9 @@ class Mqtt:
                 tl = int.from_bytes(body[:2], "big")
                 topic = body[2:2 + tl].decode("utf-8", "replace")
                 pos = 2 + tl + (2 if (first >> 1) & 3 else 0)
-                if topic.startswith(pre) and not first & 1:        # retained messages are never commands
+                if first & 1 and len(body) > pos and topic.startswith(tuple(p + "/" for p in self.old_prefixes())):
+                    self._clear_old(sock, topic)
+                elif topic.startswith(pre) and not first & 1:      # retained messages are never commands
                     try:
                         self.command(topic[len(pre):], body[pos:])
                     except Exception as e:
@@ -1121,7 +1139,7 @@ class Mqtt:
                 self.state.update(status="connected", error="", since=time.time())
                 log(f"MQTT connected to {c['server']}:{c['port']}")
                 self._publish(sock, "online", "1", True)
-                sub = mqtt_str(self.prefix() + "/cmd/#") + b"\x00"
+                sub = b"".join(mqtt_str(t) + b"\x00" for t in [self.prefix() + "/cmd/#"] + [p + "/#" for p in self.old_prefixes()])
                 sock.sendall(b"\x82" + mqtt_len(2 + len(sub)) + b"\x00\x01" + sub)
                 rxbuf, ha_done, last_ha = b"", None, 0.0
                 last_status, last_ping = 0.0, time.monotonic()

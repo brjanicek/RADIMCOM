@@ -2,7 +2,7 @@
 
 **Optional and off by default.** A Raspberry Pi running the [rtltcp-manager](rtltcp-manager.md) 1.5.2 or newer can share what its
 decoders hear, and the state of its dongles, with the RADIMCOM community MQTT server (protocol v1). The local LAN MQTT of the manager
-(`radimcom/v1/lan/rtltcp/<host>/…`, commands, Home Assistant) is a separate branch and is **never** sent to the community.
+(`radimcom/v1/local/rtltcp/<host>/…`, commands, Home Assistant) is a separate branch and is **never** sent to the community.
 
 CW, RTTY, POCSAG, SSTV, WEFAX, DAB, DSD and satellites are never shared (the server has no such decoders and none can be enabled).
 
@@ -46,24 +46,26 @@ from the decoder's `aircraft.json` once per 10 s. The numbers measured on a Pi a
 
 ## Topics
 
-`<u>` is the user ID, `<h>` the host name of the server (letters, digits, `_`, `-`).
+`<u>` is the user ID, `<h>` the host name of the server (letters, digits, `_`, `-`). Everything of a Pi is below its own branch
+`<D>` = `radimcom/v1/community/<u>/device/Pi-<h>` (since rtltcp-manager **1.5.3**; 1.5.2 used other topics and can not share with the
+server of the community any more: update it).
 
 | Topic | Content |
 |---|---|
-| `radimcom/v1/adsb/<u>` | every 10 s the aircraft that changed, in one message per dongle: `{"ac": [{icao, call, alt_ft, gs_kt, trk, lat, lon, sq, n, level}]}` |
-| `radimcom/v1/ism/<u>` | one message of rtl_433 each; the same packet again within a minute is not sent |
-| `radimcom/v1/sonde/<u>` | one frame per radiosonde and 5 s |
-| `radimcom/v1/community/<u>` | the state of the station (retained, QoS 1): at the start, at a change and every 5 min |
-| `radimcom/v1/community/<u>/status` | `online` / `offline` (retained, QoS 1, last will) |
-| `radimcom/v1/ctl/<u>/<h>/<verb>` | commands, only with *Commands* on |
-| `radimcom/v1/ctl/<u>/<h>/ack` | the answer to a command |
+| `<D>/dec/adsb` | every 10 s the aircraft that changed, in one message per dongle: `{"ac": [{icao, call, alt_ft, gs_kt, trk, lat, lon, sq, n, level}]}` |
+| `<D>/dec/ism` | one message of rtl_433 each; the same packet again within a minute is not sent |
+| `<D>/dec/sonde` | one frame per radiosonde and 5 s |
+| `<D>/station-state` | the state of the station (retained, QoS 1): at the start, at a change and every 5 min |
+| `<D>/status` | `online` / `offline` (retained, QoS 1, last will) |
+| `<D>/cmd/<verb>` | commands, only with *Commands* on |
+| `<D>/cmd/ack` | the answer to a command |
 
-The manager publishes nothing else, and it refuses any topic that is not under `radimcom/v1/` or that is under `radimcom/v1/lan/`.
+The manager publishes nothing else, and it refuses any topic that is not under its own `<D>/`.
 
 ### Envelope of the decoded data
 
 ```json
-{"v": 1, "id": "6f1c9a2e-…", "ts": "2026-12-18T11:20:24.084Z", "uid": "Dano-1459", "sw": "rtltcp 1.5.2",
+{"v": 1, "id": "6f1c9a2e-…", "ts": "2026-12-18T11:20:24.084Z", "uid": "Dano-1459", "sw": "rtltcp 1.5.3",
  "loc": {"lat": 48.688, "lon": 17.875, "grid": "JN88WQ", "prec": "grid6"},
  "vfo": "MYPI.SDR3.2_101", "dev": "rtl_tcp", "freq_hz": 868300000, "dec": "ism", "data": {…}}
 ```
@@ -73,15 +75,15 @@ The manager publishes nothing else, and it refuses any topic that is not under `
 
 ### State of the station
 
-`radimcom/v1/community/<u>`: `v`, `ts`, `uid`, `sw`, `loc`, `host`, `uptime_s`, `share` (`decoders`, `ctl`) and `vfos[]`, one row per
+`<D>/station-state`: `v`, `ts`, `uid`, `sw`, `loc`, `host`, `uptime_s`, `share` (`decoders`, `ctl`) and `vfos[]`, one row per
 dongle: `vfo`, `name`, `on`, `dev`, `server` (`rtl_tcp`, `spyserver`, `adsb`, `rtl433`, `sonde`, `ais`), `decoders`, `gain`, `ppm`, `ant`.
 
 ## Commands (only with *Commands* on)
 
-The manager subscribes `radimcom/v1/ctl/<u>/<h>/#` and runs **only** this list. Retained messages are ignored, at most 6 commands
+The manager subscribes `<D>/cmd/#` and runs **only** this list. Retained messages are ignored, at most 6 commands
 come through in 10 s, the payload is JSON of at most 2 kB. Nothing else is run: no reboot, no power off, no update, no shell.
 
-| Topic (`…/<h>/`) | Payload | |
+| Topic (`<D>/cmd/`) | Payload | |
 |---|---|---|
 | `start`, `stop` | `{"serial", "id"}` | the dongle is served or not (like START / STOP in RADIMCOM) |
 | `start`, `stop` | `{"serial", "target": "decoder", "decoder": "adsb"｜"ism"｜"sonde"}` | gives the dongle to the decoder, or back to rtl_tcp; only a decoder that is shared |
@@ -89,5 +91,5 @@ come through in 10 s, the payload is JSON of at most 2 kB. Nothing else is run: 
 | `set` | `{"serial", "preset"}` or `{"serial", "freq_hz"}` | ISM: a preset (`433.92`, `868.3` …); sonde: 400–406.5 MHz, or 0 to search |
 | `status` | `{}` | the state is published again |
 
-The answer on `…/ack`: `{"id", "verb", "serial", "ok", "status", "ts"}` and `"error"` when it failed (`status` is an HTTP-like
+The answer on `<D>/cmd/ack`: `{"id", "verb", "serial", "ok", "status", "ts"}` and `"error"` when it failed (`status` is an HTTP-like
 code: 400 bad input, 403 not allowed, 404 unknown dongle, 429 too many commands).
