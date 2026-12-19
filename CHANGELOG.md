@@ -25,7 +25,8 @@ Test beta (GitHub branch `1.5beta2`; continues 1.5beta1).
   long ago somebody heard the satellite) and the PASS block, also on TRACK, the number of reports of the last 72 hours and the
   last 30 of them. **HEARD** and **NOT HEARD** send your own report with the callsign and the locator of SETTINGS › STATION,
   during the pass and 30 minutes after it. A report is public and cannot be deleted, so the key is pressed twice; nothing is
-  ever sent by itself. Cost: one refresh 0.09 s of CPU, at most every 30 minutes and only with the page open; 0.4 MB of memory.
+  ever sent by itself. AMSAT sees the program, its version and the address of the project in each request (they ask for it), and
+  your callsign only in your own reports. Cost: one refresh 0.09 s of CPU, at most every 30 minutes and only with the page open; 0.4 MB of memory.
 - **SATELLITES › SETUP: filters 144, 432 and HEARD**: only the satellites with an active downlink or uplink on 2 m / 70 cm
   (SatNOGS DB), only those heard in the last 72 hours. **SELECT ALL** / **DESELECT ALL** tick or untick the satellites shown.
   Cost: one request of 7 kB (3 ms) when a band filter is on.

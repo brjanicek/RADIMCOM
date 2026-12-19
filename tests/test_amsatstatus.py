@@ -27,6 +27,15 @@ def iso(t):
     return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+class TestHeader(unittest.TestCase):
+    def test_user_agent(self):
+        answer = mock.MagicMock()
+        answer.__enter__.return_value = mock.Mock(read=lambda n: b'{"data": []}', headers={})
+        with mock.patch.object(a.urllib.request, "urlopen", return_value=answer) as u:
+            a._request("catalog.php")
+        self.assertRegex(u.call_args[0][0].get_header("User-agent"), r"^RADIMCOM/\S+ \(\+https://github\.com/om2amr/RADIMCOM\)$")
+
+
 class TestAmsatStatus(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

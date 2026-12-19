@@ -27,6 +27,7 @@ import station
 from paths import data
 
 API = "https://status.amsat.org/api/v1"
+CONTACT = "+https://github.com/om2amr/RADIMCOM"     # AMSAT asks for the program, its version and a contact
 PATH = data("amsat_status.json")
 HOURS = 72
 REFRESH_S = 30 * 60            # AMSAT asks for 5 minutes at least
@@ -47,7 +48,7 @@ _state = {"mtime": None, "d": None, "last_try": 0.0, "error": "", "view": None, 
 
 def _request(path, body=None):
     import hamlog
-    headers = {"User-Agent": hamlog._user_agent(), "Accept-Encoding": "gzip"}
+    headers = {"User-Agent": f"{hamlog._user_agent()} ({CONTACT})", "Accept-Encoding": "gzip"}
     payload = None
     if body is not None:
         payload = json.dumps(body).encode()

@@ -47,6 +47,7 @@ has the counts and the last 30 reports (times in UTC).
 time, the callsign and the locator of **SETTINGS › STATION**. They work during the pass and 30 minutes after it (then with the time
 of LOS). The first press shows the time to be sent, the second one within 5 seconds sends it. A report is public and cannot be
 deleted; another one for the same satellite and mode in the same quarter of an hour replaces it. Nothing is sent by itself.
+Each request names the program, its version and the address of the project, as AMSAT asks; your callsign goes only into your reports.
 
 About half of the AMSAT list has no NORAD number and is matched by name; a satellite that is not found has no status and no keys.
 
