@@ -18,3 +18,5 @@
 .cmty-terms { margin: 6px 0; font-size: 12px; }
 .cmty-terms summary { cursor: pointer; font: 700 10px system-ui, sans-serif; letter-spacing: .08em; color: var(--muted); }
 .cmty-terms .cmty-pre { height: auto; max-height: 260px; margin-top: 6px; }
+/* RECEIVE: the decoded data of the others, one row */
+.cmty-recv { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }

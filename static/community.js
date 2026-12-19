@@ -53,6 +53,7 @@ function cmtyRender(d) {
     $("cmtyKey").value = "";
     $("cmtyShare").checked = d.share;
     $("cmtyReceive").checked = d.receive;
+    for (const k of CMTY_RECV) $(`cmtyRecv_${k}`).checked = d.recv.includes(k);
     $("cmtyListed").checked = d.listed;
     $("cmtyVfo").checked = d.share_vfo;
     $("cmtyPrec").value = d.prec;
@@ -113,11 +114,12 @@ async function cmtyDo(btn, note, path, body, done) {
   btn.disabled = false;
 }
 
+const CMTY_RECV = ["adsb", "sonde", "ism"];      // the decoded data of the others (cod_cm.js)
 $("cmtyReg").addEventListener("click", () => cmtyDo($("cmtyReg"), "cmtyMsg", "/api/community/register",
   { nick: $("cmtyNick").value.trim(), email: $("cmtyEmail").value.trim(), note: $("cmtyNote").value.trim(), terms: $("cmtyTerms").checked }, "Sent to the admin"));
 $("cmtyAct").addEventListener("click", () => cmtyDo($("cmtyAct"), "cmtyAccMsg", "/api/community/activate", { key: $("cmtyKey").value }, "Activated: tick Share and SAVE, the others see you then"));
 $("cmtySave").addEventListener("click", () => cmtyDo($("cmtySave"), "cmtySaveMsg", "/api/community",
-  { share: $("cmtyShare").checked, receive: $("cmtyReceive").checked, listed: $("cmtyListed").checked, share_vfo: $("cmtyVfo").checked, prec: $("cmtyPrec").value, device: $("cmtyDev").value, qth: $("cmtyQth").value, msg: $("cmtyText").value }, "Saved"));
+  { share: $("cmtyShare").checked, receive: $("cmtyReceive").checked, recv: CMTY_RECV.filter((k) => $(`cmtyRecv_${k}`).checked), listed: $("cmtyListed").checked, share_vfo: $("cmtyVfo").checked, prec: $("cmtyPrec").value, device: $("cmtyDev").value, qth: $("cmtyQth").value, msg: $("cmtyText").value }, "Saved"));
 $("cmtyLink").addEventListener("click", () => cmtyDo($("cmtyLink"), "cmtyLinkMsg", "/api/community", { connect: !cmtyLast.connect }, cmtyLast.connect ? "Disconnected" : "Connecting"));
 $("cmtyPw").addEventListener("click", () => cmtyDo($("cmtyPw"), "cmtyAccMsg", "/api/community/password", {}, "New password in use"));
 $("cmtyAsk").addEventListener("click", () => cmtyDo($("cmtyAsk"), "cmtyAccMsg", "/api/community/ask_key", {}, "The admin was asked"));

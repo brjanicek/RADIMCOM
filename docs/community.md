@@ -86,7 +86,10 @@ The COMPOSITE DECODER pages ADS-B, RADIOSONDE and ISM and the COMPOSITE MAP show
 (`static/cod_cm.js`): one source **COMMUNITY** (switch it off like any other), the member's name in the Source column,
 and on the map a violet symbol for an aircraft or sonde only they hear. The page asks the launcher for
 `/api/community/dec?kind=adsb|sonde|ism&since=N`, answered as `{"on": true, "n": <next N>, "msgs": [<envelopes>]}`.
-Without that API (or `"on": false`) nothing is shown, and it is asked again after a minute. Messages carry only what
+The launcher subscribes a kind only while a page asks for it (60 s after the last request it is unsubscribed), checks each
+message field by field, drops the own ones and keeps them in memory only. Choose the kinds in SETTINGS > NETWORK >
+COMMUNITY > Their data (off by default). Launcher cost: nothing when nobody looks; about 1 ms per ADS-B message of 30
+aircraft, so under 1 % of a core with 20 stations. Messages carry only what
 changed, so the newest values are kept per member, receiver and object.
 
 **Heard twice:** the own receivers go first, as community data arrives later. For an aircraft or sonde heard here

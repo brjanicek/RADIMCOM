@@ -8,7 +8,8 @@ approves), the state of the station shared with the other members, and the membe
                                                         status          online / offline (retained, last will)
       <device> = "radimcom" unless the user chose another name (two PCs with one account); a Raspberry Pi is "Pi-…"
     "connect" off (DISCONNECT in the settings) → no connection, also after a restart; the other choices stay
-    "receive" on (by itself after the activation) → the same two topics of all the members, and the announcement of the admin
+    "receive" on (by itself after the activation) → the same two topics of all the members, and the announcement of the admin;
+      "recv" (kinds) → their decoded data for COD and the COM map, only while a page asks (community_users.py)
 
 Nothing is ever done because of a message. Never sent: the e-mail, names of VFOs, serial numbers and
 addresses of the sources, notes of the antennas, the decoders of a VFO that follows a satellite (only the satellite, the mode and
@@ -51,7 +52,7 @@ CHECK_S = 60                # how often an open page asks the server about a wai
 NICK_RE = re.compile(r"[A-Za-z0-9_]{2,16}")
 DEVICE_RE = re.compile(r"(?!pi-)[a-z0-9_-]{1,20}", re.I)
 
-DEFAULTS = {"server": SERVER, "connect": True, "share": False, "receive": True, "prec": "grid6", "qth": "", "msg": "", "listed": True, "share_vfo": True,
+DEFAULTS = {"server": SERVER, "connect": True, "share": False, "receive": True, "recv": [], "prec": "grid6", "qth": "", "msg": "", "listed": True, "share_vfo": True,
             "device": "radimcom", "install_id": "", "userid": "", "nick": "", "email": "", "note": "", "status": "", "reason": "", "reset": "",
             "key_issued": False, "mqtt": None, "api_token": ""}
 ACCOUNT = ("userid", "nick", "email", "note", "status", "reason", "reset", "key_issued", "mqtt", "api_token")   # what FORGET clears
@@ -144,6 +145,7 @@ class Community:
         self.wake = threading.Event()
         self.conn = {"status": "off", "error": "", "since": None, "tx": 0, "last": None}
         self.users, self.txn = community_users.Users(), community_users.Rate()
+        self.dec = community_users.Decoded()
         self.sent = None                    # the last message, shown on the page
         self.checked = 0.0
         self.pool = None
@@ -192,6 +194,8 @@ class Community:
         for k in ("connect", "share", "receive", "listed", "share_vfo"):
             if k in j:
                 new[k] = bool(j[k])
+        if "recv" in j:                  # the decoded data of the others shown in COD and on the COM map
+            new["recv"] = [k for k in community_users.KINDS if k in (j["recv"] or [])]
         for k, n in (("qth", 60), ("msg", 140)):
             if k in j:
                 new[k] = " ".join(str(j[k] or "").split())[:n]
@@ -365,6 +369,7 @@ class Community:
             self.conn.update(status="off", error="", since=None)
         self.wake.set()
         self.users.clear()
+        self.dec.clear()
         if cl is None:
             return
         login, share, _, device = cl.community_want
@@ -397,15 +402,31 @@ class Community:
         if receive:
             self.users.clear()                  # the broker sends the last state of all again; a deleted member is not among them
             cl.subscribe([(t, 0) for t in community_users.TOPICS])
+            self.dec.resubscribe(cl)       # what a page was looking at
         self.wake.set()
 
     def _on_message(self, cl, _u, msg):
-        if cl is self.client:
+        if cl is not self.client:
+            return
+        if "/dec/" in msg.topic:
+            self.users.rx.add()
+            self.dec.message(msg.topic, msg.payload, self.cfg["userid"], cl)
+        else:
             self.users.message(msg.topic, msg.payload, bool(msg.retain))
 
     def _on_disconnect(self, cl, _u, _flags, rc, _props):
         if cl is self.client and self.conn["status"] == "connected":
             self.conn.update(status="connecting", since=None, error=f"disconnected: {rc}" if rc.is_failure else "")
+
+    # ---------- the decoded data of the others (COD, COM map) ----------
+
+    def decoded(self, kind, since):
+        c, cl = self.cfg, self.client
+        if kind not in c["recv"] or not c["receive"] or cl is None or self.conn["status"] != "connected":
+            if kind in community_users.KINDS and kind not in c["recv"]:
+                self.dec.drop(kind, cl)
+            return {"on": False, "n": 0, "msgs": []}
+        return self.dec.read(kind, since, cl)
 
     # ---------- the COMMUNITY tab ----------
 
@@ -505,6 +526,11 @@ def register(app, vfos_fn):
             return jsonify(terms=str(d.get("terms") or "")[:20000], version=d.get("version"))
         except ApiError as e:
             return jsonify(error=str(e)), 502
+
+    @app.route("/api/community/dec")
+    def api_community_users():
+        """COD and the COM map: ?kind=adsb|sonde|ism&since=N, the decoded data of the other members."""
+        return jsonify(com.decoded(request.args.get("kind", ""), request.args.get("since", 0, type=int)))
 
     @app.route("/api/community/users")
     def api_community_users():
