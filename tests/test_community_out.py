@@ -3,7 +3,9 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -134,7 +136,8 @@ class Routes(unittest.TestCase):
         import flask
         import community
         app = flask.Flask("t")
-        community.register(app, lambda: [])
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(community, "CFG_FILE", os.path.join(tmp, "c.json")):
+            community.register(app, lambda: [])
         co.register(app, Adsb(), lambda: "rtl", lambda: False)
         rules = {r.rule for r in app.url_map.iter_rules()}
         self.assertTrue({"/api/community/dec", "/api/community/users", "/api/community_out"} <= rules)
