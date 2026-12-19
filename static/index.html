@@ -567,6 +567,11 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button id="cwTxSend" class="key small" title="Send the text once (PTT for the whole text, at most 110 s)">SEND</button>
           <button id="cwTxStop" class="key small" title="Stop: the mark on the air ends with its normal fall, PTT off">STOP</button>
         </div>
+        <div class="cwtx-row cwtx-pre" id="cwTxPre">
+          <label class="wf-opt" title="The other station's callsign for the texts; empty = the call decoded from the followed station (amber row)">HIS CALL <input id="cwTxHis" maxlength="12" spellcheck="false" autocomplete="off"></label>
+          <label class="wf-opt" title="The report the other station gets in the REPORT text (599 is sent as 5NN). A click on a CALL of the table fills it in, estimated from the SNR, and puts the report text into the field; empty = from the followed station, else 599">RST <input id="cwTxRst" maxlength="3" inputmode="numeric" spellcheck="false" autocomplete="off"></label>
+        </div>
+        <div class="cwtx-edit" id="cwTxEdit" hidden></div>
         <div class="cwtx-prog" id="cwTxProg"></div>
       </div>
       <div class="cw-list" id="cwList">

@@ -6542,12 +6542,20 @@ body.map-only .hl-mapbox.map-only-box { flex-direction: column; gap: 4px; }
 .cwtx-info { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; color: var(--text);
   font-weight: 600; letter-spacing: 0; }
 .cwtx-info.err { color: var(--red); }
-.cwtx-row { display: flex; align-items: center; gap: 5px 6px; min-width: 0; }
+.cwtx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; min-width: 0; }
 .cwtx-row > .key { flex: none; min-width: 0; padding: 3px 8px; font-size: 11px; }
 .cwtx-row > .wf-opt { flex: none; white-space: nowrap; }
 #cwTxWpm { width: 46px; }
 .cwtx-text { flex: 1 1 0; min-width: 120px; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace;
   text-transform: uppercase; }
+#cwTxHis { width: 100px; text-transform: uppercase; }
+#cwTxRst { width: 42px; }
+.cwtx-edit { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cwtx-edit[hidden] { display: none; }
+.cwtx-edit .cwtx-lab { flex: none; width: 92px; text-transform: uppercase; }
+.cwtx-edit .note { flex: 1 1 200px; min-width: 0; margin: 0; }
+.cw-st td.call.cwtx-pick { cursor: copy; }
+.cw-st td.call.cwtx-pick:hover { text-decoration: underline; }
 .cwtx-prog { height: 18px; overflow: hidden; white-space: pre; text-overflow: ellipsis; color: var(--dim);
   font: 600 13px/18px ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .cwtx-prog .sent { color: #ffb547; }
