@@ -100,9 +100,9 @@ def set_setup(j):
             if not _broker():
                 raise ValueError("the built-in broker is not installed: run the RADIMCOM setup again and tick it")
             port = _port(j.get("port"), DEFAULTS["port"])
-            if j.get("password") and not user:
-                raise ValueError("a password needs a user name")
-            password = (str(j.get("password") or "") or b["password"]) if user else ""
+            password = str(j.get("password") or "") or b["password"]
+            if not (user and password):
+                raise ValueError("the local broker needs a user name and a password")
             if not b["on"] and was["server"] and not (was["server"] in LOOPBACK and was["port"] == b["port"]):
                 stn.save_part("remote", was)
             stn.save_part(KEY, {"on": True, "port": port, "user": user, "password": password, "lan": bool(j.get("lan", True))})

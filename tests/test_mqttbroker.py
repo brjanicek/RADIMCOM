@@ -78,6 +78,22 @@ class SetupTest(unittest.TestCase):
             mqttsetup.register(app)
         self.web = app.test_client()
 
+    def test_local_broker_needs_a_password(self):
+        with mock.patch.object(mqttsetup.stn, "load_cfg", lambda: {}), mock.patch.object(mqttsetup.stn, "save_part") as save:
+            for body in ({"mode": "local"}, {"mode": "local", "user": "u"}, {"mode": "local", "password": "p"}):
+                r = self.web.post("/api/mqtt/setup", json=body)
+                self.assertEqual(r.status_code, 400)
+                self.assertIn("password", r.get_json()["error"])
+        save.assert_not_called()
+
+    def test_open_broker_does_not_start(self):
+        c = {"on": True, "port": 1, "user": "", "password": "", "lan": True}
+        with mock.patch.object(mb, "cfg", lambda: c), mock.patch.object(mb.threading, "Thread") as thread:
+            mb.apply()
+        thread.assert_not_called()
+        self.assertEqual(mb._state["status"], "error")
+        mb._state.update(status="off", error="")
+
     def test_foreign_page_is_refused(self):
         with mock.patch.object(mqttsetup, "set_setup") as setup:
             r = self.web.post("/api/mqtt/setup", json={"mode": "local"}, headers={"Origin": "http://evil.example"})

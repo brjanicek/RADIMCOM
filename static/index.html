@@ -3353,8 +3353,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 </div>
                 <div class="mqtt-form" id="mqttLocalForm" hidden>
                   <label title="1883 = the usual MQTT port">Port <input id="mbPort" type="number" min="1" max="65535" step="1" placeholder="1883"></label>
-                  <label title="Empty = anybody who can reach the port may connect">User <input id="mbUser" spellcheck="false" autocomplete="off"></label>
-                  <label title="Never shown again once saved; left empty = the stored password stays">Password <input id="mbPass" type="password" autocomplete="new-password"></label>
+                  <label title="Required: every client (the remote dongles, Home Assistant …) logs in with it">User <input id="mbUser" placeholder="required" spellcheck="false" autocomplete="off"></label>
+                  <label title="Never shown again once saved; left empty = the stored password stays">Password <input id="mbPass" placeholder="required" type="password" autocomplete="new-password"></label>
                   <label title="On = other computers (the Raspberry Pi servers, a weather station) can connect; Windows may ask to allow it in the firewall. Off = only this PC (127.0.0.1)"><input id="mbLan" type="checkbox" checked> Allow the LAN</label>
                 </div>
                 <div class="mqtt-kv" id="mqttKv"></div>

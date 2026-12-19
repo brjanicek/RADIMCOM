@@ -364,6 +364,9 @@ def apply():
         if not c["on"]:
             _retained.clear()
             return
+        if not (c["user"] and c["password"]):             # never an open broker, also not from an older config
+            _state.update(status="error", error="set a user name and a password (SETTINGS › MQTT)")
+            return
         ready = threading.Event()
         _run_cfg = c
         _thread = threading.Thread(target=_run, args=(c, ready), name="mqtt-broker", daemon=True)

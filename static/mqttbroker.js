@@ -28,7 +28,7 @@ function mqttConnFill(s) {
   $("mbPort").value = b.port;
   $("mbUser").value = b.user || "";
   $("mbPass").value = "";
-  $("mbPass").placeholder = b.has_password ? "(stored)" : "";
+  $("mbPass").placeholder = b.has_password ? "(stored)" : "required";
   $("mbLan").checked = !!b.lan;
   const own = $("mqttMode").querySelector('[data-mqmode="local"]');
   own.disabled = b.installed === false;
