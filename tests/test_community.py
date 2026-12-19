@@ -258,3 +258,13 @@ class Connection(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Decoded(Base):
+    def test_off(self):
+        """COD and the COM map get nothing, and nothing is subscribed, until the kind is chosen and connected."""
+        self.assertEqual(self.com.decoded("adsb", 0), {"on": False, "n": 0, "msgs": []})
+        self.active()
+        self.com.set({"recv": ["ism", "cw"]})
+        self.assertEqual(self.com.cfg["recv"], ["ism"])
+        self.assertFalse(self.com.decoded("adsb", 0)["on"])

@@ -53,6 +53,9 @@ function cmtyRender(d) {
     $("cmtyKey").value = "";
     $("cmtyShare").checked = d.share;
     $("cmtyReceive").checked = d.receive;
+    for (const k of CMTY_RECV) { $(`cmtyRecv_${k}`).checked = d.recv.includes(k); }
+    for (const k of CMTY_SEND) $(`cmtySend_${k}`).checked = d.send.includes(k);
+    for (const k of CMTY_CATS) $(`cmtyCat_${k}`).checked = d.ism_cats.includes(k);
     $("cmtyListed").checked = d.listed;
     $("cmtyVfo").checked = d.share_vfo;
     $("cmtyPrec").value = d.prec;
@@ -84,7 +87,8 @@ function cmtyRender(d) {
   $("cmtyConnSt").classList.toggle("err", bad);
   const now = Date.now() / 1000;
   cmtyKv($("cmtyConnKv"), [["Broker", d.broker || "—"], ["Online", c.since ? wxAge(Math.round(now - c.since)) : ""], ["Error", c.error, "err"],
-    ["Sent", c.tx ? `${c.tx} × · last ${wxAge(Math.round(now - c.last))} ago` : ""]]);
+    ["Sent", c.tx ? `${c.tx} × · last ${wxAge(Math.round(now - c.last))} ago` : ""],
+    ["Decoded", d.dec_out && d.dec_out[0] ? `${d.dec_out[0]} msg · ${d.dec_out[1]} kB / h` : ""]]);
   $("cmtyLinkC").hidden = !active;
   $("cmtyLink").textContent = d.connect ? "DISCONNECT" : "CONNECT";
   $("cmtyLink").title = d.connect ? "Ends the connection to the server, also after a restart: you are offline for the others and you do not see them. Your account and choices stay" : "Connects to the server again, with the choices as they were";
@@ -113,11 +117,14 @@ async function cmtyDo(btn, note, path, body, done) {
   btn.disabled = false;
 }
 
+const CMTY_SEND = ["adsb", "fr24", "sonde", "ism"];
+const CMTY_CATS = ["weather", "tpms", "remote", "security", "alarm", "meter", "other"];
+const CMTY_RECV = ["adsb", "sonde", "ism"];      // the decoded data sent and received
 $("cmtyReg").addEventListener("click", () => cmtyDo($("cmtyReg"), "cmtyMsg", "/api/community/register",
   { nick: $("cmtyNick").value.trim(), email: $("cmtyEmail").value.trim(), note: $("cmtyNote").value.trim(), terms: $("cmtyTerms").checked }, "Sent to the admin"));
 $("cmtyAct").addEventListener("click", () => cmtyDo($("cmtyAct"), "cmtyAccMsg", "/api/community/activate", { key: $("cmtyKey").value }, "Activated: tick Share and SAVE, the others see you then"));
 $("cmtySave").addEventListener("click", () => cmtyDo($("cmtySave"), "cmtySaveMsg", "/api/community",
-  { share: $("cmtyShare").checked, receive: $("cmtyReceive").checked, listed: $("cmtyListed").checked, share_vfo: $("cmtyVfo").checked, prec: $("cmtyPrec").value, device: $("cmtyDev").value, qth: $("cmtyQth").value, msg: $("cmtyText").value }, "Saved"));
+  { share: $("cmtyShare").checked, receive: $("cmtyReceive").checked, recv: CMTY_RECV.filter((k) => $(`cmtyRecv_${k}`).checked), send: CMTY_SEND.filter((k) => $(`cmtySend_${k}`).checked), ism_cats: CMTY_CATS.filter((k) => $(`cmtyCat_${k}`).checked), listed: $("cmtyListed").checked, share_vfo: $("cmtyVfo").checked, prec: $("cmtyPrec").value, device: $("cmtyDev").value, qth: $("cmtyQth").value, msg: $("cmtyText").value }, "Saved"));
 $("cmtyLink").addEventListener("click", () => cmtyDo($("cmtyLink"), "cmtyLinkMsg", "/api/community", { connect: !cmtyLast.connect }, cmtyLast.connect ? "Disconnected" : "Connecting"));
 $("cmtyPw").addEventListener("click", () => cmtyDo($("cmtyPw"), "cmtyAccMsg", "/api/community/password", {}, "New password in use"));
 $("cmtyAsk").addEventListener("click", () => cmtyDo($("cmtyAsk"), "cmtyAccMsg", "/api/community/ask_key", {}, "The admin was asked"));

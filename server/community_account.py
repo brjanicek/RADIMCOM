@@ -21,6 +21,7 @@ import sys
 # ("radimcom") or a Raspberry Pi ("Pi-…"). radimcom/v1/local/ belongs to the broker at home and never comes here.
 TOP = "radimcom/v1/community"
 ANNOUNCE = TOP + "/sys/announce"
+CONFIG = TOP + "/sys/config"              # send rates for the stations (rtltcp-manager 1.5.4), written by the server only
 SHARED = ("status", "station-state", "spot")        # below a device: every member may read them
 # CW, RTTY, POCSAG, SSTV, WEFAX, DAB, DSD and satellites are never shared: they have no topic here
 DECODERS = ("ft8", "packet", "acars", "vdl2", "hfdl", "adsb", "ais", "sonde", "ism")
@@ -42,7 +43,7 @@ def acl(kind, topic):
 
 def member_acls(decoders=DECODERS):
     """What every account may read: only the topics named here. Never <TOP>/#, that would show the commands (cmd) of the others."""
-    topics = [f"{TOP}/+/device/+/{t}" for t in (*SHARED, *(f"dec/{d}" for d in decoders))] + [ANNOUNCE]
+    topics = [f"{TOP}/+/device/+/{t}" for t in (*SHARED, *(f"dec/{d}" for d in decoders))] + [ANNOUNCE, CONFIG]
     return [acl(k, t) for t in topics for k in ("subscribePattern", "publishClientReceive")]
 
 

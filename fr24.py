@@ -239,6 +239,8 @@ class _Rx:
 
 
 class Fr24Feed:
+    own = None                     # community_out.py: told each line of each receiver
+
     def __init__(self, station=None, keep=None):
         self.station = station or (lambda: None)   # () -> (lat, lon) of the station or None
         self.keep = keep or (lambda: False)        # () -> True while a user of the data needs the connection without asking
@@ -450,6 +452,8 @@ class Fr24Feed:
     # ---------- aircraft ----------
 
     def _take(self, x, icao, f, now):
+        if self.own is not None:
+            self.own(x.cfg, icao, f, now)
         x.count += 1
         x._rate_n += 1
         with self.lock:

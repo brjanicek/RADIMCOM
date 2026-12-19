@@ -66,7 +66,8 @@ const codAge = (t) => { const s = Math.max(0, Math.round(Date.now() / 1000 - t))
 const codVfoList = () => (typeof vfos !== "undefined" && vfos.length ? vfos.filter((v) => v.online) : [{ name: "", base: vbase }]);
 const codVfoSrc = (v, on) => ({ id: "vfo:" + v.name, label: v.name ? `VFO ${v.name}` : "VFO", short: v.name || "VFO", kind: "vfo", on, keys: new Set(), msgs: null, last: 0 });
 /** The tags of the SOURCE column. */
-const codTags = (list) => (list || []).map((s) => `<span class="cod-src ${s.kind}">${escHtml(s.short)}</span>`).join(" ");
+const codTags = (list) => (list || []).filter((s, i, a) => a.findIndex((o) => o.kind === s.kind && o.short === s.short) === i).map(   // one tag a member, also with two of their stations
+  (s) => `<span class="cod-src ${s.kind}">${escHtml(s.short)}</span>`).join(" ");
 
 /** A message list of a decoder page: the same message from more sources is one row, its SOURCE cell gets all their tags.
  *  seen: Map of the page; key: what makes two messages the same; t: its time; win: how far apart (s) two sources may

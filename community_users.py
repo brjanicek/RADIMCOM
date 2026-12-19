@@ -215,6 +215,11 @@ class Users:
                         "vfos": sum(v["on"] for v in vfos), "decoders": [d for d in DECODERS if any(d in v["decoders"] for v in vfos)]})
         return out, len(users) - len(out)
 
+    def unlisted(self):
+        """The userids of the members that do not want to be listed."""
+        with self.lock:
+            return {uid for uid, devs in self.users.items() if any(d["state"] and not d["state"]["listed"] for d in devs.values())}
+
     def one(self, uid):
         """One member: the person from the first device, and all the devices with their VFOs."""
         with self.lock:

@@ -52,9 +52,11 @@ server of the community any more: update it).
 
 | Topic | Content |
 |---|---|
-| `<D>/dec/adsb` | every 10 s the aircraft that changed, in one message per dongle: `{"ac": [{icao, call, alt_ft, gs_kt, trk, lat, lon, sq, n, level}]}` |
+| `<D>/dec/adsb` | every 10 s the aircraft that changed, in one message per dongle: `{"ac": [{icao, call, alt_ft, gs_kt, trk, lat, lon, sq, n, level, seen_pos}]}`, `seen_pos` (since **1.5.4**) = seconds from the last position to the sending of the message. `lat`, `lon` and `seen_pos` are there only when the position is new since the message before |
 | `<D>/dec/ism` | one message of rtl_433 each; the same packet again within a minute is not sent |
 | `<D>/dec/sonde` | one frame per radiosonde and 5 s |
+| `radimcom/v1/community/sys/config` (read) | since **1.5.4**, retained, from the server: `{"v": 1, "rates": {"adsb_s": 10, "sonde_s": 5, "ism_repeat_s": 60, "state_s": 300}}` in seconds (limits 5–300, 2–300, 10–3600, 60–300); without it these defaults apply |
+| (all `dec/…`) | since **1.5.4** a value already sent is not sent again: a message holds what names the object (`icao`; `serial`, `type`, `freq_hz`; `model`, `id`, `channel`) and what changed. The receiver merges it with what it has. An object not heard for 10 min (aircraft: 30 s) is sent whole again |
 | `<D>/station-state` | the state of the station (retained, QoS 1): at the start, at a change and every 5 min |
 | `<D>/status` | `online` / `offline` (retained, QoS 1, last will) |
 | `<D>/cmd/<verb>` | commands, only with *Commands* on |
@@ -77,6 +79,43 @@ The manager publishes nothing else, and it refuses any topic that is not under i
 
 `<D>/station-state`: `v`, `ts`, `uid`, `sw`, `loc`, `host`, `uptime_s`, `share` (`decoders`, `ctl`) and `vfos[]`, one row per
 dongle: `vfo`, `name`, `on`, `dev`, `server` (`rtl_tcp`, `spyserver`, `adsb`, `rtl433`, `sonde`, `ais`), `decoders`, `gain`, `ppm`, `ant`.
+
+## What this PC sends
+
+SETTINGS › NETWORK › COMMUNITY, row **I send** (ADS-B of the VFOs, ADS-B of your receiver, Sondes, ISM; all off at first, works
+only with *Share my station*). Row **ISM kinds** says which ISM devices go out; only *Weather* is ticked at first.
+
+- What the VFOs of this RADIMCOM decode and what your own ADS-B receiver (FR24, dump1090) hears. Nothing from a Raspberry Pi
+  (those send for themselves; a receiver whose address is one of your Pi servers is left out), nothing from adsb.fi, nothing from
+  a log read back, and nothing of a VFO that follows a satellite.
+- The same topics, message form and intervals as the Pis; what was sent is not sent again, also when a second VFO hears it.
+- **ISM**: the ticked kinds are sent also when the device is a neighbour's.
+- What did not change is not sent again, but the whole object goes out from time to time (aircraft 50 s, sonde 60 s, ISM
+  device 10 min), so who starts listening later gets it too.
+- With *Show me in the list of members* off the data carries no position and the others see it as **anonym**. A Raspberry
+  Pi sends the position by its own precision setting; RADIMCOM does not show it for such a member.
+- The CONNECTION panel shows the decoded messages and kB of the last hour.
+
+Cost, measured: about 9 µs per decoded ADS-B message and 15 µs per ISM row in the VFO (0.5 % of one core at 500 messages a
+second), 1 ms in the launcher for a message with 100 aircraft, under 1 MB of memory. Off: one test per decoded message.
+
+## Other members in RADIMCOM
+
+The COMPOSITE DECODER pages ADS-B, RADIOSONDE and ISM and the COMPOSITE MAP show what other members hear
+(`static/cod_cm.js`): one source **COMMUNITY** (switch it off like any other), the member's name in the Source column,
+and on the map a violet symbol for an aircraft or sonde only they hear. The page asks the launcher for
+`/api/community/dec?kind=adsb|sonde|ism&since=N`, answered as `{"on": true, "n": <next N>, "msgs": [<envelopes>]}`.
+The launcher subscribes a kind only while a page asks for it (60 s after the last request it is unsubscribed), checks each
+message field by field, drops the own ones and keeps them in memory only. Choose the kinds in SETTINGS > NETWORK >
+COMMUNITY > Community data (off by default). Launcher cost: nothing when nobody looks; about 1 ms per ADS-B message of 30
+aircraft, so under 1 % of a core with 20 stations. Messages carry only what
+changed, so the newest values are kept per member, receiver and object.
+
+**Heard twice:** the own receivers go first, as community data arrives later. For an aircraft or sonde heard here
+too, the community only adds the member to the Source column and values the own data lacks; its position and values
+count when they are 30 s newer (the own receivers lost it). An ISM message of the same device within 5 s of an own
+one is the same packet: one row, not counted again. Cost: about 0.3 ms of browser time per read
+with 200 aircraft, no work in RADIMCOM's Python.
 
 ## Commands (only with *Commands* on)
 

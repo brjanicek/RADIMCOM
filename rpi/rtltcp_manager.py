@@ -253,7 +253,7 @@ DEFAULTS = {"BIND": "0.0.0.0", "FIRST_PORT": "1234", "HTTP_PORT": "1233", "BUFFE
             "SPY_CLIENTS": "4", "SYSUPDATE": "0", "SYS_HELPER": "/usr/local/sbin/rtltcp-sys",
             "ADSB_BIN": "/usr/bin/dump1090-mutability", "RTL433": "/usr/bin/rtl_433",
             "AIS_BIN": "/usr/bin/rtl_ais"}
-VERSION = "1.5.3"        # numbering: the branch of RADIMCOM + a patch counter (1.4.N); the older 1.x / 2.x managers count as older
+VERSION = "1.5.4"        # numbering: the branch of RADIMCOM + a patch counter (1.4.N); the older 1.x / 2.x managers count as older
 ANNOUNCE_PORT = 1232         # UDP: RADIMCOM listens here for the announcements of the servers in the LAN
 ANNOUNCE_S = 10              # one small broadcast datagram this often (no reply is expected)
 HISTORY = 200                # samples of data rate and WiFi signal (every SCAN_S, 3 s -> 10 min)

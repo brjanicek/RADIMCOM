@@ -4337,6 +4337,7 @@ function setBodyTab(tab, save = true) {
   $("propPane").hidden = tab !== "prop";
   $("dxPane").hidden = tab !== "dx";
   $("hlPane").hidden = tab !== "hl";
+  $("wfHint").hidden = tab !== "scope";           // its keys work on the waterfall only
   if (tab === "dec") { $("decNew").hidden = true; decNewPages.delete(decPage); }
   renderDecKey();
   renderDecTab();
@@ -18040,6 +18041,7 @@ async function comPoll() {
   const f24 = comCatOk("air") && typeof fr24ComFeed === "function" ? await fr24ComFeed() : null;   // the ADS-B RECEIVERS (fr24.js, loads after app.js: not yet at the first poll), when set up
   if (f24) feeds.set("~fr24", f24);
   if (comCat !== "air" && typeof piComFeeds === "function") for (const [k, f] of await piComFeeds()) feeds.set(k, f);   // sondes and ships of the Pi decoders (cod_pi.js)
+  if (typeof codCmComFeeds === "function") for (const [k, f] of await codCmComFeeds(comCat, feeds)) feeds.set(k, f);   // other members (cod_cm.js)
   if (comCat && typeof codMapCat === "function") codMapCat(feeds);   // one kind only (cod_map.js)
   if (typeof codMapFilter === "function") codMapFilter(feeds);   // a source switched off in the COMPOSITE DECODER adds nothing to the map (cod_pi.js)
   comFeeds = feeds;
@@ -18670,7 +18672,8 @@ async function renderComMap() {
   comDrawn = [];
   if (comSel && !comMerged.some((m) => m.id === comSel)) comSel = null;
   for (const m of comMerged) {
-    const col = (COM_SRC[m.srcs[0]] || ["", "#fff"])[1], old = now - m.t > COM_OLD_S, sel = m.id === comSel || comMultiHas(m.id);
+    const heard = (m.parts || []).filter((p) => p.vfo !== "~share"), cmOnly = heard.length > 0 && heard.every((p) => String(p.vfo).startsWith("~pi COMMUNITY"));   // heard by other members only: their colour
+    const col = cmOnly ? "#c08cff" : (COM_SRC[m.srcs[0]] || ["", "#fff"])[1], old = now - m.t > COM_OLD_S, sel = m.id === comSel || comMultiHas(m.id);
     const g = comGroup(m, sel);   // selected / only from shared sources / only remote decoders / local
     mapKindPre = m.sonde ? "s_" : m.ship ? "w_" : "";   // the settings of its kind
     mapTrkOv = comTrk.get(m.id) || null;   // and those of this track (Track menu)
@@ -18717,7 +18720,9 @@ async function renderComMap() {
       icon = L.divIcon({ className: `com-mark${old ? " old" : ""}`, html: `<span style="--sc:${col}">●</span>`, iconSize: [16, 16], iconAnchor: [8, 8] });
       label = mapLabel({ name: m.label, src, at: m }, g);
     }
-    const k = mapIconK(g, emerg), ic = mapIcon(icon, g, emerg, m.t, m.srcs.every((x) => COM_SHARED.has(x))), id = m.id;
+    const k = mapIconK(g, emerg), id = m.id;
+    let ic = mapIcon(icon, g, emerg, m.t, m.srcs.every((x) => COM_SHARED.has(x)));
+    if (cmOnly && !emerg && !mapO("cIcon", g)) ic = L.divIcon({ ...ic.options, className: `${ic.options.className} cm-only` });   // COMMUNITY colour (cod_map.css)
     const isig = `${ic.options.className}|${ic.options.html}|${ic.options.iconSize}|${cls}`;
     let mk = comMarks.get(id);
     if (mk && mk._isig && mk._isig.split("|").pop() !== cls) { mk.remove(); mk = null; }   // another kind of label: made again
@@ -19181,8 +19186,9 @@ const MAP_LBL_DEF = { lbl: ["name", "type", "alt", "freq"], lblSel: ["name", "re
 function mapRemFill(o) {
   const r = { ...o };
   for (const k of Object.keys(o)) {
-    if (/^([sw]_)?(trails|icon|font|lbl|bg|drop|stale|cStale|pred|sym|noUnits|lblShow|lblNote|cIcon|cTrail|cTrailDn|cPred|cText)$/.test(k) && r[k + "Rem"] === undefined) r[k + "Rem"] = o[k];
+    if (/^([sw]_)?(trails|icon|font|lbl|bg|drop|stale|cStale|pred|sym|noUnits|lblShow|lblNote|cIcon|cTrail|cTrailDn|cPred|cText)$/.test(k)) for (const c of ["Rem", "Cm"]) if (r[k + c] === undefined && !(c === "Cm" && /c(Icon|Trail|TrailDn|Pred|Text)$/.test(k))) r[k + c] = o[k];   // Community keeps its own colour
   }
+  if (r.symSel === undefined && o.sym !== undefined) r.symSel = o.sym;   // the selected one had the symbol of the local ones
   return r;
 }
 /** The column of an object on the COMPOSITE map: selected; only from shared sources; only heard by remote decoders (the
@@ -19192,6 +19198,7 @@ function comGroup(m, sel) {
   if (m.srcs.every((x) => COM_SHARED.has(x))) return "Shr";
   const dec = (m.parts || []).filter((p) => p.vfo !== "~share"), live = dec.filter((p) => !p.hist);
   const use = live.length ? live : dec;
+  if (use.length && use.every((p) => String(p.vfo).startsWith("~pi COMMUNITY"))) return "Cm";   // only other members hear it
   return use.length && use.every((p) => String(p.vfo).startsWith("~")) ? "Rem" : false;
 }
 function mapOptsRead() { const r = mapOptsRead0(); return mapOptsKinds(mapOptsRaw(), r); }   // mapOptsRead0 first: it reads the stored settings that mapOptsRaw gives
@@ -19239,12 +19246,18 @@ function mapOptsRead0() {
     ad: !!o.ad, adMax: MAP_AD_MAX.includes(+o.adMax) ? +o.adMax : 200, adUnit: o.adUnit === "nm" ? "nm" : "km", adFine: !!o.adFine,
     cAd: mapHex(o.cAd, "#6cb8ff"), adOpa: MAP_AD_OPA.includes(+o.adOpa) ? +o.adOpa : 0.6,
     cAdFine: mapHex(o.cAdFine, "#6cb8ff"), adFineOpa: MAP_AD_OPA.includes(+o.adFineOpa) ? +o.adFineOpa : 0.3,
-    ...Object.fromEntries(Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel", k + "Rem", k + "Shr"]).map((k) => [k, /^#[0-9a-f]{6}$/i.test(o[k] || "") ? o[k] : ""])),
+    ...Object.fromEntries(Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel", k + "Rem", k + "Shr", k + "Cm"]).map((k) => [k, /^#[0-9a-f]{6}$/i.test(o[k] || "") ? o[k] : ""])),
     // Remote decoders
     trailsRem: trail(o.trailsRem), iconRem: k(MAP_ICON_K, o.iconRem), predRem: MAP_PRED.includes(+o.predRem) ? +o.predRem : 0,
     symRem: MAP_SYMS.some(([v]) => v === o.symRem) ? o.symRem : "icon", staleRem: MAP_STALE.includes(+o.staleRem) ? +o.staleRem : 0,
     cStaleRem: mapHex(o.cStaleRem, "#8a929c"), dropRem: MAP_DROP.includes(+o.dropRem) ? +o.dropRem : 0, noUnitsRem: !!o.noUnitsRem,
     fontRem: k(MAP_FONT_K, o.fontRem), bgRem: MAP_LBL_BG.includes(+o.bgRem) ? +o.bgRem : 0.85, lblRem: lbl(o.lblRem, MAP_LBL_DEF.lbl),
+    // Community: heard only by other members
+    trailsCm: trail(o.trailsCm), iconCm: k(MAP_ICON_K, o.iconCm), predCm: MAP_PRED.includes(+o.predCm) ? +o.predCm : 0,
+    symCm: MAP_SYMS.some(([v]) => v === o.symCm) ? o.symCm : "icon", staleCm: MAP_STALE.includes(+o.staleCm) ? +o.staleCm : 0,
+    cStaleCm: mapHex(o.cStaleCm, "#8a929c"), dropCm: MAP_DROP.includes(+o.dropCm) ? +o.dropCm : 0, noUnitsCm: !!o.noUnitsCm,
+    fontCm: k(MAP_FONT_K, o.fontCm), bgCm: MAP_LBL_BG.includes(+o.bgCm) ? +o.bgCm : 0.85, lblCm: lbl(o.lblCm, MAP_LBL_DEF.lbl),
+    symSel: MAP_SYMS.some(([v]) => v === o.symSel) ? o.symSel : "icon",
     // Sharing: objects from other stations (to come)
     trailsShr: trail(o.trailsShr), iconShr: k(MAP_ICON_K, o.iconShr), predShr: MAP_PRED.includes(+o.predShr) ? +o.predShr : 0,
     symShr: MAP_SYMS.some(([v]) => v === o.symShr) ? o.symShr : "icon", staleShr: MAP_STALE.includes(+o.staleShr) ? +o.staleShr : 0,
@@ -19257,7 +19270,7 @@ function mapOptsRead0() {
     shAis: !!o.shAis, shAisDist: MAP_SH_DIST.includes(+o.shAisDist) ? +o.shAisDist : 50, shAisMax: MAP_SH_MAX.includes(+o.shAisMax) ? +o.shAisMax : 100,
     shAisNotLocal: o.shAisNotLocal != null ? !!o.shAisNotLocal : true, shAisMoving: !!o.shAisMoving,
     noUnits: !!o.noUnits, noUnitsSel: !!o.noUnitsSel, noUnitsShr: !!o.noUnitsShr,
-    ...Object.fromEntries(["lblShow", "lblNote"].flatMap((x) => ["", "Sel", "Rem", "Shr"].map((suf) => [x + suf, o[x + suf] !== false]))),   // label shown / its note (default on)
+    ...Object.fromEntries(["lblShow", "lblNote"].flatMap((x) => ["", "Sel", "Rem", "Shr", "Cm"].map((suf) => [x + suf, o[x + suf] !== false]))),   // label shown / its note (default on)
     lblLine: o.lblLine, list: o.list, lblTok: o.lblTok, listTok: o.listTok, listOn: o.listOn, listFlag: o.listFlag,   // aircrafts: label / list order (checked when used)
     fontShr: k(MAP_FONT_K, o.fontShr), bgShr: MAP_LBL_BG.includes(+o.bgShr) ? +o.bgShr : 0.85, lblShr: lbl(o.lblShr, MAP_LBL_DEF.lbl),
     stca: stcaOptsNorm(o.stca),   // COMPOSITE: STCA (stca.js)
@@ -19270,7 +19283,7 @@ function mapOptsKinds(o, r) {
   const trail = (v) => (MAP_TRAILS.some(([x]) => x === v) ? v : "full"), k = (list, v, d) => (list.includes(+v) ? +v : d);
   for (const [x, d] of Object.entries(SONDE_PRED_C)) r["s_" + x] = mapHex(o["s_" + x], d);   // landing prediction of the radiosondes
   for (const pre of ["s_", "w_"]) {
-    for (const suf of ["", "Sel", "Rem", "Shr"]) {
+    for (const suf of ["", "Sel", "Rem", "Shr", "Cm"]) {
       const g = (x) => o[pre + x + suf];
       r[pre + "trails" + suf] = trail(g("trails"));
       r[pre + "icon" + suf] = k(MAP_ICON_K, g("icon"), 1);
@@ -19312,7 +19325,7 @@ window.addEventListener("storage", (e) => {   // changed in another tab / window
 });
 
 // the column of the map settings an object takes: g = true (selected), "Shr" (only from shared sources) or false (local)
-const mapG = (g) => (g === true ? "Sel" : g === "Rem" || g === "Shr" ? g : "");
+const mapG = (g) => (g === true ? "Sel" : g === "Rem" || g === "Shr" || g === "Cm" ? g : "");
 // the object settings are per kind: aircraft (no prefix), radiosondes (s_), ships (w_); set while an object is drawn
 const MAP_KIND_KEYS = new Set(["trails", "icon", "pred", "cIcon", "cTrail", "cTrailDn", "cPred", "stale", "cStale", "drop", "lbl", "font", "bg", "cText", "noUnits", "lblShow", "lblNote"]);
 let mapKindPre = "";
@@ -19487,8 +19500,8 @@ function mapOutlineColor(cls, c, cStale, emerg) {
 }
 /** The icon as the map settings say; shared = an object only from shared sources: the outline of the icon, not filled. */
 function mapIcon(icon, sel, emerg, t, shared) {
-  const o = icon.options, k = mapO("icon", sel) * (emerg ? 1.5 : 1), c = mapO("cIcon", sel), sym = sel === "Shr" || sel === "Rem" ? mapOpts["sym" + sel] : mapOpts.sym;
-  const gs = sel === "Shr" || sel === "Rem" ? sel : false, stale = mapO("stale", gs), cStale = mapO("cStale", gs);   // the selected one: as the local ones
+  const o = icon.options, k = mapO("icon", sel) * (emerg ? 1.5 : 1), c = mapO("cIcon", sel), sym = mapOpts["sym" + mapG(sel)];
+  const gs = sel === true ? false : sel, stale = mapO("stale", gs), cStale = mapO("cStale", gs);   // the selected one: as the local ones
   // "no position" (grey by default): after the time of the map settings, or the map's own time (auto)
   let cls = o.className, html = o.html;
   if (MAP_SYM_SVG[sym] && /\bhfdl-plane\b/.test(cls)) html = MAP_SYM_SVG[sym];   // an aircraft as another symbol
@@ -19839,7 +19852,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
   // the settings window
   const extra = [];   // [layer, name] of more switches of this map (e.g. the sonde launch sites)
   const objSig = () => JSON.stringify(Object.keys(mapOpts).filter((k) => /^[sw]_|^(lbl|font|bg|cText|noUnits|list)/.test(k)).map((k) => mapOpts[k])) + JSON.stringify(["trails", "trailsSel", "icon", "iconSel", "font", "fontSel", "lbl", "lblSel", "drop",
-    "trailsRem", "iconRem", "symRem", "predRem", "staleRem", "cStaleRem", "dropRem", "fontRem", "bgRem", "lblRem", "noUnitsRem", "trailsShr", "iconShr", "symShr", "predShr", "staleShr", "cStaleShr", "dropShr", "fontShr", "bgShr", "lblShr", "noUnits", "noUnitsSel", "noUnitsShr", "bg", "bgSel", "pred", "predSel", "adUnit", "stale", "cStale", "sym", ...(kind === "adsb" ? Object.keys(mapOpts).filter((k) => /^(rng|cRng|oRng|fRng|pRng)/.test(k)) : []), ...Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel", k + "Rem"])].map((k) => mapOpts[k]));
+    "trailsRem", "iconRem", "symRem", "predRem", "staleRem", "cStaleRem", "dropRem", "fontRem", "bgRem", "lblRem", "noUnitsRem", "trailsCm", "iconCm", "symCm", "symSel", "predCm", "staleCm", "cStaleCm", "dropCm", "fontCm", "bgCm", "lblCm", "noUnitsCm", "trailsShr", "iconShr", "symShr", "predShr", "staleShr", "cStaleShr", "dropShr", "fontShr", "bgShr", "lblShr", "noUnits", "noUnitsSel", "noUnitsShr", "bg", "bgSel", "pred", "predSel", "adUnit", "stale", "cStale", "sym", ...(kind === "adsb" ? Object.keys(mapOpts).filter((k) => /^(rng|cRng|oRng|fRng|pRng)/.test(k)) : []), ...Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel", k + "Rem", k + "Cm"])].map((k) => mapOpts[k]));
   let panel = null, objShown = objSig();
   const Ctl = L.Control.extend({
     onAdd() {
@@ -20031,7 +20044,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
     const sel = (list, name) => (k) => `<select data-o="${k}">${list.map((v) => `<option value="${v}"${v === o[k] ? " selected" : ""}>${name(v)}</option>`).join("")}</select>`;
     const row = (name, k, cell) => `<tr><th>${name}</th><td>${cell(k + "Sel")}</td><td>${cell(k)}</td></tr>`;
     const box = (k, id) => `<input type="checkbox" data-l="${k}" value="${id}"${mapAdIds(o[k] || []).includes(id) ? " checked" : ""}>`;
-    const color = (base) => (k) => `<span class="map-opts-c${o[k] ? "" : " auto"}"><input type="color" data-c="${k}" value="${o[k] || MAP_COLORS[base][k.endsWith("Sel") ? 1 : 0]}">` +
+    const color = (base) => (k) => `<span class="map-opts-c${o[k] ? "" : " auto"}"><input type="color" data-c="${k}" value="${o[k] || (k.endsWith("Cm") && base !== "cText" ? "#c08cff" : MAP_COLORS[base][k.endsWith("Sel") ? 1 : 0])}">` +
       `<button type="button" data-cr="${k}" title="Automatic: the map's own colours">auto</button></span>`;
     const sec = (id, title, hint, body) => `<details class="map-opts-sec" data-sec="${id}"${open.includes(id) ? " open" : ""}><summary>${title}` +
       `${hint ? ` <small>${hint}</small>` : ""}</summary><div class="map-opts-body">${body}</div></details>`;
@@ -20080,8 +20093,8 @@ function comMapSettings(map, kind, rerender, noTrails) {
       `<label><input type="checkbox" data-o="cld"${o.cld ? " checked" : ""}> Show the clouds</label>` +
       `<label>Opacity <input type="range" data-o="cldOpa" min="10" max="100" step="5" value="${Math.round(o.cldOpa * 100)}"> <span class="map-opts-opa" data-for="cldOpa">${Math.round(o.cldOpa * 100)} %</span></label>`;
     // three columns: the selected object, the others of the local decoders, and the objects shared by other stations
-    const row3 = (name, k, cell) => `<tr><th>${name}</th><td>${cell(k + "Sel")}</td><td>${cell(k)}</td><td>${cell(k + "Rem")}</td><td>${cell(k + "Shr")}</td></tr>`;
-    const row2 = (name, k, cell, selText, title) => `<tr><th${title ? ` title="${title}"` : ""}>${name}</th><td class="muted">${selText}</td><td>${cell(k)}</td><td>${cell(k + "Rem")}</td><td>${cell(k + "Shr")}</td></tr>`;
+    const row3 = (name, k, cell) => `<tr><th>${name}</th><td>${cell(k + "Sel")}</td><td>${cell(k)}</td><td>${cell(k + "Rem")}</td><td>${cell(k + "Cm")}</td><td>${cell(k + "Shr")}</td></tr>`;
+    const row2 = (name, k, cell, selText, title) => `<tr><th${title ? ` title="${title}"` : ""}>${name}</th><td class="muted">${selText}</td><td>${cell(k)}</td><td>${cell(k + "Rem")}</td><td>${cell(k + "Cm")}</td><td>${cell(k + "Shr")}</td></tr>`;
     const cp = (k) => `<input type="color" class="map-opts-cp" data-o="${k}" value="${o[k]}">`;
     const symSel = sel(MAP_SYMS.map(([v]) => v), (v) => MAP_SYMS.find(([x]) => x === v)[1]);
     // one table per kind (aircraft: no prefix, radiosondes s_, ships w_)
@@ -20094,19 +20107,19 @@ function comMapSettings(map, kind, rerender, noTrails) {
     const drag = (dk, p, i) => ` draggable="true" data-dk="${dk}" data-p="${p}" data-i="${i}"`;
     const lineRow = (n, cols, dk, p, i) => `<tr class="map-opts-line"${n > 1 ? drag(dk, p, i) : ` data-dk="${dk}" data-p="${p}" data-i="-1"`}><th colspan="${cols}">Line ${n}:</th>` +
       `${n > 1 ? mvBtns() : "<td></td>"}</tr>`;
-    const lblTable = (p) => `<table class="map-opts-t map-opts-lbl"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks from shared sources (other stations)">Sharing</th><th></th></tr>` +
+    const lblTable = (p) => `<table class="map-opts-t map-opts-lbl"><tr><th></th><th>Selected</th><th title="Tracks from the VFOs of this RADIMCOM">Radimcom</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks heard only by other community members">Community</th><th title="Tracks from shared sources (adsb.fi and others)">Other<br>(adsb.fi)</th><th></th></tr>` +
       row3("Show label", p + "lblShow", (k) => `<input type="checkbox" data-o="${k}"${o[k] !== false ? " checked" : ""} title="Shown for a new track; one track: its Track menu (right click)">`) +
       row3("Without units", p + "noUnits", (k) => `<input type="checkbox" data-o="${k}"${o[k] ? " checked" : ""} title="The numbers alone: 350 instead of FL350, 431 instead of 431 kt, 123/45 instead of 123°/45km">`) +
       row3("Font size", p + "font", sel(MAP_FONT_K, pc)) + row3("Background", p + "bg", sel(MAP_LBL_BG, pc)) + row3("Text colour", p + "cText", color("cText")) +
-      `<tr><th colspan="6" class="map-opts-sub">Show <small>(drag ⠿ to move the items and the line marks)</small></th></tr>` + lineRow(1, 5, "lbl", p) +
+      `<tr><th colspan="7" class="map-opts-sub">Show <small>(drag ⠿ to move the items and the line marks)</small></th></tr>` + lineRow(1, 6, "lbl", p) +
       mapLblTok(p).map((t, i, all) => {
-        if (t[0] === "|") return lineRow(+t.slice(1), 5, "lbl", p, i);
+        if (t[0] === "|") return lineRow(+t.slice(1), 6, "lbl", p, i);
         const n = (MAP_LBL_KIND[p].find((x) => x[0] === t) || [t, t])[1];
         if (t === "note") {   // the note of the Track menu: shown or not per column
           const nb = (k) => `<input type="checkbox" data-o="${k}"${o[k] !== false ? " checked" : ""} title="The note of the track from its Track menu (right click)">`;
-          return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${nb(p + "lblNoteSel")}</td><td>${nb(p + "lblNote")}</td><td>${nb(p + "lblNoteRem")}</td><td>${nb(p + "lblNoteShr")}</td>${mvBtns()}</tr>`;
+          return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${nb(p + "lblNoteSel")}</td><td>${nb(p + "lblNote")}</td><td>${nb(p + "lblNoteRem")}</td><td>${nb(p + "lblNoteCm")}</td><td>${nb(p + "lblNoteShr")}</td>${mvBtns()}</tr>`;
         }
-        return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${box(p + "lblSel", t)}</td><td>${box(p + "lbl", t)}</td><td>${box(p + "lblRem", t)}</td><td>${box(p + "lblShr", t)}</td>${mvBtns()}</tr>`;
+        return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${box(p + "lblSel", t)}</td><td>${box(p + "lbl", t)}</td><td>${box(p + "lblRem", t)}</td><td>${box(p + "lblCm", t)}</td><td>${box(p + "lblShr", t)}</td>${mvBtns()}</tr>`;
       }).join("") +
       `</table><p class="map-opts-note">Drag a label to move it (this window only), a double click puts it back.</p>`;
     const listTable = (p) => {
@@ -20123,31 +20136,35 @@ function comMapSettings(map, kind, rerender, noTrails) {
     };
     const kindSec = (p, air) => sub2(p, "sym", "Symbol", "trails, icon, prediction", symTable(p, air)) + sub2(p, "lbl", "Label", "font, colours, items", lblTable(p)) +
       (kind === "com" ? sub2(p, "list", "List", "the list beside the map", listTable(p)) : "");
-    const symTable = (p, air) => `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks from shared sources (other stations)">Sharing</th></tr>` +
+    const symTable = (p, air) => `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the VFOs of this RADIMCOM">Radimcom</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks heard only by other community members">Community</th><th title="Tracks from shared sources (adsb.fi and others)">Other<br>(adsb.fi)</th></tr>` +
       (noTrails ? "" : row3("Trails", p + "trails", sel(MAP_TRAILS.map(([v]) => v), (v) => MAP_TRAILS.find(([x]) => x === v)[1]))) +
       row3("Icon size", p + "icon", sel(MAP_ICON_K, pc)) +
-      (air ? `<tr><th>Symbol</th><td colspan="2">${symSel("sym")}</td><td>${symSel("symRem")}</td><td>${symSel("symShr")}</td></tr>` : "") +
+      (air ? row3("Symbol", "sym", symSel) : "") +
       row3("Prediction", p + "pred", predSel(p)) +
       row2("No position", p + "stale", sel(MAP_STALE, (v) => (v ? `${v} min` : "auto")), "–", "An object without a new position for this long gets the No position colour (auto = 15 min); the selected one stays orange") +
       row2("Hide", p + "drop", sel(MAP_DROP, (v) => (v ? `${v} min` : "never")), "never", "An object without a new position for this long disappears from the map (the selected one stays)") +
-      `<tr><th colspan="5" class="map-opts-sub">Colours</th></tr>` +
+      `<tr><th colspan="6" class="map-opts-sub">Colours</th></tr>` +
       row3("Icon", p + "cIcon", color("cIcon")) +
       (noTrails ? "" : p === "s_" ? row3("Trail ascent", p + "cTrail", color("cTrail")) + row3("Trail descent", p + "cTrailDn", color("cTrailDn")) : row3("Trail", p + "cTrail", color("cTrail"))) +
       row3("Prediction", p + "cPred", color("cPred")) + row2("No position", p + "cStale", cp, "–") +
-      (p === "s_" ? `<tr><th colspan="5" class="map-opts-sub" title="Prediction = landing (SONDE)">Landing prediction</th></tr>` +
-        [["Ascent", "cUp"], ["Descent", "cDown"], ["Landing area", "cLand"], ["Burst ✱", "cBurst"]].map(([n, x]) => `<tr><th>${n}</th><td colspan="4">${cp("s_" + x)}</td></tr>`).join("") : "") +
+      (p === "s_" ? `<tr><th colspan="6" class="map-opts-sub" title="Prediction = landing (SONDE)">Landing prediction</th></tr>` +
+        [["Ascent", "cUp"], ["Descent", "cDown"], ["Landing area", "cLand"], ["Burst ✱", "cBurst"]].map(([n, x]) => `<tr><th>${n}</th><td colspan="5">${cp("s_" + x)}</td></tr>`).join("") : "") +
       `</table>` + (air ? `<p class="map-opts-note">Squawk 7500 / 7600 / 7700: red icon 1.5× bigger, red trail.</p>` : "");
-    const lblSec = `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks from shared sources (other stations, to come)">Sharing</th></tr>` +
+    const lblSec = `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the VFOs of this RADIMCOM">Radimcom</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks heard only by other community members">Community</th><th title="Tracks from shared sources (adsb.fi and others)">Other<br>(adsb.fi)</th></tr>` +
       row3("Without units", "noUnits", (k) => `<input type="checkbox" data-o="${k}"${o[k] ? " checked" : ""} title="The numbers alone: 350 instead of FL350, 431 instead of 431 kt, 123/45 instead of 123°/45km">`) +
       row3("Font size", "font", sel(MAP_FONT_K, pc)) + row3("Background", "bg", sel(MAP_LBL_BG, pc)) + row3("Text colour", "cText", color("cText")) +
-      `<tr><th colspan="5" class="map-opts-sub">Show</th></tr>` +
-      MAP_LBL.map(([id, n]) => `<tr><th>${n}</th><td>${box("lblSel", id)}</td><td>${box("lbl", id)}</td><td>${box("lblRem", id)}</td><td>${box("lblShr", id)}</td></tr>`).join("") +
+      `<tr><th colspan="6" class="map-opts-sub">Show</th></tr>` +
+      MAP_LBL.map(([id, n]) => `<tr><th>${n}</th><td>${box("lblSel", id)}</td><td>${box("lbl", id)}</td><td>${box("lblRem", id)}</td><td>${box("lblCm", id)}</td><td>${box("lblShr", id)}</td></tr>`).join("") +
       `</table><p class="map-opts-note">Drag a label to move it (this window only), a double click puts it back.</p>`;
+    // COD shows one kind of object: no group around Symbol / Label / List
+    const flat = (p, air) => sec(`${p}sym`, "Symbol", "trails, icon, prediction", symTable(p, air)) + sec(`${p}lbl`, "Label", "font, colours, items", lblTable(p)) +
+      sec(`${p}list`, "List", "the list beside the map", listTable(p));
+    const objSecs = comCat ? flat(comCat === "sonde" ? "s_" : comCat === "ship" ? "w_" : "", comCat === "air") :
+      sec("objects", "Aircrafts", "symbol, label", kindSec("", true)) + sec("sondes", "Radiosondes", "symbol, label", kindSec("s_", false)) +
+      sec("ships", "Ships", "symbol, label", kindSec("w_", false));
     panel.innerHTML = (kind === "com" ? sec("sources", "Sources", comCat ? "decoders, sharing" : "aircrafts, radiosondes, ships", srcHtml()) : "") +
       sec("map", "Maps", "vector maps, base map, rings, range", mapSec) + sec("weather", "Weather", "precipitation, clouds", weatherSec) +
-      (rerender ? (kind !== "com" || comCatOk("air") ? sec("objects", "Aircrafts", "symbol, label", kindSec("", true)) : "") +
-        (kind !== "com" || comCatOk("sonde") ? sec("sondes", "Radiosondes", "symbol, label", kindSec("s_", false)) : "") +
-        (kind !== "com" || comCatOk("ship") ? sec("ships", "Ships", "symbol, label", kindSec("w_", false)) : "") : "") +
+      (rerender ? objSecs : "") +
       (kind === "com" && comCatOk("air") ? sec("stca", "STCA", "conflict alert, minima, prediction", stcaSecHtml()) : "") +   // stca.js
       `<p class="map-opts-note">Remembered in the browser, the same in all windows.</p>`;
   }
@@ -20239,7 +20256,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
       mapOptsSet({ [k]: t.value / 100 });
     } else if (e.type === "change") {
       if (/^(?:[sw]_)?pred/.test(k) && t.value === "land") { mapOptsSet({ [k]: "land" }); return; }
-      mapOptsSet({ [k]: ["precip", "ad", "adFine", "rng", "dark", "sea", "cld", "shAfi", "shNotLocal", "shGround", "noUnits", "noUnitsSel", "noUnitsRem", "noUnitsShr"].includes(k) || /^(?:[sw]_)?(noUnits|lblShow|lblNote)/.test(k) ? t.checked : /^(?:[sw]_)?(span|icon|font|drop|bg|pred|adMax|adOpa|adFineOpa|stale|oRng|pRng|shDist|shInt|shAlt|shMax|shAisDist|shAisMax|shShDist|shShAge)/.test(k) && !/^(?:[sw]_)?(cStale)/.test(k) ? +t.value : t.value });
+      mapOptsSet({ [k]: ["precip", "ad", "adFine", "rng", "dark", "sea", "cld", "shAfi", "shNotLocal", "shGround", "noUnits", "noUnitsSel", "noUnitsRem", "noUnitsShr", "noUnitsCm"].includes(k) || /^(?:[sw]_)?(noUnits|lblShow|lblNote)/.test(k) ? t.checked : /^(?:[sw]_)?(span|icon|font|drop|bg|pred|adMax|adOpa|adFineOpa|stale|oRng|pRng|shDist|shInt|shAlt|shMax|shAisDist|shAisMax|shShDist|shShAge)/.test(k) && !/^(?:[sw]_)?(cStale)/.test(k) ? +t.value : t.value });
     }
   }
   function apply(other) {   // other = changed in another tab / window
@@ -20282,6 +20299,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
     if (!panel || panel.hidden) return;
     const c = map.getContainer().getBoundingClientRect(), t = panel.getBoundingClientRect().top;
     panel.style.maxHeight = `${Math.max(120, Math.floor(c.bottom - t - 12))}px`;
+    panel.style.maxWidth = `${Math.floor(c.width - 16)}px`;   // the five columns: never wider than the map (they scroll)
   }
   map.on("resize", fitPanel);
   window.addEventListener("resize", fitPanel);

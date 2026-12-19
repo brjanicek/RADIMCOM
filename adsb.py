@@ -803,6 +803,7 @@ class AdsbDecoder:
         self._last_state = 0.0
         self._df11 = {}                   # icao -> time of a DF11 not yet confirmed (an aircraft needs two)
         self.ext_on = False               # the ADS-B RECEIVER joins its aircraft in (fr24.py, ext_update)
+        self.own = None                   # community_out.py: told each message decoded here
         self.wind_aloft = ehs.WindAloft()  # wind / temperature profile from the EHS registers of all aircraft
         self._wind_t = 0.0
         self._rt = None              # raw samples of the block tail for the TX offset (adsbfreq.py)
@@ -1101,6 +1102,8 @@ class AdsbDecoder:
                 a["foff"] = round(a["_ftr"].add(foff) / 1000, 1)
                 a["foff_n"] = len(a["_ftr"].v)
             text = self._update(a, r, now)
+            if self.own is not None:
+                self.own(icao, r, a if a["pos_time"] == now else None, level, now)
             m = {"id": self.next_id, "time": round(t, 3), "hex": msg.hex().upper(), "df": r["df"], "icao": icao,
                  "kind": r.get("kind", DF_NAMES.get(r["df"], "")), "text": text, "level": round(level, 1), "fixed": fixed}
             self.next_id += 1

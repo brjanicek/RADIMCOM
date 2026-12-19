@@ -176,6 +176,16 @@
     for (const id of [...S.src.keys()]) if (id.startsWith("rx:") && !seen.has(id)) S.src.delete(id);
   }
 
+  /** The other members of the community (cod_cm.js): one source; the name of the member is in the Source column. */
+  async function pollCommunity() {
+    const d = window.codCm ? await codCm.read("ism") : null;
+    if (!d || !d.on) { S.src.delete("cm"); return; }
+    const c = codCm.chip();
+    const list = d.log.map((e) => ({ n: e.n, rx: e.rx, d: e.d }));
+    S.src.set("cm", { ...c, on: true, err: false, devs: [...piDevices("cm", 0, list).values()].map((x) => ({ ...x })),
+      msgs: d.log.map((e) => ({ ...fromMqtt({ rx: e.rx, d: e.d }), cm: codCm.member(c, e) })), tip: "from other members" });
+  }
+
   /** The devices of all sources that are on, one per device: the same key, or the same model + ID + channel. */
   function merge() {
     const byKey = new Map(), alias = new Map();
@@ -198,8 +208,9 @@
     const rows = [];
     for (const s of srcs) for (const m of s.msgs || []) rows.push({ m, s, t: m.last || m.time || 0 });
     rows.sort((a, b) => b.t - a.t);
-    const out = [], last = new Map();
+    const out = [], last = new Map(), theirs = rows.filter((r) => r.m.cm);
     for (const r of rows) {
+      if (r.m.cm) continue;
       const k = `${r.m.model}|${r.m.dev_id}|${r.m.channel || ""}|${r.m.text}`, o = last.get(k);
       if (o && Math.abs(o.t - r.t) <= SAME_PKT_S && !r.m.raw) { if (!o.srcs.includes(r.s)) o.srcs.push(r.s); continue; }
       const row = { ...r, srcs: [r.s] };
@@ -207,11 +218,23 @@
       out.push(row);
       if (out.length >= MAX_ROWS) break;
     }
-    S.msgs = out;
+    // the community after the own: a packet heard here too (the same device at that time) only adds the member's tag
+    const dev = (m) => `${m.model}|${m.dev_id}|${m.channel || ""}`, byDev = new Map();
+    for (const o of out) (byDev.get(dev(o.m)) || byDev.set(dev(o.m), []).get(dev(o.m))).push(o);
+    for (const r of theirs) {
+      const o = (byDev.get(dev(r.m)) || []).find((x) => Math.abs(x.t - r.t) <= codCm.SAME_S.ism);
+      if (o) { if (!o.srcs.includes(r.m.cm)) o.srcs.push(r.m.cm); continue; }
+      const row = { ...r, s: r.m.cm, srcs: [r.m.cm] };
+      out.push(row);
+      (byDev.get(dev(r.m)) || byDev.set(dev(r.m), []).get(dev(r.m))).push(row);
+    }
+    S.msgs = out.sort((a, b) => b.t - a.t).slice(0, MAX_ROWS);
   }
 
   function joinParts(m) {
-    const parts = m.parts.slice().sort((a, b) => b.d.last - a.d.last);     // the freshest first
+    const own = m.parts.filter((p) => p.s.id !== "cm").map((p) => p.d);
+    const parts = m.parts.map((p) => (p.s.id === "cm" && own.length ? { s: p.s, d: codCm.ismPart(p.d, own) } : p))
+      .sort((a, b) => !!a.d.older - !!b.d.older || b.d.last - a.d.last);      // the freshest first, the own before the community
     const top = parts[0].d, fields = {};
     for (let i = parts.length - 1; i >= 0; i--) Object.assign(fields, parts[i].d.fields || {});   // the freshest wins
     const times = [].concat(...parts.map((p) => p.d.times || [])).sort((a, b) => a - b)
@@ -402,7 +425,7 @@
     S.busy = true;
     // a Pi that is off answers late: the VFOs do not wait for it, its devices come with a later poll
     if (remote && !S.remote) S.remote = pollRemote().catch(() => {}).finally(() => { S.remote = null; });
-    try { await Promise.all([pollVfos(S.view === "msgs"), remote && codPi.soon(S.remote)]); } finally { S.busy = false; }
+    try { await Promise.all([pollVfos(S.view === "msgs"), remote && codPi.soon(S.remote), pollCommunity()]); } finally { S.busy = false; }
     S.loaded = true;
     merge();
     render();

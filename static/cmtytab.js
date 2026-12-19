@@ -10,6 +10,12 @@ const CMTY_MODES = ["AM", "FM", "WFM", "LSB", "USB", "CW"];              // the 
 const CMTY_MUTE = { vdl2: "VDL2", hfdl: "HFDL", adsb: "ADS-B", ais: "AIS", ism: "ISM" };      // these mute the audio of the VFO
 const CMTY_HOLD = ["vdl2", "hfdl", "adsb", "ais", "ism", "dab"];         // these hold the dongle: off when the VFO is tuned away
 const CMTY_DEC = { ft8: "FT8", packet: "PACKET", acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", adsb: "ADS-B", ais: "AIS", sonde: "SONDE", ism: "ISM" };
+/** A/D (azimuth / distance) of a member, written as on the COMPOSITE map. */
+function cmtyAd(km, az) {
+  const nm = mapOpts.adUnit === "nm", v = nm ? km / 1.852 : km;
+  return `${String(Math.round(az) % 360).padStart(3, "0")}°/${v < 10 ? v.toFixed(1) : Math.round(v)}${nm ? "NM" : "km"}`;
+}
+
 const CMTY_COLS = { nick: (u) => u.nick.toLowerCase(), km: (u) => u.km ?? 1e9, ts: (u) => -({ on: 9e9, pi: 8e9 }[cmtyState(u)] || cmtyTs(u)) };
 
 let cmtyD = { rev: 0, users: [], hidden: 0 }, cmtyK = {};                // the last answers: the tab, the key
@@ -28,7 +34,7 @@ $("cmtyPane").innerHTML = `
   <div class="cmty-main" id="cmtyMain">
     <div class="cmty-list"><table>
       <colgroup><col><col class="c-km"><col class="c-seen"><col class="c-n"><col class="c-dec"></colgroup>
-      <thead><tr><th data-sort="nick" title="Sort by the nick">MEMBER</th><th data-sort="km" title="Distance and azimuth from your station; sort by the distance">KM · AZ</th><th data-sort="ts" title="Sort by the time last seen">LAST SEEN</th><th title="VFOs running">VFO</th><th title="Decoders running">DECODERS</th></tr></thead>
+      <thead><tr><th data-sort="nick" title="Sort by the nick">MEMBER</th><th data-sort="km" title="Azimuth / distance from your station; sort by the distance">A/D</th><th data-sort="ts" title="Sort by the time last seen">LAST SEEN</th><th title="VFOs running">VFO</th><th title="Decoders running">DECODERS</th></tr></thead>
       <tbody id="cmtyRows"></tbody></table><div class="cmty-empty" id="cmtyEmpty"></div></div>
     <div class="cmty-map" id="cmtyMap"></div>
   </div>
@@ -162,7 +168,7 @@ function renderCmtyRows() {
       const who = cmtyEl("td", "c-who", null, `${u.uid}${u.qth ? `\n${u.qth}` : ""}${u.grid ? `\n${u.grid}` : ""}`);
       who.append(cmtyEl("i", "cmty-dot"), cmtyEl("b", "", u.nick), cmtyEl("small", "", u.uid === cmtyD.uid ? "you" : u.qth || u.grid || ""));
       const decs = cmtyDecs(u.decoders);
-      tr.append(who, cmtyEl("td", "", u.km == null ? "—" : `${Math.round(u.km)} · ${u.az}°`, u.km == null ? "The position is hidden" : ""),
+      tr.append(who, cmtyEl("td", "", u.km == null ? "—" : cmtyAd(u.km, u.az), u.km == null ? "The position is hidden" : ""),
         cmtyEl("td", "", cmtySeen(u), u.devs.map(cmtyDevText).join("\n")), cmtyEl("td", "", u.vfos || "—"), cmtyEl("td", "", decs || "—", decs));
       return tr;
     }));
@@ -199,7 +205,7 @@ function renderCmtyMap() {
     const pick = () => cmtyPick(u.uid);
     if (u.box) L.rectangle([[u.box[0], u.box[1]], [u.box[2], u.box[3]]], { color: sel ? "#fff" : color, weight: sel ? 2 : 1, fillColor: color, fillOpacity: .12 }).on("click", pick).addTo(cmtyLayer);
     const m = L.circleMarker([u.lat, u.lon], { radius: sel ? 8 : 6, color: sel ? "#fff" : "#000", weight: 2, fillColor: color, fillOpacity: 1 }).on("click", pick).addTo(cmtyLayer);
-    m.bindTooltip(cmtyEl("span", "", `${me ? "You" : u.nick}${u.km == null || me ? "" : ` · ${Math.round(u.km)} km`}`));
+    m.bindTooltip(cmtyEl("span", "", `${me ? "You" : u.nick}${u.km == null || me ? "" : ` · ${cmtyAd(u.km, u.az)}`}`));
     cmtyMarks.set(u.uid, m);
   }
   if (!cmtyMap._kept && list.length) {                      // the first time: all of them
@@ -240,7 +246,7 @@ function renderCmtyDet() {
   const row = cmtyD.users.find((x) => x.uid === u.uid) || {}, me = u.uid === cmtyD.uid;
   const one = u.devs.length === 1 && u.devs[0];             // one device: its line is in the block of the member
   const who = cmtyEl("div", `sdg-b cmty-who${{ on: " lit", pi: " warn" }[cmtyState(u)] || ""}`), h = cmtyEl("b", "", u.uid, u.uid), kv = cmtyEl("div", "mqtt-kv");
-  cmtyKv(kv, [["Place", [u.qth, u.loc.grid].filter(Boolean).join(" · ") || "hidden"], ["Distance", row.km == null || me ? "" : `${Math.round(row.km)} km · ${row.az}°`],
+  cmtyKv(kv, [["Place", [u.qth, u.loc.grid].filter(Boolean).join(" · ") || "hidden"], ["A/D", row.km == null || me ? "" : cmtyAd(row.km, row.az)],
     ["Last seen", cmtySeen(u)], ["Running", one && one.uptime_s && cmtyDevUp(one) ? cmtyUp(one.uptime_s) : ""], [one && one.pi ? "Software" : "RADIMCOM", one && one.sw]]);
   who.append(h);
   if (u.msg) who.append(cmtyEl("span", "cmty-msg", u.msg));

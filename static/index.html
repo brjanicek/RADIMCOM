@@ -3419,6 +3419,9 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <div class="mqtt-form">
                   <label title="On = the members see you online with the things chosen below. Off = nothing is sent"><input id="cmtyShare" type="checkbox"> Share my station with the community</label>
                   <label title="On = the COMMUNITY tab shows the other members. Both this and Share off = no connection at all"><input id="cmtyReceive" type="checkbox"> Show me the other members</label>
+                  <div class="cmty-recv" title="Only what this RADIMCOM receives itself; nothing from a Raspberry Pi or the internet. Needs: Share my station"><span>I send:</span> <label title="Aircraft your VFOs decode"><input id="cmtySend_adsb" type="checkbox"> ADS-B (VFO)</label> <label title="Aircraft of your own ADS-B receiver (SETTINGS › ADS-B RECEIVERS), not of a Raspberry Pi"><input id="cmtySend_fr24" type="checkbox"> ADS-B (FR24)</label> <label title="Radiosondes your VFOs decode"><input id="cmtySend_sonde" type="checkbox"> Sondes</label> <label title="433 / 868 MHz devices your VFOs decode: the kinds ticked below"><input id="cmtySend_ism" type="checkbox"> ISM</label></div>
+                  <div class="cmty-recv" title="Which ISM devices are sent; also those of your neighbours"><span>ISM kinds:</span> <label title="Weather stations and temperature sensors"><input id="cmtyCat_weather" type="checkbox"> Weather</label> <label title="Tyre pressure sensors of cars"><input id="cmtyCat_tpms" type="checkbox"> TPMS</label> <label title="Remote controls, buttons, bells"><input id="cmtyCat_remote" type="checkbox"> Remotes</label> <label title="Door, window and motion sensors"><input id="cmtyCat_security" type="checkbox"> Security</label> <label title="Smoke, heat and water alarms"><input id="cmtyCat_alarm" type="checkbox"> Alarms</label> <label title="Energy, gas and water meters"><input id="cmtyCat_meter" type="checkbox"> Meters</label> <label title="Everything else"><input id="cmtyCat_other" type="checkbox"> Other</label></div>
+                  <div class="cmty-recv" title="Shown in the COMPOSITE DECODER and on the COM map, loaded only while one of them is open; needs: Show me the other members"><span>Community data:</span> <label title="Aircraft the other members hear"><input id="cmtyRecv_adsb" type="checkbox"> ADS-B</label> <label title="Radiosondes the other members hear"><input id="cmtyRecv_sonde" type="checkbox"> Sondes</label> <label title="433 / 868 MHz devices the other members hear"><input id="cmtyRecv_ism" type="checkbox"> ISM</label></div>
                   <label title="Off = you are not in the list of the members; only your userid is sent, without the position, texts and VFOs"><input id="cmtyListed" type="checkbox"> Show me in the list of members</label>
                   <label title="Frequency, mode, bandwidth, gain, decoders, device and antenna of each VFO. Of a VFO that follows a satellite only the satellite, the mode, the frequency without Doppler, device and antenna"><input id="cmtyVfo" type="checkbox"> Show what my VFOs receive</label>
                   <label title="What the members see; the exact position never leaves RADIMCOM unless you choose it">Position <select id="cmtyPrec"><option value="grid6">locator, 6 characters (4 × 2.5 km)</option><option value="grid4">locator, 4 characters (100 × 200 km)</option><option value="exact">exact (10 m)</option><option value="hidden">hidden</option></select></label>
@@ -3848,7 +3851,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       </div>
     </div>
   </div>
-  <div class="hint">Click = tune · drag = pan waterfall · wheel or ← → = step · ↑ ↓ = next memory in view · click the frequency = enter it manually</div>
+  <div class="hint" id="wfHint">Click = tune · drag = pan waterfall · wheel or ← → = step · ↑ ↓ = next memory in view · click the frequency = enter it manually</div>
 </section>
 
 </main>
@@ -4106,6 +4109,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/cod_map.js"></script><!-- COMPOSITE DECODER: the COMPOSITE map in the decoder pages -->
 <script src="/static/comsrc.js"></script><!-- COMPOSITE map: Sources bar and STATS window (after cod_pi.js and cod_map.js: it takes their filter and keys) -->
 <script src="/static/cod_core.js"></script><!-- COMPOSITE DECODER: the frame of the decoder pages, SOURCES -->
+<script src="/static/cod_cm.js"></script><!-- COMMUNITY data in the COMPOSITE DECODER and on the COM map -->
 <script src="/static/cod_ism.js"></script><!-- COMPOSITE DECODER › UTILITY › ISM: all VFOs and remote decoders joined -->
 <script src="/static/cod_air.js"></script><!-- COMPOSITE DECODER › ADS-B and RADIOSONDE: all VFOs and the Pi decoders joined -->
 <script src="/static/cod_ais.js"></script><!-- COMPOSITE DECODER › SEA › AIS -->

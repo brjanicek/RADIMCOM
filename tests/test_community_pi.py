@@ -167,6 +167,90 @@ class CommunityTest(unittest.TestCase):
         res = [command(com, "status", {})["status"] for _ in range(8)]
         assert res.count(200) == 6 and res.count(429) == 2
 
+    def test_server_sets_the_rates(self):
+        com = self.com
+        com.set(settings(ctl_enabled=False))
+
+        def packet(payload):                                     # a retained PUBLISH as the broker sends it
+            body = cp._str("radimcom/v1/community/sys/config") + payload
+            return b"\x31" + cp._len(len(body)) + body
+
+        com._handle(packet(b'{"v": 1, "rates": {"adsb_s": 30, "sonde_s": 0, "ism_repeat_s": "1", "state_s": 9999}}'))
+        self.assertEqual(com.rates, {"adsb_s": 30, "sonde_s": 2, "ism_repeat_s": 60, "state_s": 300})
+        com._handle(packet(b""))
+        self.assertEqual(com.rates, {k: v[0] for k, v in cp.RATES.items()})
+
+    def test_position_age_counts_to_the_sending(self):
+        com = self.com
+        patch = mock.patch.object(cp, "ADSB_DIR", str(self.tmp_path))
+        patch.start()
+        self.addCleanup(patch.stop)
+        (self.tmp_path / "S1").mkdir()
+        com.set(settings())
+        com.active = True
+        ac = {"hex": "4ca2d1", "seen": 1, "messages": 5, "lat": 48.9, "lon": 17.3, "seen_pos": 2}
+        (self.tmp_path / "S1" / "aircraft.json").write_text(json.dumps({"now": 1000.0, "aircraft": [ac]}))
+        with mock.patch.object(cp.time, "time", return_value=1003.5):
+            com.adsb_poll()
+        self.assertEqual(json.loads(com.q[0][1])["data"]["ac"][0]["seen_pos"], 5.5)
+
+    def test_whole_again_from_time_to_time(self):
+        """A receiver that started listening later gets the values that do not change."""
+        com, now, data = self.com, [1000.0], {"model": "X", "id": 1, "temperature_C": 3}
+        with mock.patch.object(cp.time, "monotonic", lambda: now[0]):
+            sent = []
+            for _ in range(145):                      # heard every 50 s for 2 hours, never changes
+                sent.append(com.fresh("ism", ("X", "1"), data))
+                now[0] += 50
+        self.assertEqual(([x for x in sent if x][-1], sum(x is not None for x in sent)), (data, 13))
+
+    def test_what_was_sent_is_not_sent_again(self):
+        com = self.com
+        com.set(settings())
+        com.active = True
+
+        def ism(at, **kw):
+            com.q.clear()
+            with mock.patch.object(cp.time, "monotonic", return_value=at):
+                com.ism("S2", dict({"model": "A", "id": 1, "rssi": -5}, **kw))
+            return json.loads(com.q[0][1])["data"] if com.q else None
+
+        self.assertEqual(ism(100.0, temperature_C=3.0, humidity=80)["humidity"], 80)
+        self.assertIsNone(ism(200.0, temperature_C=3.0, humidity=80))                  # nothing new
+        row = ism(300.0, temperature_C=3.5, humidity=80)
+        self.assertEqual((row["model"], row["id"], row["temperature_C"]), ("A", 1, 3.5))
+        self.assertNotIn("humidity", row)
+        self.assertEqual(ism(300.0 + cp.FORGET_S + 1, temperature_C=3.5, humidity=80)["humidity"], 80)   # back after a long silence
+        self.assertEqual(set(cp.FIELDS), set(cp.DECODERS))                             # a new decoder needs its row
+
+    def test_aircraft_fields_are_sent_once(self):
+        com = self.com
+        data = {"icao": "AA", "call": "RYR1", "alt_ft": 1000, "n": 1}
+        self.assertEqual(com.fresh("adsb", ("S1", "AA"), data), data)
+        self.assertIsNone(com.fresh("adsb", ("S1", "AA"), dict(data, n=9)))
+        self.assertEqual(com.fresh("adsb", ("S1", "AA"), dict(data, alt_ft=1100, n=12)), {"icao": "AA", "alt_ft": 1100, "n": 12})
+
+    def test_an_old_position_is_not_sent_again(self):
+        com = self.com
+        patch = mock.patch.object(cp, "ADSB_DIR", str(self.tmp_path))
+        patch.start()
+        self.addCleanup(patch.stop)
+        (self.tmp_path / "S1").mkdir()
+        com.set(settings())
+        com.active = True
+
+        def poll(at, messages, seen_pos):
+            ac = {"hex": "4ca2d1", "seen": 1, "messages": messages, "lat": 48.9, "lon": 17.3, "seen_pos": seen_pos}
+            (self.tmp_path / "S1" / "aircraft.json").write_text(json.dumps({"aircraft": [ac]}))
+            com.q.clear()
+            with mock.patch.object(cp.time, "monotonic", return_value=at):
+                com.adsb_poll()
+            return json.loads(com.q[0][1])["data"]["ac"][0] if com.q else None
+
+        self.assertNotIn("lat", poll(100.0, 5, 35.6))     # older than the interval
+        self.assertIn("lat", poll(110.0, 9, 4.0))         # new since the last message
+        self.assertIsNone(poll(120.0, 12, 14.0))          # the same position and nothing else: no message
+
     def test_adsb_summary_only_changed_aircraft(self):
         com, tmp_path = self.com, self.tmp_path
         patch = mock.patch.object(cp, "ADSB_DIR", str(tmp_path))
@@ -181,7 +265,7 @@ class CommunityTest(unittest.TestCase):
         com.adsb_poll()                                              # nothing changed: nothing sent
         assert [q[0] for q in com.q] == ["radimcom/v1/community/Dano-1459/device/Pi-SDR_PI_3/dec/adsb"]
         ac = json.loads(com.q[0][1])["data"]["ac"]
-        assert ac[0]["icao"] == "4CA2D1" and ac[0]["call"] == "RYR12AB" and ac[0]["lat"] == 48.9
+        assert ac[0]["icao"] == "4CA2D1" and ac[0]["call"] == "RYR12AB" and ac[0]["lat"] == 48.9 and ac[0]["seen_pos"] == 2
 
 
 class TestLocalTopics(unittest.TestCase):
