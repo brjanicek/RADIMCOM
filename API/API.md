@@ -358,6 +358,8 @@ work only from the page of this RADIMCOM and answer the same as `GET /api/commun
 | GET | `/api/community` | the account, what is shared and the connection; never the password or the token |
 | POST | `/api/community` | what is shared: `share`, `receive`, `listed`, `share_vfo`, `connect` (bool), `prec` (`grid6` / `grid4` / `exact` / `hidden`), `qth`, `msg`, `device` (name of this PC, 1–20 of `A-Z a-z 0-9 _ -`, not `Pi-…`) |
 | GET | `/api/community/info` | the terms of the server |
+| GET | `/api/community/dec` | `?kind=adsb\|sonde\|ism&since=N`: the decoded data of the other members, `{"on", "n", "msgs"}`; subscribed only while asked |
+| GET | `/api/community_out` | on a VFO, from this PC only: `?kinds=adsb,sonde,ism,fr24`, the new decoded data of its own receivers for the launcher to send |
 | GET | `/api/community/users` | the state; with `?rev=N` of the last answer also the members when something changed. `devs` of a member = its devices: `host`, `pi`, `up`, `ts` |
 | GET | `/api/community/user/<userid>` | one member with `devs` and the `vfos` of each; 404 when not in the list |
 | POST | `/api/community/register`, `activate`, `password`, `ask_key`, `delete`, `forget` | the account |
