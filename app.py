@@ -61,6 +61,7 @@ from wspr import WSPR_FREQS, WsprDecoder
 from msk144 import MSK144_FREQS, Msk144Decoder
 import q65 as q65_mod
 import bpsk as bpsk_mod
+import community_out
 import navtex as navtex_mod
 import cellscan as cellscan_mod
 import atc as atc_mod
@@ -326,11 +327,16 @@ def _adsb_log(aircraft):
         logs["adsb"].write(f"{_mhz(adsb_mod.FREQ_HZ)}{lvl} " + " ".join(f) + f" | {a['n']} msgs")
 
 
+community_buf = None
+
+
 def decoder_event(kind, data):
     """Decoder event to the browser and (if LOG is on) a line to the daily log."""
     if kind == "adsb":
         _adsb_log(data.pop("log", []))
     hub.event(kind, data)
+    if community_buf is not None:
+        community_buf.event(kind, data)     # what the community may get (community_out.py)
     if kind in ("ft8", "wspr"):
         try:
             spotting.decode(kind, data)     # PSK Reporter / WSPRnet, if set in SETTINGS › GENERAL › SPOTS
@@ -804,6 +810,8 @@ def sync_cpdlc():
 sync_cpdlc()
 
 app = Flask(__name__, static_folder="static")
+community_buf = community_out.register(app, adsb, lambda: cfg.get("driver"),
+                                       lambda: bool(globals().get("doppler") and doppler.on))
 app.register_blueprint(vectormaps.bp)   # vector maps of the decoder maps (/api/vectormaps…)
 
 

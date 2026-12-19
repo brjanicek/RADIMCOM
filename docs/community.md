@@ -80,6 +80,19 @@ The manager publishes nothing else, and it refuses any topic that is not under i
 `<D>/station-state`: `v`, `ts`, `uid`, `sw`, `loc`, `host`, `uptime_s`, `share` (`decoders`, `ctl`) and `vfos[]`, one row per
 dongle: `vfo`, `name`, `on`, `dev`, `server` (`rtl_tcp`, `spyserver`, `adsb`, `rtl433`, `sonde`, `ais`), `decoders`, `gain`, `ppm`, `ant`.
 
+## What this PC sends
+
+SETTINGS › NETWORK › COMMUNITY, row **I send** (ADS-B, Sondes, ISM; all off at first, works only with *Share my station*).
+
+- Only what the VFOs of this RADIMCOM decode themselves. Nothing from a Raspberry Pi (those send for themselves), nothing from
+  the ADS-B receiver (FR24 feed) or adsb.fi, nothing from a log read back, and nothing of a VFO that follows a satellite.
+- The same topics, message form and intervals as the Pis; what was sent is not sent again, also when a second VFO hears it.
+- **ISM** sends every decoded device, also a neighbour's sensor or remote control.
+- The CONNECTION panel shows the decoded messages and kB of the last hour.
+
+Cost, measured: about 9 µs per decoded ADS-B message and 15 µs per ISM row in the VFO (0.5 % of one core at 500 messages a
+second), 1 ms in the launcher for a message with 100 aircraft, under 1 MB of memory. Off: one test per decoded message.
+
 ## Other members in RADIMCOM
 
 The COMPOSITE DECODER pages ADS-B, RADIOSONDE and ISM and the COMPOSITE MAP show what other members hear

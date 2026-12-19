@@ -36,6 +36,7 @@ from urllib.parse import quote, urlsplit
 
 import antennas
 import community_dec
+import community_out
 import community_users
 import location
 import mqtt
@@ -53,7 +54,7 @@ CHECK_S = 60                # how often an open page asks the server about a wai
 NICK_RE = re.compile(r"[A-Za-z0-9_]{2,16}")
 DEVICE_RE = re.compile(r"(?!pi-)[a-z0-9_-]{1,20}", re.I)
 
-DEFAULTS = {"server": SERVER, "connect": True, "share": False, "receive": True, "recv": [], "prec": "grid6", "qth": "", "msg": "", "listed": True, "share_vfo": True,
+DEFAULTS = {"server": SERVER, "connect": True, "share": False, "receive": True, "recv": [], "send": [], "prec": "grid6", "qth": "", "msg": "", "listed": True, "share_vfo": True,
             "device": "radimcom", "install_id": "", "userid": "", "nick": "", "email": "", "note": "", "status": "", "reason": "", "reset": "",
             "key_issued": False, "mqtt": None, "api_token": ""}
 ACCOUNT = ("userid", "nick", "email", "note", "status", "reason", "reset", "key_issued", "mqtt", "api_token")   # what FORGET clears
@@ -147,6 +148,7 @@ class Community:
         self.conn = {"status": "off", "error": "", "since": None, "tx": 0, "last": None}
         self.users, self.txn = community_users.Users(), community_users.Rate()
         self.dec = community_dec.Decoded()
+        self.out = community_out.Sender(vfos_fn, self._place, version_fn)
         self.sent = None                    # the last message, shown on the page
         self.checked = 0.0
         self.pool = None
@@ -173,7 +175,7 @@ class Community:
         """For the page: no password, no token."""
         c, st = self.cfg, station.load()
         d = {k: c[k] for k in DEFAULTS if k not in ("mqtt", "api_token", "install_id")}
-        d.update(conn=dict(self.conn), sent=self.sent, has_token=bool(c["api_token"]),
+        d.update(conn=dict(self.conn), sent=self.sent, has_token=bool(c["api_token"]), dec_out=self.out.hour(),
                  broker=f"{c['mqtt']['host']}:{c['mqtt']['port']}" if c["mqtt"] else "",
                  station={"locator": self.grid6(st), "callsign": st["callsign"], "nick": nick_from_call(st["callsign"]),
                           "set": self.has_place()})
@@ -197,6 +199,8 @@ class Community:
                 new[k] = bool(j[k])
         if "recv" in j:                  # the decoded data of the others shown in COD and on the COM map
             new["recv"] = [k for k in community_dec.KINDS if k in (j["recv"] or [])]
+        if "send" in j:                  # the decoded data of the own VFOs sent to the others (only with share)
+            new["send"] = [k for k in community_out.KINDS if k in (j["send"] or [])]
         for k, n in (("qth", 60), ("msg", 140)):
             if k in j:
                 new[k] = " ".join(str(j[k] or "").split())[:n]
@@ -363,6 +367,7 @@ class Community:
             if share:
                 self.thread = threading.Thread(target=self._run, args=(cl,), name="community", daemon=True)
                 self.thread.start()
+                threading.Thread(target=self._send, args=(cl,), name="community-send", daemon=True).start()
 
     def stop(self):
         with self.lock:
@@ -400,6 +405,8 @@ class Community:
         login, share, receive, device = cl.community_want
         if share:
             cl.publish(topic_of(login["user"], device, "status"), "online", qos=1, retain=True)
+            self.out.reset()
+            cl.subscribe(community_users.TOP + "sys/config", 0)     # the intervals of the sent data
         if receive:
             self.users.clear()                  # the broker sends the last state of all again; a deleted member is not among them
             cl.subscribe([(t, 0) for t in community_users.TOPICS])
@@ -409,7 +416,9 @@ class Community:
     def _on_message(self, cl, _u, msg):
         if cl is not self.client:
             return
-        if "/dec/" in msg.topic:
+        if msg.topic == community_users.TOP + "sys/config":
+            self.out.server_config(msg.payload)
+        elif "/dec/" in msg.topic:
             self.users.rx.add()
             self.dec.message(msg.topic, msg.payload, self.cfg["userid"], cl)
         else:
@@ -418,6 +427,26 @@ class Community:
     def _on_disconnect(self, cl, _u, _flags, rc, _props):
         if cl is self.client and self.conn["status"] == "connected":
             self.conn.update(status="connecting", since=None, error=f"disconnected: {rc}" if rc.is_failure else "")
+
+    # ---------- the decoded data of the own VFOs (community_out.py) ----------
+
+    def _place(self):
+        st = station.load()
+        return place(st["lat"], st["lon"], st["alt_m"], self.cfg["prec"])
+
+    def _send(self, cl):
+        def publish(topic, payload):
+            if cl is self.client:
+                cl.publish(topic, payload, qos=0)
+                self.txn.add()
+                self.out.count(len(payload))
+        while cl is self.client:
+            try:
+                if self.cfg["send"] and cl.is_connected():
+                    self.out.poll(self.cfg["userid"], cl.community_want[3], self.cfg["send"], publish)
+            except Exception as e:              # a bad answer of a VFO must not end the sending
+                self.conn["error"] = f"{type(e).__name__}: {e}"
+            time.sleep(5)
 
     # ---------- the decoded data of the others (COD, COM map) ----------
 
@@ -469,7 +498,7 @@ class Community:
             return m
         m.update(nick=c["nick"], callsign=bool(station.CALL_RE.match(c["nick"].upper())),
                  loc=place(st["lat"], st["lon"], st["alt_m"], c["prec"]), qth=c["qth"], msg=c["msg"],
-                 uptime_s=round(time.monotonic() - self.t0), share={"decoders": [], "vfo_settings": c["share_vfo"]})
+                 uptime_s=round(time.monotonic() - self.t0), share={"decoders": c["send"], "vfo_settings": c["share_vfo"]})
         if c["share_vfo"]:
             m["vfos"] = vfos
         return m
