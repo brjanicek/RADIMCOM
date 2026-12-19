@@ -128,6 +128,18 @@ class Choice(unittest.TestCase):
         self.assertEqual(co.json.loads(r.stdout), [co.ism_cat(*c) for c in cases], r.stderr)
 
 
+class Routes(unittest.TestCase):
+    def test_launcher_and_vfo_register(self):
+        """The routes of the launcher and of a VFO go into a real Flask app (a double name stops RADIMCOM at start)."""
+        import flask
+        import community
+        app = flask.Flask("t")
+        community.register(app, lambda: [])
+        co.register(app, Adsb(), lambda: "rtl", lambda: False)
+        rules = {r.rule for r in app.url_map.iter_rules()}
+        self.assertTrue({"/api/community/dec", "/api/community/users", "/api/community_out"} <= rules)
+
+
 class Chain(unittest.TestCase):
     def test_radio_to_receiver(self):
         """Frames through the ADS-B decoder, sent, and accepted by another member's receiving side."""

@@ -560,7 +560,7 @@ def register(app, vfos_fn):
             return jsonify(error=str(e)), 502
 
     @app.route("/api/community/dec")
-    def api_community_users():
+    def api_community_dec():
         """COD and the COM map: ?kind=adsb|sonde|ism&since=N, the decoded data of the other members."""
         return jsonify(com.decoded(request.args.get("kind", ""), request.args.get("since", 0, type=int)))
 
