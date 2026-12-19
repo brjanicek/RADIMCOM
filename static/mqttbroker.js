@@ -30,6 +30,9 @@ function mqttConnFill(s) {
   $("mbPass").value = "";
   $("mbPass").placeholder = b.has_password ? "(stored)" : "";
   $("mbLan").checked = !!b.lan;
+  const own = $("mqttMode").querySelector('[data-mqmode="local"]');
+  own.disabled = b.installed === false;
+  own.title = own.disabled ? "Not installed: run the RADIMCOM setup again and tick the MQTT broker" : "RADIMCOM runs its own MQTT broker, so no Mosquitto is needed, and the station uses it";
   mqState = s;
   mqttShowMode(s.mode);
 }

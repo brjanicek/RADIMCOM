@@ -844,7 +844,7 @@ def server_update(server):
     """Sends the rtltcp_manager.py of this RADIMCOM to the server, which replaces itself and restarts."""
     version, code = latest_manager()
     if not code:
-        return {"error": "rpi/rtltcp_manager.py not found in RADIMCOM"}
+        return {"error": "the Raspberry Pi files are not installed (rpi folder): run the RADIMCOM setup again and tick them"}
     body = {"code": code}
     try:                                       # 1.5.2: the optional community mode travels with the manager
         import os

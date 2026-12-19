@@ -20,12 +20,8 @@ import socket
 import threading
 import time
 
-from flask import jsonify, request
+from mqttsetup import cfg      # the settings are read there (mqttsetup.py is always installed)
 
-import mqtt as stn
-
-KEY = "broker"
-DEFAULTS = {"on": False, "port": 1883, "user": "", "password": "", "lan": True}
 MAX_PACKET = 1 << 20            # 1 MiB: a bigger packet ends the connection
 MAX_RETAINED = 5000
 MAX_BACKLOG = 8 << 20          # 8 MiB waiting for a client that does not read: it is disconnected
@@ -40,19 +36,6 @@ _clients = {}                   # id(writer) -> _Client
 _subs = {}                      # topic filter -> {client: qos}
 _retained = {}                  # topic -> (payload, qos)
 _stats = {"rx": 0, "tx": 0, "connects": 0, "refused": 0}
-
-
-# ---------- settings ----------
-
-def cfg(d=None):
-    d = (stn.load_cfg() if d is None else d).get(KEY)
-    d = d if isinstance(d, dict) else {}
-    try:
-        port = int(d.get("port") or DEFAULTS["port"])
-    except (TypeError, ValueError):
-        port = DEFAULTS["port"]
-    return {"on": bool(d.get("on", False)), "port": port, "user": str(d.get("user") or ""),
-            "password": str(d.get("password") or ""), "lan": bool(d.get("lan", True))}
 
 
 # ---------- topics ----------
@@ -252,6 +235,8 @@ async def _handle(reader, writer):
                 payload = body[j:]
                 if qos == 2:
                     pend[pid] = (topic, payload, retain)
+                    if sum(len(m[1]) for m in pend.values()) > MAX_BACKLOG:
+                        raise ValueError("too many unfinished QoS 2 messages")
                     cl.send(_packet(0x50, pid.to_bytes(2, "big")))      # PUBREC
                 else:
                     _route(topic, payload, qos, retain, cl)
@@ -285,6 +270,7 @@ async def _handle(reader, writer):
                         if _match(flt, tp):
                             q = min(rq, g)
                             cl.send(_pub_packet(tp, pl, q, True, cl.next_pid() if q else 0))
+                            await writer.drain()    # a slow reader gets them at its pace, MAX_BACKLOG is not reached
             elif t == 10:                                   # UNSUBSCRIBE
                 pid = body[:2]
                 j = 2
@@ -392,96 +378,3 @@ def state():
                                    "subs": sum(1 for s in list(_subs.values()) if cl in s)}
                                   for cl in list(_clients.values())],
             "retained": len(_retained), "rx": _stats["rx"], "tx": _stats["tx"], "refused": _stats["refused"]}
-
-
-# ---------- the mode: a remote broker or this one (SETTINGS > MQTT) ----------
-
-LOOPBACK = ("localhost", "127.0.0.1", "::1")
-_setup_lock = threading.Lock()
-
-
-def _effective(d):
-    """What a remote dongle would have to be told: the connection of the station and whether the LAN reaches the broker."""
-    c, b = stn.conn_cfg(d), cfg(d)
-    return (c["server"], c["port"], c["user"], c["password"], c["tls"], c["on"], b["on"], b["on"] and b["lan"])
-
-
-def _remote(d):
-    """The settings of the remote broker: the remembered ones while the local broker is on, else the station's own."""
-    if not cfg(d)["on"]:
-        return stn.conn_cfg(d)
-    r = d.get("remote")
-    return stn.conn_cfg(r if isinstance(r, dict) else {})
-
-
-def setup_state():
-    d = stn.load_cfg()
-    r = _remote(d)
-    r["has_password"] = bool(r.pop("password"))
-    return {"mode": "local" if cfg(d)["on"] else "remote", "remote": r, "station": stn.state(), "broker": state()}
-
-
-def _port(v, default):
-    port = int(v or default)
-    if not 0 < port < 65536:
-        raise ValueError("the port must be 1–65535")
-    return port
-
-
-def set_setup(j):
-    """SAVE of the block: {"mode": "local", port, user, password, lan} or {"mode": "remote", server, port, user, password,
-    tls, on}. An empty password keeps the stored one of that mode. All or nothing: a broker that cannot start is undone."""
-    mode = j.get("mode")
-    if mode not in ("local", "remote"):
-        raise ValueError("unknown mode")
-    with _setup_lock:
-        d = stn.load_cfg()
-        before, was, b = _effective(d), stn.conn_cfg(d), cfg(d)
-        user = str(j.get("user") or "").strip()
-        if mode == "local":
-            port = _port(j.get("port"), DEFAULTS["port"])
-            if j.get("password") and not user:
-                raise ValueError("a password needs a user name")
-            password = (str(j.get("password") or "") or b["password"]) if user else ""
-            if not b["on"] and was["server"] and not (was["server"] in LOOPBACK and was["port"] == b["port"]):
-                stn.save_part("remote", was)
-            stn.save_part(KEY, {"on": True, "port": port, "user": user, "password": password, "lan": bool(j.get("lan", True))})
-            apply()
-            if _state["status"] != "on":
-                error = _state["error"] or "the broker did not start"
-                stn._write(d)
-                apply()
-                raise ValueError(error)
-            conn = {"server": "127.0.0.1", "port": port, "user": user, "password": password, "tls": False, "on": True}
-        else:
-            tls = bool(j.get("tls"))
-            conn = {"server": str(j.get("server") or "").strip(), "port": _port(j.get("port"), 8883 if tls else 1883),
-                    "user": user, "password": str(j.get("password") or "") or _remote(d)["password"], "tls": tls,
-                    "on": bool(j.get("on", True))}
-            stn.save_part(KEY, {**b, "on": False})
-            stn.save_part("remote", conn)
-            apply()
-        stn.set_conn({**conn, "clear_password": not conn["password"]})
-        return {**setup_state(), "changed": before != _effective(stn.load_cfg()),
-                "old": {"server": was["server"], "port": was["port"], "local": b["on"]}}
-
-
-def register(app):
-    @app.route("/api/mqtt/broker", methods=["GET"])
-    def api_mqtt_broker():
-        return jsonify(state())
-
-    @app.route("/api/mqtt/setup", methods=["GET"])
-    def api_mqtt_setup():
-        """SETTINGS > MQTT: the mode, both forms (never a password) and the state of the station client and the broker."""
-        return jsonify(setup_state())
-
-    @app.route("/api/mqtt/setup", methods=["POST"])
-    def api_mqtt_setup_set():
-        try:
-            res = set_setup(request.get_json(force=True) or {})
-        except (ValueError, TypeError, OSError) as e:
-            return jsonify(error=str(e)), 400
-        return jsonify(res)
-
-    apply()

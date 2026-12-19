@@ -8871,7 +8871,7 @@ function renderSondeTypes(i) {
     `<label class="${have.has(k) ? "" : "na"}" title="${tip}${have.has(k) ? "" : " – program lib\\sonde\\" + k + ".exe not found"}">` +
     `<input type="checkbox" data-k="${k}"${on.has(k) ? " checked" : ""}${have.has(k) ? "" : " disabled"}>${name}</label>`).join("") +
     `<span class="muted" title="Only the ticked types are tried on a signal whose type is not known yet; a sonde of an unticked type is not decoded">${on.size} of ${SONDE_TYPES.length}</span>` +
-    (i.builtin ? '<span class="muted" title="The rs1729 decoders (lib\sonde, installer/build_sonde.sh) are not there: RS41, DFM and M10 / M20 are decoded by the built-in Python demodulators">built-in decoders</span>' : "");
+    (i.builtin ? '<span class="muted" title="The rs1729 decoders (lib\\sonde, installer/build_sonde.sh) are not there: RS41, DFM and M10 / M20 are decoded by the built-in Python demodulators">built-in decoders</span>' : "");
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 $("sondeTypesKey").addEventListener("click", () => {
@@ -22040,6 +22040,11 @@ async function rtlProfStart(server, serial, mode, st, d, spyNew) {
     else if (rtlHas(st, "run")) await rtlPost("/api/rtltcp/run", { server, serial, action: "start" });
   }
 }
+function rtlProfKeys() {              // start_decoders of the profile being edited, as saved on the server
+  const x = ((rtl.data && rtl.data.servers) || []).find((s) => rtlProfCtx && s.server === rtlProfCtx.server);
+  const d = (((x && x.status) || {}).dongles || []).find((q) => q.serial === rtlProfCtx.serial) || {};
+  return (d.profile || {}).start_decoders || [];
+}
 function rtlProfClose() { $("rtlProfDlg").hidden = true; rtlProfCtx = null; }
 $("rtlProfCancel").addEventListener("click", rtlProfClose);
 $("rtlProfDlg").addEventListener("mousedown", (e) => { if (e.target === $("rtlProfDlg")) rtlProfClose(); });
@@ -22063,7 +22068,7 @@ $("rtlProfForm").addEventListener("submit", async (e) => {
     name: f.elements.name.value.trim(), note: f.elements.note.value.trim(),
     // one choice: the server / decoder applied after a boot; a decoder also gets its ▶ key in the dongle row
     boot: { server: mode, enabled: be === "" ? null : be === "on" },
-    start_decoders: RTL_DECODERS[mode] ? [mode] : [],
+    start_decoders: RTL_DECODERS[mode] ? [mode] : ["sonde", "ais"].includes(mode) ? rtlProfKeys() : [],
     adsb: { gain: +f.elements.adsb_gain.value },
     ism: { preset: f.elements.ism_preset.value, rate: +f.elements.ism_rate.value, gain: +f.elements.ism_gain.value,
       min_snr: +f.elements.ism_snr.value, raw: f.elements.ism_raw.checked },
@@ -22176,7 +22181,7 @@ function rtlCard(x, latest) {
   const part = !newer && st.community && st.community.available === false;
   const ver = `rtltcp-manager ${esc(st.version || "?")}` + (newer || part ? ` <span class="rtl-tag warn">${part ? "UPDATE ONCE MORE" : `${esc(latest)} AVAILABLE`}</span>
       ${st.update ? `<button class="key small" data-rtl-update data-server="${esc(x.server)}">UPDATE</button>`
-        : '<span class="muted">(UPDATE=0 on the server)</span>'}` : ' <span class="rtl-tag ok">UP TO DATE</span>');
+        : '<span class="muted">(UPDATE=0 on the server)</span>'}` : latest ? ' <span class="rtl-tag ok">UP TO DATE</span>' : "");
   const vfos = x.vfos || {}, vst = x.vfo_state || {};
   const hk = rtlHostKey(x.server), more = rtlMore.has(hk);
   const dHead = `<tr><th>Dongle</th><th>Port</th><th>Type</th><th>State</th><th>Used by</th>
