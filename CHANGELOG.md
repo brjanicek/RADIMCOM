@@ -53,6 +53,23 @@ Test beta (GitHub branch `1.5beta2`; continues 1.5beta1).
 - **Community server: admin page MQTT** to debug the broker: the topics with a search, the last messages of a topic or filter,
   LIVE refresh. Messages are read only while the page is in use and kept in memory only (see [server/](server/README.md)).
 
+### COMMUNITY: decoded data of the members, rtltcp-manager 1.5.4 (by Brano, brjanicek, PR #33)
+
+- **The PC sends what its VFOs decode** (ADS-B, radiosondes, ISM) and what your own ADS-B receiver hears. Choose what, and which
+  kinds of ISM devices, in SETTINGS › NETWORK › COMMUNITY. Off by default; works only with *Share my station*. Nothing from a
+  Raspberry Pi (it sends for itself), from adsb.fi or of a VFO that follows a satellite. With *Show me in the list of members*
+  off the PC sends no position and the others see **anonym**. Cost: about 9 µs per ADS-B message, under 1 MB.
+- **What other members hear** is shown on the COMPOSITE DECODER pages ADS-B, RADIOSONDE and ISM (source **COMMUNITY**, the member
+  in the Source column) and on the COMPOSITE map, in violet when only they hear it. Your own receivers go first, nothing is
+  counted twice. Off by default (*Community data*). Cost: about 1 ms per ADS-B message of 30 aircraft in the launcher, nothing when nobody
+  looks. Radiosondes are not tried on the air yet.
+- **Map settings:** a column **Community**, *Local* is now **Radimcom** and *Sharing* is **Other (adsb.fi)**, a symbol for each
+  column; the COMPOSITE DECODER maps have Symbol, Label and List straight in the menu.
+- **COMMUNITY tab:** azimuth and distance as **A/D**, as on the COMPOSITE map.
+- **rtltcp-manager 1.5.4:** a value already sent is not sent again, but the whole object goes out from time to time (aircraft 50 s,
+  radiosonde 60 s, ISM device 10 min), so a page opened later gets it too. Aircraft have `seen_pos` (the age of the position) and the
+  community server can set the send rates. Pi 1 with 15 aircraft: 0.14 % of the core.
+
 ## Ver. 1.5beta1
 
 Test beta (GitHub branch `1.5beta1`; continues 1.4).

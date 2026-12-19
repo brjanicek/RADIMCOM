@@ -112,6 +112,14 @@ Changes
 - COMMUNITY: of a VFO that follows a satellite the members see the satellite, the mode and the frequency without Doppler
   (only with "Show what my VFOs receive" on).
 - Community server: admin page MQTT to debug the broker.
+COMMUNITY: decoded data of the members (by Brano, brjanicek)
+- The PC sends what its VFOs decode (ADS-B, radiosondes, ISM) and what your own ADS-B receiver hears; choose what in
+  SETTINGS > NETWORK > COMMUNITY. Off by default.
+- What other members hear is shown in the COMPOSITE DECODER (ADS-B, RADIOSONDE, ISM) and on the COMPOSITE map, in violet
+  when only they hear it. Off by default.
+- Map settings: a column for Community; Local is now Radimcom, Sharing is Other (adsb.fi); a symbol for each column.
+- COMMUNITY tab: azimuth and distance as A/D.
+- rtltcp-manager 1.5.4: what did not change is sent only from time to time, aircraft carry the age of their position.
 
 Ver. 1.5beta1
 (test beta, GitHub branch 1.5beta1; continues 1.4)
