@@ -4337,6 +4337,7 @@ function setBodyTab(tab, save = true) {
   $("propPane").hidden = tab !== "prop";
   $("dxPane").hidden = tab !== "dx";
   $("hlPane").hidden = tab !== "hl";
+  $("wfHint").hidden = tab !== "scope";           // its keys work on the waterfall only
   if (tab === "dec") { $("decNew").hidden = true; decNewPages.delete(decPage); }
   renderDecKey();
   renderDecTab();
