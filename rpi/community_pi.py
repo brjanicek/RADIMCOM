@@ -47,10 +47,12 @@ DECODERS = ("adsb", "ism", "sonde")                  # the only ones that can be
 KIND = {"adsb": "adsb", "ism": "rtl433", "sonde": "sonde"}      # decoder -> the server kind of a dongle
 PRECS = ("exact", "grid6", "grid4", "hidden")
 QUEUE_MAX = 1000
-ADSB_EVERY_S = 10
-SONDE_EVERY_S = 5
-ISM_REPEAT_S = 60
-HEARTBEAT_S = 300
+# 1.5.4: how often data is sent, in seconds: (default, lowest, highest). The community server may change them with a retained
+# message {"v": 1, "rates": {...}} on <TOP>/sys/config; a value outside the limits is moved to the nearest one
+RATES = {"adsb_s": (10, 5, 300),         # the changed aircraft
+         "sonde_s": (5, 2, 300),         # one frame of a sonde
+         "ism_repeat_s": (60, 10, 3600), # the same ISM packet again
+         "state_s": (300, 60, 300)}      # station-state; a station silent for 10 min counts as offline
 ISM_VARIABLE = ("time", "rssi", "snr", "noise", "freq", "freq1", "freq2", "mic", "mod", "protocol", "raw")   # differ between two receptions of one packet
 TOP = "radimcom/v1/community"
 STATION_FIELDS = ("dist_km", "dist", "az", "el", "bearing", "distance", "azimuth", "elevation")   # tell the place of the station
@@ -114,6 +116,7 @@ class Community:
         self.wake = threading.Event()
         self.dirty = True                       # the state is published again
         self.sonde_at, self.ism_seen, self.adsb_sent = {}, {}, {}
+        self.rates = {k: v[0] for k, v in RATES.items()}
         self.cmd_times = collections.deque(maxlen=6)
         self.pid = 0
 
@@ -147,7 +150,7 @@ class Community:
 
     def public(self):
         c = dict(self.cfg, password="", has_password=bool(self.cfg["password"]), host=self.host(), available=True,
-                 loc_sent=self.loc(), topics=self.topics())
+                 loc_sent=self.loc(), topics=self.topics(), rates=dict(self.rates))
         return dict(c, **{"state": dict(self.state, queued=len(self.q))})
 
     def topics(self):
@@ -280,11 +283,11 @@ class Community:
         try:
             key = json.dumps({k: v for k, v in j.items() if k not in ISM_VARIABLE}, sort_keys=True, default=str)
             now = time.monotonic()
-            if now - self.ism_seen.get(key, -1e9) < ISM_REPEAT_S:
+            if now - self.ism_seen.get(key, -1e9) < self.rates["ism_repeat_s"]:
                 return
             self.ism_seen[key] = now
             if len(self.ism_seen) > 500:
-                self.ism_seen = {k: t for k, t in self.ism_seen.items() if now - t < ISM_REPEAT_S}
+                self.ism_seen = {k: t for k, t in self.ism_seen.items() if now - t < self.rates["ism_repeat_s"]}
             try:
                 hz = round(float(j.get("freq", j.get("freq1"))) * 1e6)
             except (TypeError, ValueError):
@@ -298,15 +301,15 @@ class Community:
             return
         key = (serial, str(frame.get("serial") or frame.get("freq_hz")))
         now = time.monotonic()
-        if now - self.sonde_at.get(key, -1e9) < SONDE_EVERY_S:
+        if now - self.sonde_at.get(key, -1e9) < self.rates["sonde_s"]:
             return
         self.sonde_at[key] = now
         if len(self.sonde_at) > 100:
-            self.sonde_at = {k: t for k, t in self.sonde_at.items() if now - t < 60}
+            self.sonde_at = {k: t for k, t in self.sonde_at.items() if now - t < max(60, self.rates["sonde_s"])}
         self.out("sonde", serial, frame.get("freq_hz"), {k: v for k, v in frame.items() if k not in ("time", "seq")})
 
     def adsb_poll(self):
-        """Every ADSB_EVERY_S: the aircraft of each running ADS-B dongle that changed since the last time, in one message."""
+        """Every rates["adsb_s"]: the aircraft of each running ADS-B dongle that changed since the last time, in one message."""
         if "adsb" not in self.cfg["decoders"]:
             return
         with self.mgr.lock:
@@ -314,7 +317,10 @@ class Community:
         for s in dongles:
             try:
                 with open(os.path.join(ADSB_DIR, s, "aircraft.json")) as f:
-                    lst = [a for a in json.load(f).get("aircraft") or [] if isinstance(a, dict)]
+                    j = json.load(f)
+                lst = [a for a in j.get("aircraft") or [] if isinstance(a, dict)]
+                # the ages in the file count from its "now"; the message goes out right after it is built
+                late = max(0.0, time.time() - j["now"]) if isinstance(j.get("now"), (int, float)) else 0.0
             except (OSError, ValueError, TypeError):
                 continue
             sent = self.adsb_sent.setdefault(s, {})
@@ -332,8 +338,12 @@ class Community:
                 row = {"icao": hx, "call": str(a.get("flight") or "").strip()[:8] or None,
                        "alt_ft": alt if isinstance(alt, (int, float)) else None, "gs_kt": a.get("gs", a.get("speed")),
                        "trk": a.get("track"), "sq": a.get("squawk"), "n": a.get("messages"), "level": a.get("rssi")}
-                if a.get("lat") is not None and (a.get("seen_pos") or 0) < 60:
+                age = a.get("seen_pos")
+                age = age + late if isinstance(age, (int, float)) else None
+                if a.get("lat") is not None and (age or 0) < 60:
                     row["lat"], row["lon"] = a["lat"], a.get("lon")
+                    if age is not None:
+                        row["seen_pos"] = round(age, 1)   # 1.5.4: seconds from the last position to the sending of this message
                 ac.append({k: v for k, v in row.items() if v is not None})
             for hx in [h for h in sent if h not in alive]:
                 del sent[hx]
@@ -376,6 +386,22 @@ class Community:
                 return f.read().strip()
         except OSError:
             return d
+
+    # ---- what the server sets ----
+    def server_config(self, payload):
+        """<TOP>/sys/config: only the numbers named in RATES are read; an empty or bad message gives the defaults back."""
+        try:
+            r = json.loads(payload[:2048].decode("utf-8", "replace")).get("rates")
+        except (ValueError, AttributeError):
+            r = None
+        r = r if isinstance(r, dict) else {}
+        new = {}
+        for k, (dflt, lo, hi) in RATES.items():
+            v = r.get(k)
+            new[k] = min(hi, max(lo, int(v))) if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e9 else dflt
+        if new != self.rates:
+            self.rates = new
+            self.log("community rates: " + ", ".join(f"{k} {v}" for k, v in new.items()))
 
     # ---- commands (only with ctl_enabled) ----
     def command(self, verb, payload):
@@ -535,12 +561,14 @@ class Community:
             if len(buf) < i + n:
                 return buf
             first, body, buf = buf[0], buf[i:i + n], buf[i + n:]
-            if first >> 4 == 3 and len(body) >= 2 and self.cfg["ctl_enabled"]:
+            if first >> 4 == 3 and len(body) >= 2:
                 tl = int.from_bytes(body[:2], "big")
                 topic = body[2:2 + tl].decode("utf-8", "replace")
                 pos = 2 + tl + (2 if (first >> 1) & 3 else 0)
                 verb = topic[len(pre):]
-                if topic.startswith(pre) and not first & 1 and re.fullmatch(r"[a-z]{1,10}", verb) and verb != "ack":
+                if topic == f"{TOP}/sys/config":
+                    self.server_config(body[pos:])
+                elif self.cfg["ctl_enabled"] and topic.startswith(pre) and not first & 1 and re.fullmatch(r"[a-z]{1,10}", verb) and verb != "ack":
                     try:
                         self.command(verb, body[pos:])       # retained messages (first & 1) are never commands
                     except Exception as e:
@@ -566,9 +594,10 @@ class Community:
                 self.q.clear()
                 dev = self.device()
                 self._publish(sock, f"{dev}/status", "online", 1, True)
-                if c["ctl_enabled"]:
-                    sub = _str(f"{dev}/cmd/#") + b"\x00"
-                    sock.sendall(b"\x82" + _len(2 + len(sub)) + b"\x00\x01" + sub)
+                self.rates = {k: v[0] for k, v in RATES.items()}     # the retained message of the server comes again
+                wanted = [f"{TOP}/sys/config"] + ([f"{dev}/cmd/#"] if c["ctl_enabled"] else [])
+                sub = b"".join(_str(t) + b"\x00" for t in wanted)
+                sock.sendall(b"\x82" + _len(2 + len(sub)) + b"\x00\x01" + sub)
                 self.state.update(status="connected", error="", since=time.time())
                 self.active = bool(c["decoders"])
                 self.log(f"community connected to {c['server']}:{c['port']} as {u}")
@@ -576,11 +605,11 @@ class Community:
                 rx, last_ping, last_hb, last_adsb = b"", time.monotonic(), 0.0, 0.0
                 while gen == self.gen:
                     now = time.monotonic()
-                    if self.dirty or now - last_hb >= HEARTBEAT_S:
+                    if self.dirty or now - last_hb >= self.rates["state_s"]:
                         self.dirty = False
                         last_hb = now
                         self._publish(sock, f"{dev}/station-state", json.dumps(self.snapshot(), separators=(",", ":")), 1, True)
-                    if now - last_adsb >= ADSB_EVERY_S:
+                    if now - last_adsb >= self.rates["adsb_s"]:
                         last_adsb = now
                         self.adsb_poll()
                     for _ in range(300):

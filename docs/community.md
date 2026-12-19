@@ -52,9 +52,10 @@ server of the community any more: update it).
 
 | Topic | Content |
 |---|---|
-| `<D>/dec/adsb` | every 10 s the aircraft that changed, in one message per dongle: `{"ac": [{icao, call, alt_ft, gs_kt, trk, lat, lon, sq, n, level}]}` |
+| `<D>/dec/adsb` | every 10 s the aircraft that changed, in one message per dongle: `{"ac": [{icao, call, alt_ft, gs_kt, trk, lat, lon, sq, n, level, seen_pos}]}`, `seen_pos` (since **1.5.4**) = seconds from the last position to the sending of the message |
 | `<D>/dec/ism` | one message of rtl_433 each; the same packet again within a minute is not sent |
 | `<D>/dec/sonde` | one frame per radiosonde and 5 s |
+| `radimcom/v1/community/sys/config` (read) | since **1.5.4**, retained, from the server: `{"v": 1, "rates": {"adsb_s": 10, "sonde_s": 5, "ism_repeat_s": 60, "state_s": 300}}` in seconds (limits 5–300, 2–300, 10–3600, 60–300); without it these defaults apply |
 | `<D>/station-state` | the state of the station (retained, QoS 1): at the start, at a change and every 5 min |
 | `<D>/status` | `online` / `offline` (retained, QoS 1, last will) |
 | `<D>/cmd/<verb>` | commands, only with *Commands* on |

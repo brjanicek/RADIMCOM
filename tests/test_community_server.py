@@ -240,6 +240,8 @@ class Rights(unittest.TestCase):
             self.assertFalse(may(eva, "subscribePattern", wide), wide)
         self.assertTrue(may(eva, "publishClientReceive", account.ANNOUNCE))
         self.assertFalse(may(eva, "publishClientSend", account.ANNOUNCE))
+        self.assertTrue(may(eva, "publishClientReceive", account.CONFIG))
+        self.assertFalse(may(eva, "publishClientSend", account.CONFIG))
         for d in ("cw", "rtty", "pocsag", "sstv", "wefax", "dab", "dsd", "sat"):
             self.assertNotIn(d, account.DECODERS)
 
