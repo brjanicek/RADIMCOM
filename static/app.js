@@ -846,8 +846,8 @@ const LED_ON = (i, n) => (i < n * S9_POS ? METER_GREEN : METER_RED);
 const LED_OFF = (i, n) => (i < n * S9_POS ? "#12291b" : "#33110e");
 let s9Dbfs = -40;
 let meterPwr = null;          // watts while the radio held by this VFO transmits (pwrscale.js): the meters show the PWR scale then
-let meterTarget = -120;
-let meterNow = -120;
+let meterTarget = -120;       // dBFS
+const meterBall = meterBallistics();   // where the needle is (meterball.js)
 
 /** dBFS -> position 0..1 on the scale: S0..S9 in 6 dB steps, above S9 up to +60 dB. */
 function meterPos(dbfs) {
@@ -1252,19 +1252,16 @@ function uiRun(now) {
 }
 
 // The needle moves only while it has somewhere to go: it stops when it rests on the value (nothing is redrawn then)
-// and a new value starts it again (meterKick). The ballistics are per 1/60 s, so the needle moves as fast as before.
+// and a new value starts it again (meterKick). How it moves: meterball.js, in real time, whatever the frame rate.
 var meterOn = false, meterAt = 0, meterDrawn = null;
 function meterKick() { if (!meterOn) { meterOn = true; meterAt = performance.now(); uiLater(animateMeter); } }
 function setMeterTarget(v) { meterTarget = v; meterKick(); }
 function animateMeter(now) {
-  // Ballistics like an analogue meter: fast attack, slower return (per 1/60 s step, as many steps as the time passed).
-  const steps = Math.min(6, Math.max(1, Math.round((now - meterAt) / (1000 / 60))));
+  meterOn = meterBall.step(meterPos(meterTarget), (now - meterAt) / 1000);
   meterAt = now;
-  for (let i = 0; i < steps; i++) meterNow += (meterTarget - meterNow) * (meterTarget > meterNow ? 0.6 : 0.07);
-  if (Math.abs(meterTarget - meterNow) < 0.05) meterNow = meterTarget;
-  const key = `${meterNow.toFixed(2)}|${s9Dbfs}|${meterPwr == null ? "" : Math.round(meterPwr)}`;
-  if (key !== meterDrawn) { meterDrawn = key; meterUpdate(meterPos(meterNow), meterNow - s9Dbfs); }
-  meterOn = meterNow !== meterTarget;
+  const pos = meterBall.pos;
+  const key = `${pos.toFixed(4)}|${s9Dbfs}|${meterPwr == null ? "" : Math.round(meterPwr)}`;
+  if (key !== meterDrawn) { meterDrawn = key; meterUpdate(pos, meterPosDbfs(pos) - s9Dbfs); }
   if (meterOn) uiLater(animateMeter);
 }
 

@@ -267,15 +267,19 @@ const needle = (() => {
     <rect x=".5" y=".5" width="259" height="99" rx="1" fill="none" stroke="#000"/>`;
   $("needleSvg").innerHTML = s;
   const g = $("needle");
-  let now = 0, target = 0, anim = false;
-  const step = () => {
-    now += (target - now) * (target > now ? 0.6 : 0.12);
-    if (Math.abs(target - now) < 0.001) now = target;
-    g.setAttribute("transform", `rotate(${fx(-a + now * 2 * a)} ${cx} ${cy})`);
-    anim = now !== target && $("ameter").offsetParent !== null;
+  const ball = meterBallistics();             // meterball.js, as on the full page
+  let at = 0, target = 0, anim = false;
+  const step = (now) => {
+    const moves = ball.step(target, (now - at) / 1000);
+    at = now;
+    g.setAttribute("transform", `rotate(${(-a + ball.pos * 2 * a).toFixed(2)} ${cx} ${cy})`);
+    anim = moves && $("ameter").offsetParent !== null;
     if (anim) requestAnimationFrame(step);
   };
-  return (pos) => { target = pos; if (!anim && $("ameter").offsetParent !== null) { anim = true; requestAnimationFrame(step); } };
+  return (pos) => {
+    target = pos;
+    if (!anim && $("ameter").offsetParent !== null) { anim = true; at = performance.now(); requestAnimationFrame(step); }
+  };
 })();
 
 // ---------- spectrum + waterfall ----------
