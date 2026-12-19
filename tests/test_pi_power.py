@@ -50,6 +50,17 @@ class PowerTest(unittest.TestCase):
         pi_mqtt._off_job("10.0.0.5", self.CFG, False, gen)        # the old shutdown: no OFF any more
         self.assertEqual(self.sent, ["ON"])
 
+    def test_restart_without_mqtt_ends_in_an_error(self):
+        """A lost MQTT connection must not leave the dialog at "restarting"; a newer key press keeps its own state."""
+        for fail_at, text in ((0, "halted"), (1, "socket is OFF")):
+            sent = []
+            with mock.patch.object(pi_mqtt, "_wait_down", lambda h, g: True), \
+                    mock.patch.object(pi_mqtt.time, "sleep", lambda s: None), \
+                    mock.patch.object(pi_mqtt.mqtt, "publish", lambda t, v: sent.append(v) or len(sent) <= fail_at):
+                pi_mqtt._restart_job("10.0.0.5", self.CFG, pi_mqtt._new_run("10.0.0.5"))
+            self.assertEqual(pi_mqtt._jobs["10.0.0.5"]["state"], "error")
+            self.assertIn(text, pi_mqtt._jobs["10.0.0.5"]["msg"])
+
     def test_foreign_page_is_refused(self):
         r = self.web.post("/api/pimqtt/power", json={"server": "10.0.0.5", "action": "off", "force": True},
                           headers={"Origin": "http://evil.example"})

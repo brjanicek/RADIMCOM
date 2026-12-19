@@ -109,6 +109,9 @@ Changes
 - SATELLITES > TRACK: the rotor goes to the start of the pass at once and waits there for AOS.
 - GRAVES > LIVE: waterfall drawn with WebGL2; BUBBLES also at 2 M.
 - Right click on the passband label saves the tuned channel to the memories.
+- CW TX: even gaps also when the server is busy; ready texts with {CALL} {MYCALL} {RST} {NAME} {QTH} {LOC} (up to 8, EDIT...);
+  a click on a CALL in the CW decoder table fills in the call and the report. Nothing is sent until SEND.
+- TX MON keeps the silence between the CW marks (the Morse sounded wrong).
 - SETTINGS > RADIMCOM > AUDIO LATENCY > BUFFER: the least audio buffer of the page, 100 / 150 (default) / 200 / 300 /
   500 ms, kept in the browser. Back at 150 ms by default (FM broadcast skipped with the 100 ms of 1.4).
 - AUDIO LATENCY: CUT n chip (surplus cut out of the sound in the last minute) beside DROPOUT n.
@@ -137,7 +140,7 @@ COMMUNITY (optional, off: nothing is sent before you register and tick Share)
 - Cost: nothing while off; connected a fraction of a ms per 15 s, 9 ms for a new list of 500 members with the tab open.
 Raspberry Pi server: rtltcp-manager 1.5.2 (by Brano, PR #27, #28, #29)
 - A dongle on the Pi can run ADS-B, ISM, radiosondes or AIS there, or a SPY Server; MQTT in the LAN with Home Assistant;
-  install script for a Pi 1 / Zero. Set over HTTP or MQTT, RADIMCOM has no page for it yet. See docs/rtltcp-manager.md.
+  install script for a Pi 1 / Zero. Set in SETTINGS > REMOTE DONGLES, over HTTP or MQTT. See docs/rtltcp-manager.md.
 - Optional community mode (off by default): Community row in SETTINGS > RTL_TCP SERVER; UPDATE sends its module too.
 - System updates of the Pi are off by default (SYSUPDATE=1 before the install script switches them on).
 COMPOSITE DECODER and receiving from the Raspberry Pis (by Brano, PR #31)
@@ -149,6 +152,15 @@ COMPOSITE DECODER and receiving from the Raspberry Pis (by Brano, PR #31)
 - SETTINGS > ADS-B RECEIVERS: several receivers (FR24 box, dump1090 / readsb, the ADS-B decoder of a Pi by itself).
 - rtltcp-manager 1.5.3 with new MQTT topics: at home radimcom/v1/local/rtltcp/<host>/... (was radimcom/v1/lan/...): update the
   Pis (UPDATE); own Home Assistant automations need the new topics.
+Remote dongles on the PC, built-in MQTT broker, POWER (by Brano, PR #32)
+- REMOTE DONGLES: profiles, start / stop, switching rtl_tcp / SPY Server / decoders, system updates and MQTT of a Pi; SCAN LAN.
+- SDR SOURCES shows stopped and offline network dongles and takes a server address (+ SERVER).
+- Built-in MQTT broker (SETTINGS > MQTT, optional at installation): no Mosquitto needed; user name and password required.
+- POWER: switch a Pi on / off through its socket (MQTT, e.g. Home Assistant); it is always shut down first. Tested without a
+  real Pi and socket so far.
+- Radiosondes RS41, DFM, M10 / M20 are decoded also without the external decoders.
+- Community row of a server: ON and USE RADIMCOM SETTINGS.
+- Setup: the MQTT broker (off) and the files for a Raspberry Pi (on) are optional; unticked at an upgrade they are removed.
 CELLS (new decoder)
 - DECODERS > UTILITY > CELLS: the GSM, LTE and NB-IoT cells around, from what the base stations broadcast to every phone
   (no calls, no data of users). GSM: operator, LAC, cell id, BSIC, neighbours. LTE: cell id (PCI), width, antennas; the

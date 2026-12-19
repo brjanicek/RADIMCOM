@@ -32,8 +32,8 @@ LIST_PORT = 1233
 _lock = threading.Lock()
 _wait = {}              # prefix of a Pi -> {"ev", "cmd", "res"} of the command that waits for its answer (1.4.10 managers)
 _cmd_lock = threading.Lock()    # one command at a time: the answer says only the action and the dongle
-_jobs = {}
-_gen, _gen_lock = {}, threading.Lock()              # server address -> state of the last switching on / off (for the POWER dialog)
+_jobs = {}              # server address -> state of the last switching on / off (for the POWER dialog)
+_gen, _gen_lock = {}, threading.Lock()      # server address -> number of the last key press (an older job stops)
 CMD_WAIT_S = 6          # shorter than the 8 s rtltcp._via_mqtt waits for us
 _pis = {}               # host name (from the topic) -> {ip, port, host, version, dongles, last_seen}
 
@@ -260,11 +260,16 @@ def _restart_job(host, cfg, gen):
         return
     if down:
         time.sleep(cfg["delay_s"])
-        if _switch(host, gen, cfg["topic"], cfg["off"]) != "sent":
+        res = _switch(host, gen, cfg["topic"], cfg["off"])
+        if res == "failed":
+            _job(host, state="error", msg="no MQTT connection: the Pi has halted, press SHUT DOWN and then SWITCH ON")
+        if res != "sent":
             return
         time.sleep(5)
-        if _switch(host, gen, cfg["topic"], cfg["on"]) != "sent":
+        res = _switch(host, gen, cfg["topic"], cfg["on"])
+        if res == "failed":
             _job(host, state="error", msg="no MQTT connection: the socket is OFF, press SWITCH ON again")
+        if res != "sent":                       # cancelled: the newer key press reports its own state
             return
     _on_job(host, gen)
 
@@ -298,6 +303,7 @@ def _power_api(app):
             return rtltcp.split_server(str(server))[0]
         except ValueError:
             return ""
+
     @app.route("/api/pimqtt/power", methods=["GET", "POST"])
     def api_pimqtt_power():
         """SETTINGS › REMOTE DONGLES › POWER: switch a Pi on / off (Home Assistant switches the socket through MQTT)."""

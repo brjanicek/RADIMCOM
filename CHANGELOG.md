@@ -48,6 +48,15 @@ Test beta (GitHub branch `1.5beta1`; continues 1.4).
   time).
 - **GRAVES › LIVE waterfall drawn with WebGL2** (the old way stays as the fallback); BUBBLES also at 2 M.
 - **Right click on the passband label** of the spectrum or waterfall saves the tuned channel to the memories.
+- **CW TX: even gaps.** The keying is prepared ahead and written to the sound card in larger blocks, so a busy server no
+  longer breaks marks or stretches gaps. Checked through a virtual audio cable under load at 10 / 20 / 30 WPM: 43 of 43
+  marks, timing error mostly 1–2 ms, at most 10 ms.
+- **CW TX: ready texts.** Keys that put a text into the TX field, with `{CALL}` `{MYCALL}` `{RST}` `{NAME}` `{QTH}` `{LOC}`
+  filled in; up to 8 texts, changed with EDIT….
+- **Click on a CALL in the CW decoder table** fills in HIS CALL, the RST estimated from the SNR and the report in the TX
+  field. Nothing is sent until SEND.
+- **TX MON keeps the silence between the marks** (up to 2.5 s): the gaps of CW were dropped and the Morse sounded wrong. The
+  monitor is about 0.6 s late.
 
 ### ADS-B
 
@@ -101,13 +110,13 @@ Optional and off: nothing is sent before you register, activate the account and 
 
 ### Raspberry Pi server: rtltcp-manager 1.5.2 (by Brano, PR #27, #28, #29)
 
-See [docs/rtltcp-manager.md](docs/rtltcp-manager.md) and [docs/community.md](docs/community.md). Except for the community mode the
-new functions have no page in RADIMCOM yet: they are set over HTTP or MQTT.
+See [docs/rtltcp-manager.md](docs/rtltcp-manager.md) and [docs/community.md](docs/community.md). They are set
+in SETTINGS › REMOTE DONGLES (see PR #32 below), over HTTP or over MQTT.
 
 - **Decoders on the Pi:** a dongle can be given to ADS-B (dump1090-mutability), ISM (rtl_433), radiosondes (rs1729) or AIS
   (rtl_ais) instead of rtl_tcp, or to a SPY Server.
 - **MQTT in the LAN:** the state of the server and its dongles, the messages of its decoders, commands, and Home Assistant
-  discovery, under `radimcom/v1/lan/rtltcp/<host>`. Off until a broker is set.
+  discovery. Off until a broker is set.
 - **Community mode, optional and off by default:** shares what the decoders of the Pi hear with the community MQTT server. Set in
   the new **Community** row of a server in SETTINGS › RTL_TCP SERVER.
 - **System updates of the Pi** (apt) by a helper with fixed actions and a key, off by default: `SYSUPDATE=1` before the install
@@ -147,6 +156,25 @@ See [docs/cod.md](docs/cod.md).
 - A Pi that is switched off does not hold up the maps and pages: a read of the COMPOSITE map waits for it at most 0.5 s.
 - Cost, estimated: a few small MQTT messages per Pi every 30 s and about 1 MB of memory per busy dongle; nothing without a broker
   and with the COD and COM tabs closed. An open page or map asks the Pis every 3–10 s.
+
+### Remote dongles on the PC, built-in MQTT broker, POWER (by Brano, brjanicek, PR #32)
+
+See [docs/remote-dongles.md](docs/remote-dongles.md).
+
+- **REMOTE DONGLES:** dongle profiles (name, note, PPM, gain, what it serves after a boot), start / stop, switching between
+  rtl_tcp, SPY Server and the decoders, system updates and the MQTT settings of a Pi.
+- **SCAN LAN** for servers, with a choice of networks; only when you press it.
+- **SDR SOURCES** shows the state of network dongles (STOPPED, OFFLINE) and takes a server address (**+ SERVER**).
+- **Built-in MQTT broker** (SETTINGS › MQTT, optional at installation): no Mosquitto needed. A user name and a password are
+  required; a client that does not read is disconnected at 8 MiB.
+- **POWER:** switch a Pi on / off through its socket (MQTT, e.g. Home Assistant). The Pi is shut down first and the socket goes
+  off only when it stopped answering; a Pi that does not answer at all only after a confirmation. SWITCH ON during a
+  shutdown starts the Pi again. Tested without a real Pi and socket so far.
+- **Radiosondes without the external decoders:** RS41, DFM and M10 / M20 are then decoded by the built-in demodulators.
+- **Community row of a server:** ON, and USE RADIMCOM SETTINGS (sends the account of SETTINGS › COMMUNITY).
+- **Setup:** the MQTT broker (off) and the files for a Raspberry Pi (on) are optional parts. Unticked at an upgrade, their
+  files are removed.
+- Cost not measured yet. The broker, SCAN LAN and POWER do nothing until they are switched on or pressed.
 
 ### CELLS: GSM, LTE and NB-IoT cells
 
