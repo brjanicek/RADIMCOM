@@ -407,8 +407,8 @@ class RtlSdr:
 
     def close(self):
         if self.dev:
-            self.lib.rtlsdr_close(self.dev)
-            self.dev = None
+            dev, self.dev = self.dev, None      # first: nobody uses the handle again, even when the close fails
+            self.lib.rtlsdr_close(dev)
 
     @staticmethod
     def _check(rc, what):
@@ -2352,10 +2352,18 @@ class Receiver:
                 self.on_status()
             finally:
                 if sdr:
-                    if reader:
-                        sdr.cancel_async()
-                        reader.join(timeout=3)
-                    sdr.close()
+                    # a dongle that fell off the USB can make the driver crash here (OSError: access violation):
+                    # without this the thread ended and the VFO stayed frozen instead of trying again
+                    try:
+                        if reader:
+                            sdr.cancel_async()
+                            reader.join(timeout=3)
+                    except OSError as e:
+                        self._log(f"stopping the dongle failed: {e}")
+                    try:
+                        sdr.close()
+                    except OSError as e:
+                        self._log(f"closing the dongle failed: {e} (if it does not recover: restart RADIMCOM)")
             if failed and not self._stop.is_set():
                 self._failed(failed)                # after close: a USB reset needs the dongle closed
                 self._wake.clear()
