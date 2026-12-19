@@ -35,6 +35,17 @@ class TestUplink(unittest.TestCase):
         self.assertLess(hz, 145_850_000)                  # the uplink is sent lower, the satellite hears it higher
         self.assertAlmostEqual(hz * factor, 145_850_000, delta=1)
 
+    def test_up_mode(self):
+        """The page's "Transmit on": USB / LSB swapped on an inverting transponder only, nothing without an uplink."""
+        mode = ["USB"]
+        d = sattrack.Doppler(None, None, lambda: mode[0], None)
+        d.f_sat, d.span = 145_860_000.0, (145_855_000.0, 145_875_000.0)
+        self.assertIsNone(d.info()["up_mode"])
+        for invert, want in ((True, {"USB": "LSB", "LSB": "USB", "CW": "CW", "FM": "FM"}), (False, {"USB": "USB", "LSB": "LSB"})):
+            d.up = {"lo": 435_100_000.0, "hi": 435_120_000.0, "invert": invert}
+            for mode[0], up in want.items():
+                self.assertEqual(d.info()["up_mode"], up)
+
 
 if __name__ == "__main__":
     unittest.main()

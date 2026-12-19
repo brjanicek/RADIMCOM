@@ -96,10 +96,16 @@ Fixes
 - SATELLITES > TRACK: the rotor could point beside the satellite (the pass was planned with an old azimuth calibration).
 - NEW RC layout: the rotor AZ / EL shows under the S-meter also while a Doppler correction runs.
 - SATELLITES > SETUP: the names in a long list of satellites are no longer cut off.
+- A VFO no longer stays frozen after its RTL-SDR dongle dropped off the USB: it opens the dongle again.
+- MIC TX, DVK and TUNE on an inverting satellite go out in LSB on the right uplink frequency (was USB, 2.9 kHz low).
+- A click on the globes (FT8, WSPR, HFDL) and on the satellite map hits its mark also in a smaller browser window.
 Changes
 - S-meter: the needle moves smoothly, as in a factory radio: up quickly, down slowly, no jumps. All meter layouts, the PWR
   scale and the phone page /m.
-- SATELLITES: Uplink MHz column in the list of transmitters and a "Transmit on" row (the uplink with its Doppler now).
+- SATELLITES > MAP: GLOBE shows the satellites above the Earth at their altitude, FOLLOW turns the globe with the chosen
+  one, ALT draws the low orbits up to 5x higher. MAP is the flat map as before.
+- SATELLITES: Uplink MHz column in the list of transmitters and a "Transmit on" row (the uplink with its Doppler
+  and its mode now); the VFO window shows the mode on the air in red while transmitting on an uplink.
 - SATELLITES: what operators heard in the last 72 hours (reports of status.amsat.org) in PASSES and TRACK. HEARD and
   NOT HEARD send your own public report with your callsign (press twice), during the pass and 30 minutes after it.
 - SATELLITES > SETUP: filters 144, 432 (satellites with a frequency on 2 m / 70 cm) and HEARD; SELECT ALL / DESELECT ALL.

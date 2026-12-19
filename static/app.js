@@ -5256,7 +5256,7 @@ function renderSatTrackLive() {
     <tr><th>Satellite sends</th><td><b>${satMHz(d.f_sat, 6)} MHz</b>${Math.abs(off) >= 1 ? ` <span class="muted">(${satHz(off)} from ${satMHz(d.f_nominal, 6)}, tuned by hand)</span>` : ""}</td></tr>
     <tr><th>VFO tuned to</th><td><b>${satMHz(d.last_set, 6)} MHz</b> · Doppler ${satHz(d.shift)}</td></tr>
     <tr><th>Exact now</th><td>${satMHz(d.f_rx, 6)} MHz${lag != null ? ` <span class="muted">(${satHz(lag)} from the VFO; retuned beyond ±${d.step >= 1000 ? `${d.step / 1000} kHz` : `${d.step} Hz`})</span>` : ""}</td></tr>
-    ${tx ? `<tr><th>Transmit on</th><td><b>${satMHz(tx, 6)} MHz</b> · Doppler ${satHz(tx - d.f_up_sat)} <span class="muted">(the satellite hears ${satMHz(d.f_up_sat, 6)})</span></td></tr>` : ""}
+    ${tx ? `<tr><th>Transmit on</th><td><b>${satMHz(tx, 6)} MHz${d.up_mode ? ` ${escHtml(d.up_mode)}` : ""}</b> · Doppler ${satHz(tx - d.f_up_sat)} <span class="muted">(the satellite hears ${satMHz(d.f_up_sat, 6)})</span></td></tr>` : ""}
     <tr><th>Range rate</th><td>${d.rate != null ? `${d.rate < 0 ? "approaching" : "going away"} ${Math.abs(d.rate).toFixed(2)} km/s` : "–"}${up ? "" : " <span class=\"muted\">(below the horizon)</span>"}</td></tr>
     ${d.eme ? `<tr><th>Own echo</th><td><b>${satHz(d.eme.echo_hz)}</b> <span class="muted">(there and back, twice the shift above; the VFO is corrected only for the way down)</span></td></tr>
     <tr><th>Path loss</th><td><b>${d.eme.loss_db.toFixed(1)} dB</b>${d.range != null ? ` · distance ${Math.round(d.range).toLocaleString()} km, echo after ${(2 * d.range / 299792.458).toFixed(2)} s` : ""}</td></tr>` : ""}
@@ -5736,7 +5736,7 @@ function renderSatMap() {
   // blocks in the look of SETTINGS › RADIMCOM: ON THE MAP over the map | SATELLITE and TRANSMITTERS beside it
   const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
   body.innerHTML = `<div class="satm sat-blk">
-      <div class="sdg-b k-map"><b>ON THE MAP</b>${ico("map")}<div class="satm-chips" id="satMapChips"></div></div>
+      <div class="satm-top"><div class="sdg-b k-map"><b>ON THE MAP</b>${ico("map")}<div class="satm-chips" id="satMapChips"></div></div>${satgBlock(ico("map"))}</div>
       <div class="satm-main">
         <div class="satm-wrap" id="satMapWrap"><canvas id="satMapCanvas"></canvas><div class="satp-tip" id="satMapTip" hidden></div></div>
         <div class="satm-side">
@@ -5747,6 +5747,7 @@ function renderSatMap() {
       <p class="muted small">Footprint: where the satellite is above the horizon. Shaded: night. Ground track of the chosen satellite:
         dashed behind, solid ahead (one orbit). Map: Natural Earth.</p></div>`;
   satMapBase = null;
+  satgKeys();
   if (!satData && !satBusy) {      // for the next pass of the chosen satellite, quietly
     satFetch(`/api/sat/passes?hours=${satHours}`).then((d) => { satData = d; satLoadedAt = Date.now(); }).catch(() => {});
   }
@@ -5876,6 +5877,13 @@ function satMapPoly(g, m, pts, close = true) {
 function satMapDraw() {
   const cv = $("satMapCanvas");
   if (!cv || !satMapData) return;
+  if (satGlobeOn()) {                                // the globe instead of the flat map (satglobe.js)
+    const t = Date.now() / 1000, chosen = satMapData.sats.find((s) => s.norad === satMapSel);
+    satGlobeDraw(t);
+    satMapInfo(chosen, chosen && satMapAtTime(chosen, t), t);
+    return;
+  }
+  satGlobeOff();
   const m = satMapSize(), dpr = window.devicePixelRatio || 1;
   if (!satMapBase || satMapBase.w !== m.w) satMapBase = satMapDrawBase(m);
   if (cv.width !== m.w * dpr) { cv.width = m.w * dpr; cv.height = m.h * dpr; cv.style.width = `${m.w}px`; cv.style.height = `${m.h}px`; }
@@ -5969,19 +5977,19 @@ function satMapInfo(sel, p, now) {
       <tr><th>Distance</th><td>${Math.round(p.range)} km</td></tr>
       <tr><th>Doppler</th><td>${(dop * 145.9 / 1000).toFixed(1)} kHz at 145.9 MHz, ${(dop * 435 / 1000).toFixed(1)} kHz at 435 MHz</td></tr>
       <tr><th>Now</th><td>${event}</td></tr>
-      ${next ? `<tr><th>Next pass</th><td>${next}</td></tr>` : ""}
+      ${next ? `<tr><th>Next pass</th><td class="satm-next">${next}</td></tr>` : ""}
     </table>
     <button class="key small" id="satMapTrack" data-norad="${sel.norad}" title="Open this satellite on the TRACK page (Doppler, rotor)">TRACK</button>`;
 }
 
 $("amsatBody").addEventListener("mousemove", (e) => {
   if (e.target.id !== "satMapCanvas" || !satMapData) return;
-  const r = e.target.getBoundingClientRect(), m = satMapSize(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const r = e.target.getBoundingClientRect(), m = satMapSize(), x = (e.clientX - r.left) / uiScale, y = (e.clientY - r.top) / uiScale;
   const lon = (x / m.w) * 360 - 180, lat = 90 - (y / m.h) * 180, tip = $("satMapTip");
   const near = satMapData.sats.find((s) => s._xy && Math.hypot(s._xy[0] - x, s._xy[1] - y) < 9);
   tip.hidden = false;
   tip.textContent = near ? `${near.name} (click: ground track)` : `${lat.toFixed(1)}°, ${lon.toFixed(1)}° · ${satLocator(lat, lon).slice(0, 4)}`;
-  tip.style.left = `${Math.min(x + 12, r.width - 220)}px`;
+  tip.style.left = `${Math.min(x + 12, m.w - 220)}px`;
   tip.style.top = `${y + 14}px`;
   e.target.style.cursor = near ? "pointer" : "crosshair";
 });
@@ -5995,7 +6003,7 @@ $("amsatBody").addEventListener("click", (e) => {
     return;
   }
   if (e.target.id === "satMapCanvas" && satMapData) {
-    const r = e.target.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / uiScale, y = (e.clientY - r.top) / uiScale;
     const near = satMapData.sats.find((s) => s._xy && Math.hypot(s._xy[0] - x, s._xy[1] - y) < 9);
     if (near) { satMapSel = near.norad; store("satMapSel", satMapSel); renderSatMapChips(); satMapDraw(); }
     return;
@@ -15416,7 +15424,7 @@ function renderVfoDisplaysNow(only) {
         fr.innerHTML = seg7(txt) + freqUnitHtml(unit, !!v.name);
         fr.setAttribute("aria-label", `${fmtMHz(showHz, 6)} MHz`);
       }
-      if (txHere) fr.title = `TX on ${fmtMHz(showHz, 6)} MHz${s.rig_rpt_hz ? ` (${s.rig_tx_what || "repeater input"})` : ""}`;
+      if (txHere) fr.title = `TX on ${fmtMHz(showHz, 6)} MHz${s.rig_rpt_hz && s.rig_tx_mode ? ` ${s.rig_tx_mode}` : ""}${s.rig_rpt_hz ? ` (${s.rig_tx_what || "repeater input"})` : ""}`;
       // red struck-through speaker in the top row: the audio of this VFO is muted by a decoder or by its MUTE key
       const mt = row.querySelector(".mute-tag");
       mt.hidden = !s.audio_muted && !v.mute;
@@ -15506,7 +15514,10 @@ ${netWarn.includes("listen only") ? "SPYSERVER: LISTEN ONLY, another client cont
     const adcv = row.querySelector(".vfo-adcv");
     mode.style.visibility = gain.style.visibility = sql.style.visibility = adcv.style.visibility = s ? "" : "hidden";
     if (s) {
-      mode.textContent = s.dab ? "DAB" : samLabel(s) || s.mode;
+      // while it transmits on an uplink / repeater input: the mode on the air (LSB for USB on an inverting transponder), red
+      const txMode = (s.tx || (ptt && ptt.v === v)) && s.rig_rpt_hz ? s.rig_tx_mode : "";
+      mode.textContent = txMode || (s.dab ? "DAB" : samLabel(s) || s.mode);
+      mode.classList.toggle("txm", !!txMode);
       const smart = s.smart_agc && s.gain !== "auto";
       gain.textContent = s.gain === "auto" ? "AGC" : smart ? `+${gainLabel(s)}` : gainLabel(s);
       if (!hovered(gain)) gain.title = smart ? `AGC+ ${gainLabel(s)}, A/D peak ${s.adc_peak} dBFS${s.adc_clip ? ", clipping" : ""}` : "RF gain";
@@ -15589,7 +15600,7 @@ function renderPttKey() {
   k.classList.toggle("idle", !!why);
   k.setAttribute("aria-disabled", why ? "true" : "false");
   k.title = why ? `PTT: ${why}` : "PTT: hold to transmit (or hold SPACE); releasing it ends the transmission" +
-    (s && s.rig_rpt_hz ? ` — ${s.rig_tx_what || "repeater input"}: TX on ${(s.rig_rpt_hz / 1e6).toFixed(4)} MHz` : "");
+    (s && s.rig_rpt_hz ? ` — ${s.rig_tx_what || "repeater input"}: TX on ${(s.rig_rpt_hz / 1e6).toFixed(4)} MHz${s.rig_tx_mode ? ` ${s.rig_tx_mode}` : ""}` : "");
 }
 
 function pttSend(v, on) {

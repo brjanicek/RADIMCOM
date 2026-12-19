@@ -567,6 +567,11 @@ def uplink_sat(f_sat, down_lo, up_lo, up_hi, invert):
 
 # ---------- Doppler correction of the receive frequency ----------
 
+def uplink_mode(mode, invert):
+    """The mode to transmit in for a downlink heard in `mode`: USB / LSB swapped when the transponder inverts."""
+    return {"USB": "LSB", "LSB": "USB"}.get(mode, mode) if invert else mode
+
+
 class Doppler:
     """Keeps the VFO on the downlink of a satellite: received = sent x (1 - range rate / c).
     Tuning the VFO by hand moves the frequency within the transponder (it is taken back to the satellite frame and kept).
@@ -628,14 +633,16 @@ class Doppler:
 
     def info(self):
         try:
-            step = self.STEP_HZ.get(self.get_mode(), self.STEP_FINE_HZ)
+            mode = self.get_mode()
         except Exception:
-            step = self.STEP_FINE_HZ
+            mode = None
+        step = self.STEP_HZ.get(mode, self.STEP_FINE_HZ)
         with self.lock:
             u = self.up
             f_up = uplink_sat(self.f_sat, self.span[0], u["lo"], u.get("hi"), u.get("invert")) if u and self.f_sat is not None else None
             return {"on": self.on, "step": step, "norad": self.norad, "name": self.name, "label": self.label, "uuid": self.uuid,
-                    "f_nominal": self.f_nominal, "f_sat": self.f_sat, "f_up_sat": f_up, "span": list(self.span), "last_set": self.last_set,
+                    "f_nominal": self.f_nominal, "f_sat": self.f_sat, "f_up_sat": f_up,
+                    "up_mode": uplink_mode(mode, u.get("invert")) if f_up else None, "span": list(self.span), "last_set": self.last_set,
                     "error": self.error, "stopped": self.stopped, **self.now}
 
     def uplink(self):

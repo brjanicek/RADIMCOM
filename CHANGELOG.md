@@ -11,6 +11,15 @@ Test beta (GitHub branch `1.5beta2`; continues 1.5beta1).
 - **NEW RC layout: the rotor AZ / EL was missing in the display under the S-meter** while a Doppler correction ran: the
   satellite block, which this layout does not show, held its place.
 - **SATELLITES › SETUP: the names in a long list of satellites were cut off** at the bottom; the list scrolls now.
+- **A VFO stayed frozen after its RTL-SDR dongle dropped off the USB.** The driver could crash while the lost dongle was being
+  closed, and the receiver then never tried again. It now logs this and opens the dongle again after 5 seconds. Checked with a
+  simulated crash, not yet with a real dropout.
+- **MIC TX, DVK and TUNE on an inverting satellite went out wrong.** With the VFO in USB the radio was tuned for an LSB uplink, but
+  the voice was not turned over for it: USB went out, 2.9 kHz low. It is LSB on the right frequency now. The microphone
+  of the radio itself was not affected. The voice (DVK) was received as correct LSB on another
+  VFO, TUNE is checked with a simulated radio only; no contact over a satellite yet.
+- **A click on the globes (FT8, WSPR, HFDL) and on the satellite map missed its mark** in a browser window narrower than
+  1920 px, where the page is drawn smaller.
 
 ### Changes
 
@@ -19,8 +28,16 @@ Test beta (GitHub branch `1.5beta2`; continues 1.5beta1).
   value (16 a second). S3 → S9 takes 0.23 s (was 0.07 s), S9 → S3 0.9 s (was 0.5 s). All meter layouts, the PWR scale while
   transmitting and the phone page `/m`; the S and dBFS reading is not changed. Cost: nothing measurable (main thread of the
   page 27.6 %, 28.1 % before), nothing on the server.
+- **SATELLITES › MAP: the globe.** **GLOBE** in the new VIEW block shows the satellites above the Earth at their altitude in true
+  scale, each with a line down to the point below it and its footprint; the chosen one with its orbit (dashed behind, solid
+  ahead) and the line of sight from the station while it is above the horizon. What is behind the Earth is hidden. **FOLLOW**
+  turns the globe with the chosen satellite, until you drag it. **ALT** raises the low orbits up to ×5 in the drawing only. Zoomed out,
+  the geostationary orbit (QO-100) fits in; out of the picture it and the Moon are an arrow at the edge. **MAP** is the
+  flat map as before. Cost: nothing on the server; the page 2.1 ms a second with 19 satellites, the same as the flat map
+  (0.2 % of one core), about 11 MB of graphics memory (estimate) once the globe has been opened.
 - **SATELLITES: the uplink.** An **Uplink MHz** column in the list of transmitters (for a satellite that has one) and a
-  **Transmit on** row while the correction runs: the frequency to transmit on now, with its Doppler.
+  **Transmit on** row while the correction runs: the frequency and mode to transmit on now, with its Doppler.
+  While transmitting on an uplink the VFO window shows the mode on the air in red (LSB for a VFO in USB on an inverting transponder).
 - **SATELLITES: what operators really hear, from [AMSAT](https://status.amsat.org/).** PASSES has an **AMSAT** column (a dot and how
   long ago somebody heard the satellite) and the PASS block, also on TRACK, the number of reports of the last 72 hours and the
   last 30 of them. **HEARD** and **NOT HEARD** send your own report with the callsign and the locator of SETTINGS › STATION,

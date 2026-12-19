@@ -168,6 +168,7 @@ class RigFollow:
         self.tx_req = False               # the page holds PTT (from the first press to the release)
         self.voice = False                # MIC TX armed (mictx.py): USB / LSB / FM go to the radio as VOICE_MAP
         self.cw_tx = False                # CW TX armed (cwtx.py): CW / USB go to the radio as CW_TX_MAP
+        self.tx_mode = None               # the VFO mode on the air of this transmission (air_mode)
         self.rpt_tx = None                # the repeater input of the transmission now (None = simplex)
         self.back_hz = None               # after a repeater TX: the output the radio must be back on (checked by reads)
         self.notified = (False, None)     # (transmitting, TX band) last reported by on_change
@@ -370,6 +371,11 @@ class RigFollow:
         rpt = repeater_tx(hz, mode, self.cfg)
         return (rpt[0], mode, "repeater input") if rpt else None
 
+    def air_mode(self):
+        """The VFO mode the radio transmits in: while PTT is held the one it was keyed with (LSB for a VFO in USB on an
+        inverting transponder: the voice is turned over for it, mictx.py), else the VFO's."""
+        return self.tx_mode if self.tx_req and self.tx_mode else self.get_vfo()[1]
+
     def follow(self):
         hz, mode, digital = self.get_vfo()
         want_hz, want_mode = self.radio_target(hz, mode, digital)
@@ -475,6 +481,7 @@ class RigFollow:
                     rig.split(False)      # the radio transmits on the frequency it shows (satellite split: later)
                     tt = self.tx_target()
                     self.rpt_tx = tt[0] if tt else None
+                    self.tx_mode = tt[1] if tt else self.get_vfo()[1]
                     if tt:                # to the uplink / repeater input now: on the air the radio takes no CAT tuning
                         to, tx_mode = self.radio_target(tt[0], tt[1], self.get_vfo()[2])
                         sent_hz, sent_mode = self.sent

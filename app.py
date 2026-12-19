@@ -557,6 +557,7 @@ def rig_tx_state(d):
     tt = rf.tx_target()
     d["rig_rpt_hz"] = tt[0] if tt else None     # PTT goes to this repeater input / satellite uplink (rigfollow.tx_target)
     d["rig_tx_what"] = tt[2] if tt else ""
+    d["rig_tx_mode"] = (rf.air_mode() if on else tt[1]) if tt else ""   # LSB for USB on an inverting transponder
     d["rig_swr_fault"] = rf.swr_fault             # HIGH SWR ended TX: the message under the clock (txmeter.js)
     if rf.ptt_here():
         d.update(rig_ptt=True, tx=bool(d.get("tx")) or on, can_tx=on or not why)

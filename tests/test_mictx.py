@@ -364,6 +364,71 @@ class TestFlow(Base):
         self.assertFalse(mic.armed or mic.tuning)
         self.assertTrue(self.streams[0].closed)
 
+    def satellite(self, mode, inverting=True):
+        """MIC TX's fake station on a linear satellite: downlink 435.850 in `mode`, uplink 145.900."""
+        f, mic = self.make(mode, 435_850_000.0)
+        f.get_uplink = lambda: (145_900_000, inverting)
+        return f, mic
+
+    def sent_tone(self, mic, hz=1000):
+        """The voice (a tone of hz) through MIC TX: (level at hz, level at SHIFT - hz) of what goes to the card."""
+        x = tone(hz, 16000, amp=0.3)
+        for i in range(0, len(x), 800):
+            pcm = (x[i:i + 800] * 32767 / mictx.HEADROOM).astype("<i2").tobytes()
+            self.assertTrue(mic.audio(pcm, 16000)["on_air"])
+        out = np.concatenate(self.streams[-1].out)
+        out = out[len(out) // 2:]
+        return level_db(out, hz, 48000), level_db(out, SHIFT - hz, 48000)
+
+    def test_inverting_satellite_voice(self):
+        """VFO in USB on an inverting transponder: the uplink is LSB = the radio in DIG SHIFT lower AND the voice turned
+        over, also when the correction ends or the VFO's mode changes during the transmission; then USB again."""
+        f, mic = self.satellite("USB")
+        mic.arm(True)
+        self.run_steps(f)
+        self.assertEqual(self.radio.hz, 435_850_000)
+        f.ptt(True)
+        self.assertEqual((self.radio.hz, self.radio.mode), (145_900_000 - SHIFT, rig897.MODES["DIG"]))
+        self.assertEqual(f.air_mode(), "LSB")
+        f.get_uplink = lambda: None
+        straight, turned = self.sent_tone(mic)
+        self.assertEqual(mic.session["mode"], "LSB")              # TX MON turns it back by this
+        self.assertGreater(turned, straight + 30)
+        f.ptt(False)
+        mic.release()
+        self.assertEqual(f.air_mode(), "USB")
+        self.run_steps(f)
+        self.assertEqual((self.radio.hz, self.radio.mode), (435_850_000, rig897.MODES["DIG"]))
+
+    def test_satellite_voice_other_cases(self):
+        """VFO in LSB, inverting: the uplink is USB, not shifted, not turned over. VFO in USB, not inverting: USB."""
+        for mode, inverting in (("LSB", True), ("USB", False)):
+            f, mic = self.satellite(mode, inverting)
+            mic.arm(True)
+            self.run_steps(f)
+            f.ptt(True)
+            self.assertEqual((self.radio.hz, self.radio.mode), (145_900_000, rig897.MODES["DIG"]))
+            straight, turned = self.sent_tone(mic)
+            self.assertGreater(straight, turned + 30)
+            f.ptt(False)
+            mic.arm(False)
+            f.close()
+
+    def test_inverting_satellite_tune(self):
+        """TUNE on an inverting transponder: the 1 kHz tone is turned over too."""
+        f, mic = self.satellite("USB")
+        mic.tune(True)
+        self.run_steps(f)
+        f.ptt(True)
+        end = time.time() + 5
+        while sum(len(b) for b in self.streams[0].out) < 24000 and time.time() < end:
+            time.sleep(0.02)
+        mic.tune(False)
+        f.ptt(False)
+        out = np.concatenate(self.streams[0].out)
+        out = out[len(out) // 2:]
+        self.assertGreater(level_db(out, SHIFT - 1000, 48000), level_db(out, 1000, 48000) + 30)
+
     def test_listen(self):
         """TEST with listening: "mon" = the voice as a receiver in the chosen mode hears it (LSB: turned over and
         back, so the tone is where it was)."""

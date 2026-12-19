@@ -6049,7 +6049,8 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 /* MIC TX (static/mictx.js): the settings block (sliders, the voice band dragged in the spectrum) and the bubble of the voice going out (red: transmitting) */
 #rigPpm { width: 66px; }
 .rig-form input.rig-khz { width: 72px; }
-/* the VFO window while it transmits: the TX frequency in red (app.js renderVfoDisplaysNow) */
+/* the VFO window while it transmits: the TX frequency and, on an uplink / repeater input, its mode in red (app.js renderVfoDisplaysNow) */
+.vfo-row .vfo-anns .ann.vfo-mode.txm { color: var(--red); text-shadow: 0 0 5px rgba(255, 75, 62, .6); }
 .vfo-row .freq.txf .on, .vfo-row .freq.txf svg:nth-last-of-type(-n+3) .on { fill: var(--red); filter: drop-shadow(0 0 4px rgba(255, 75, 62, .6)); }
 .mic-sl { display: grid; grid-template-columns: max-content minmax(0, 1fr) 54px; gap: 2px 8px; align-items: center; font-size: 12px; }
 .mic-sl input[type=range] { width: 100%; min-width: 0; margin: 0; }
