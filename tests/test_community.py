@@ -83,10 +83,13 @@ class Message(Base):
         self.assertIsNone(cm.vfo_row("A", {**VFO, "mode": "DSD"})["mode"])
 
     def test_satellite_and_stopped_vfo(self):
-        row = cm.vfo_row("A", {**VFO, "trsp_sat": "ISS"})
-        self.assertTrue(row["on"])
-        self.assertFalse({"freq_hz", "mode", "decoders", "s_dbfs"} & set(row))
-        self.assertNotIn("ISS", json.dumps(row))
+        sat = {**VFO, "trsp_sat": "ISS", "trsp_hz": 145800000, "tune_hz": 145803210.0}
+        row = cm.vfo_row("A", sat)
+        self.assertEqual((row["on"], row["sat"], row["freq_hz"], row["mode"]), (True, "ISS", 145800000, "FM"))
+        self.assertFalse({"decoders", "s_dbfs", "bw_hz", "gain", "squelch_db"} & set(row))
+        self.assertEqual(cm.signature([row]), cm.signature([cm.vfo_row("A", {**sat, "tune_hz": 145796800.0})]))     # Doppler: no change
+        self.assertIsNone(cm.vfo_row("A", {**sat, "mode": "DSD"})["mode"])
+        self.assertNotIn("sat", cm.vfo_row("A", VFO))
         self.assertEqual(cm.vfo_row("A", None), {"vfo": "A", "on": False})
         self.assertEqual(cm.vfo_row("A", {"status": "running"})["on"], True)            # an unusual state must not fail
 

@@ -253,7 +253,7 @@ function renderCmtyDet() {
     if (d.pi) f.append(cmtyEl("span", "", !cmtyDevUp(d) ? "offline" : v.on ? "running" : "off"));
     else f.append(cmtyEl("strong", "", v.freq_hz ? fmtMHz(v.freq_hz, 4) : "—"), cmtyEl("span", "", !v.on ? "off" : !v.freq_hz ? "not shared" : [v.mode, v.bw_hz && v.mode ? fmtBw(v.bw_hz) : ""].filter(Boolean).join(" · ")));
     const k = cmtyEl("div", "mqtt-kv");
-    const g = !v.freq_hz ? [["Antenna", v.ant ? cmtyAntText(v.ant) : ""], ["Decoder", cmtyDecs(v.decoders)]] : [["Antenna", v.ant ? cmtyAntText(v.ant) + (v.ant.rotor ? " · rotor" : "") : "—"], ["Decoder", cmtyDecs(v.decoders) || "—"],
+    const g = v.sat || !v.freq_hz ? [["Satellite", v.sat], ["Antenna", v.ant ? cmtyAntText(v.ant) : ""], ["Decoder", cmtyDecs(v.decoders)]] : [["Antenna", v.ant ? cmtyAntText(v.ant) + (v.ant.rotor ? " · rotor" : "") : "—"], ["Decoder", cmtyDecs(v.decoders) || "—"],
       ["Gain", cmtyGain(v.gain) || "—"], ["Squelch", v.squelch_db == null ? "off" : `${v.squelch_db} dB`], ["Signal", v.s_dbfs == null ? "—" : `${v.s_dbfs} dBFS`]];
     cmtyKv(k, g);
     c.append(t, f, k);
@@ -314,7 +314,7 @@ async function cmtyTake(u, v) {
   const oF = opt("Frequency", true, `${fmtMHz(v.freq_hz, 6)} MHz`);
   const oM = opt("Mode, filter", true, modeOk ? [v.mode, v.bw_hz ? fmtBw(v.bw_hz) : ""].filter(Boolean).join(", ") : "not shared", modeOk);
   const oD = opt("Decoder", true, dec ? CMTY_DEC[dec] : "none", !!dec);
-  const oS = opt("Squelch", false, v.squelch_db == null ? "off" : `${v.squelch_db} dB (their signal level, not yours)`);
+  const oS = opt("Squelch", false, v.sat ? "not shared" : v.squelch_db == null ? "off" : `${v.squelch_db} dB (their signal level, not yours)`, !v.sat);
   const oG = opt("Gain", false, v.gain ? `${v.gain.mode === "auto" ? "automatic (AGC+)" : cmtyGain(v.gain)} (another receiver: not recommended)` : "not shared", !!v.gain && (v.gain.mode === "auto" || v.gain.db != null));
   const ants = cmtyEl("div", "mqtt-kv"), warn = cmtyEl("div", "cmty-warn"), foot = cmtyEl("div", "cmty-foot"), msg = cmtyEl("span", "note");
   const go = cmtyEl("button", "key small accent", "TAKE OVER"), no = cmtyEl("button", "key small", "CANCEL");
@@ -326,6 +326,7 @@ async function cmtyTake(u, v) {
     cmtyKv(ants, [["Their antenna", v.ant ? cmtyAntText(v.ant) : "not given"], [`My VFO ${to.name}`, a ? cmtyAntText(a) : "no antenna chosen", cov === false ? "err" : ""]]);
     if (oF.checked && far) notes.push(`VFO ${to.name} cannot tune to ${fmtMHz(v.freq_hz, 3)} MHz`);
     else if (cov === false) notes.push(`${fmtMHz(v.freq_hz, 3)} MHz is outside the range of my antenna`);
+    if (oF.checked && v.sat) notes.push(`${v.sat}: the frequency is without Doppler; the correction is in SATELLITES`);
     if (oF.checked && held().length) notes.push(`${held().map((k) => CMTY_MUTE[k] || "DAB").join(", ")} running on VFO ${to.name} will be switched off`);
     if (oD.checked && CMTY_MUTE[dec]) notes.push(`${CMTY_MUTE[dec]} needs the VFO for itself: its audio is muted`);
     warn.replaceChildren(...notes.map((n) => cmtyEl("div", "", `⚠ ${n}`)));

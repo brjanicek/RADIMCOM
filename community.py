@@ -11,8 +11,8 @@ approves), the state of the station shared with the other members, and the membe
     "receive" on (by itself after the activation) → the same two topics of all the members, and the announcement of the admin
 
 Nothing is ever done because of a message. Never sent: the e-mail, names of VFOs, serial numbers and
-addresses of the sources, notes of the antennas, a VFO that follows a satellite (only that it runs). Only the decoders of
-DECODERS are named; CW, RTTY, POCSAG, SSTV, WEFAX, DAB, DSD and satellites never are.
+addresses of the sources, notes of the antennas, the decoders of a VFO that follows a satellite (only the satellite, the mode and
+the frequency without Doppler). Only the decoders of DECODERS are named; CW, RTTY, POCSAG, SSTV, WEFAX, DAB and DSD never are.
 
 The server side is in server/ (API: server/README.md). Settings, password and token: data\\community.json; the page never
 gets the password or the token.
@@ -104,9 +104,10 @@ def vfo_row(name, s):
     row["dev"] = {"type": s.get("driver"), "model": info.get("usb") or info.get("tuner"),
                   "range_hz": [round(x) for x in rng] if rng else None}
     row["ant"] = antenna(s.get("antenna"))
-    if s.get("trsp_sat"):                   # follows a satellite: what it receives is not shared
-        return row
     mode = None if s.get("dab") or s.get("mode") == "DSD" else s.get("mode")     # DAB and DSD are not named
+    if s.get("trsp_sat"):                   # follows a satellite: its name, the mode and the frequency without Doppler (a steady
+        row.update(sat=str(s["trsp_sat"])[:60], freq_hz=s.get("trsp_hz"), mode=mode)      # one: no message at every retune)
+        return row
     gain = s.get("gain")
     auto = gain == "auto" or bool(s.get("smart_agc"))
     row.update(freq_hz=round(s.get("tune_hz") or 0), mode=mode, bw_hz=round((s.get("bandwidth") or {}).get(mode) or 0) or None,

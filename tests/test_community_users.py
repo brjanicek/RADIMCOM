@@ -29,6 +29,10 @@ class Clean(unittest.TestCase):
         v = r["vfos"][0]
         self.assertEqual((v["freq_hz"], v["mode"], v["decoders"], v["ant"]["ranges"]), (145825000, "FM", ["packet"], [[144e6, 146e6]]))
 
+    def test_satellite(self):
+        self.assertEqual(cu.clean_vfo({"vfo": "A", "on": True, "sat": "ISS\n" + "x" * 99, "freq_hz": 145800000, "mode": "FM"})["sat"], "ISS " + "x" * 56)
+        self.assertEqual([cu.clean_vfo({**VFO, "sat": x})["sat"] for x in (None, 5, ["ISS"])], ["", "", ""])
+
     def test_invalid_is_dropped(self):
         for bad in ([], None, {}, {**MSG, "uid": "Eva-0001"}, {**MSG, "ts": "yesterday"}, {**MSG, "ts": 5}, {**MSG, "ts": "2026-12-18T10:00:00"}):
             with self.subTest(bad=bad):

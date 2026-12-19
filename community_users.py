@@ -98,6 +98,7 @@ def clean_vfo(v):
                 "ranges": [b for b in map(band, ranges[:20]) if b] if isinstance(ranges, list) else [],
                 "gain_dbi": num(ant.get("gain_dbi"), -50, 100), "height_m": num(ant.get("height_m"), -100, 9000),
                 "outdoor": ant.get("outdoor") is True, "rotor": ant.get("rotor") is True} if ant else None,
+        "sat": text(v.get("sat"), 60),              # follows this satellite: freq_hz is without Doppler
         "freq_hz": num(v.get("freq_hz"), 1, 3e11), "mode": v.get("mode") if v.get("mode") in MODES else None,
         "bw_hz": num(v.get("bw_hz"), 10, 1e7), "squelch_db": num(v.get("squelch_db"), -120, 0),
         "gain": {"mode": "auto" if gain.get("mode") == "auto" else "manual", "db": num(gain.get("db"), -50, 150)} if gain else None,

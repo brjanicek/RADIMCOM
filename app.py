@@ -574,7 +574,8 @@ def rig_tx_state(d):
 def doppler_trsp():
     """Satellite and transponder shown in blue in the name frame of the VFO while the Doppler correction tunes it."""
     if doppler is not None and doppler.on:
-        return {"trsp_sat": doppler.name, "trsp_name": doppler.label or "Doppler"}
+        return {"trsp_sat": doppler.name, "trsp_name": doppler.label or "Doppler",
+                "trsp_hz": round(doppler.f_sat)}                   # as the satellite sends it, without Doppler (community.py)
     return {"trsp_name": "", "trsp_sat": ""}
 
 
