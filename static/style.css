@@ -937,8 +937,11 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .set-recs { max-width: 1100px; }
 .set-recs .rec-dir { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .set-recs .rec-dir input { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; }
-.sats-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 2px 12px; max-height: 360px; overflow: auto; margin-top: 6px; }
+.sats-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); grid-auto-rows: max-content; gap: 2px 12px; max-height: 360px; overflow: auto; margin-top: 6px; }
 .sats-list label { display: flex; gap: 6px; align-items: baseline; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sats-list label > * { flex: none; } .sats-list label > .muted { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sats-filter #satFilter { flex: 1 1 200px; width: auto; min-width: 0; }
+.sats-bands { display: flex; gap: 4px; }
 .sats-list label.old b { color: var(--amber); }
 .dec-new { color: var(--green); margin-left: 4px; }   /* new decoder message while the SPECTRUM tab is open */
 /* the decoders cover the spectrum and waterfall; those keep running underneath (canvases keep their size) */

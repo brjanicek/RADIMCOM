@@ -33,6 +33,7 @@ All components and how the signals flow between them, from the hardware at the b
 | `recorder.py` | audio recording to MP3 files in `data\recordings` (REC, REC SQ) |
 | `rotor.py` | antenna rotor (K3NG, GS-232): position checks, azimuth calibration, the K3NG 0–450 azimuth |
 | `satellites.py` | SATELLITES tab: the lists of active satellites from amsat.org, cleaned and cached |
+| `amsatstatus.py` | SATELLITES tab: AMSAT status of the satellites (reports of status.amsat.org) and our own report (HEARD / NOT HEARD) |
 | `sattrack.py` | SATELLITES tab: orbital elements from CelesTrak, station location and pass prediction (SGP4), transmitters from SatNOGS DB, Doppler correction |
 | `satplan.py` | SATELLITES tab, TRACK: rotor plan of a pass (normal, overlap, flipped, over the top) and the tracker that follows it |
 | `dsd.py` | DSD mode: runs `lib\dsd-fme\dsd-fme.exe`, feeds it the FM discriminator, plays its voice, follows the calls in its text output |

@@ -1290,6 +1290,9 @@ receiver.spy_server = spyshare.SpyShare(   # SETTINGS › SPYSERVER: this VFO's 
     receiver, cfg, spyshare.default_port(next((i for i, v in enumerate(ALL_VFOS) if VFO and v["name"] == VFO["name"]), 0)),
     lambda: (save_config_later(), hub.event("status", state())), owner=OWNER["name"] if OWNER else None)
 spyshare.register(app, receiver.spy_server, save_config_later)   # /api/spyshare
+if sattrack is not None:
+    import amsatstatus  # noqa: E402
+    amsatstatus.register(app, same_host)  # /api/sat/amsat: AMSAT status of the satellites, HEARD = our report
 import rigfollow  # noqa: E402
 
 
@@ -2884,6 +2887,14 @@ def api_sat_transmitters():
     except (KeyError, ValueError):
         return jsonify({"error": "norad must be a number"}), 400
     return jsonify(sattrack.transmitters(norad, refresh=bool(request.args.get("refresh"))))
+
+
+@app.route("/api/sat/bands")
+def api_sat_bands():
+    """Satellites with a frequency in the 2 m / 70 cm amateur band (band filter of SATELLITES › SETUP)."""
+    if sattrack is None:
+        return jsonify(SGP4_MISSING), 503
+    return jsonify(sattrack.bands())
 
 
 @app.route("/api/sat/doppler", methods=["GET", "POST"])

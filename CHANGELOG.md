@@ -10,6 +10,7 @@ Test beta (GitHub branch `1.5beta2`; continues 1.5beta1).
   the rotor was loaded, and the plan kept the old one. A new calibration now plans the pass again.
 - **NEW RC layout: the rotor AZ / EL was missing in the display under the S-meter** while a Doppler correction ran: the
   satellite block, which this layout does not show, held its place.
+- **SATELLITES › SETUP: the names in a long list of satellites were cut off** at the bottom; the list scrolls now.
 
 ### Changes
 
@@ -20,6 +21,14 @@ Test beta (GitHub branch `1.5beta2`; continues 1.5beta1).
   page 27.6 %, 28.1 % before), nothing on the server.
 - **SATELLITES: the uplink.** An **Uplink MHz** column in the list of transmitters (for a satellite that has one) and a
   **Transmit on** row while the correction runs: the frequency to transmit on now, with its Doppler.
+- **SATELLITES: what operators really hear, from [AMSAT](https://status.amsat.org/).** PASSES has an **AMSAT** column (a dot and how
+  long ago somebody heard the satellite) and the PASS block, also on TRACK, the number of reports of the last 72 hours and the
+  last 30 of them. **HEARD** and **NOT HEARD** send your own report with the callsign and the locator of SETTINGS › STATION,
+  during the pass and 30 minutes after it. A report is public and cannot be deleted, so the key is pressed twice; nothing is
+  ever sent by itself. Cost: one refresh 0.09 s of CPU, at most every 30 minutes and only with the page open; 0.4 MB of memory.
+- **SATELLITES › SETUP: filters 144, 432 and HEARD**: only the satellites with an active downlink or uplink on 2 m / 70 cm
+  (SatNOGS DB), only those heard in the last 72 hours. **SELECT ALL** / **DESELECT ALL** tick or untick the satellites shown.
+  Cost: one request of 7 kB (3 ms) when a band filter is on.
 - **COMMUNITY: a VFO that follows a satellite** now shows the members the satellite, the mode and the frequency without Doppler
   (before only that it runs); its decoders, gain and signal are not sent. TAKE OVER can take the frequency and the mode. Sent
   only with *Show what my VFOs receive* on, as for the other VFOs.

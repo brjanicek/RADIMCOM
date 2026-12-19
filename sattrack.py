@@ -489,37 +489,61 @@ def _tx_download():
     return keep
 
 
+def _tx_load(refresh=False):
+    """Brings _tx up to date (download when older than TX_MAX_AGE_S); call with _lock held. -> time of the data or None"""
+    try:
+        mtime = os.path.getmtime(TX_PATH)
+    except OSError:
+        mtime = None
+    stale = mtime is None or time.time() - mtime > TX_MAX_AGE_S
+    if refresh or (stale and time.time() - _tx["last_try"] > TLE_RETRY_S):
+        _tx["last_try"] = time.time()
+        try:
+            keep = _tx_download()
+            tmp = f"{TX_PATH}.{os.getpid()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(keep, f, separators=(",", ":"))
+            os.replace(tmp, TX_PATH)
+            mtime, _tx["error"] = os.path.getmtime(TX_PATH), ""
+        except (OSError, ValueError) as e:
+            _tx["error"] = str(getattr(e, "reason", e))
+    if mtime is not None and _tx["mtime"] != mtime:
+        try:
+            with open(TX_PATH, encoding="utf-8") as f:
+                rows = json.load(f)
+        except (OSError, ValueError):
+            rows = []
+        by = {}
+        for t in rows:
+            by.setdefault(t["norad_cat_id"], []).append(t)
+        _tx.update(mtime=mtime, by_norad=by)
+    return mtime
+
+
+# band filter of SETUP: key -> amateur band (Hz)
+TX_BANDS = {"144": (144e6, 146e6), "432": (430e6, 440e6)}
+
+
+def bands():
+    """Satellites with an active downlink or uplink in the 2 m / 70 cm amateur band (the Moon counts for both: EME).
+    -> {"bands": {norad: ["144", "432"]}, "fetched": unix time or None, "error": text of the last failed download}"""
+    with _lock:
+        mtime = _tx_load()
+        out = {moon.MOON_ID: list(TX_BANDS)}
+        for norad, rows in _tx["by_norad"].items():
+            freqs = [f for t in rows for f in (t["downlink_low"], t["uplink_low"]) if f]
+            hit = [k for k, (lo, hi) in TX_BANDS.items() if any(lo <= f <= hi for f in freqs)]
+            if hit:
+                out[norad] = hit
+        return {"bands": out, "fetched": mtime, "error": _tx["error"]}
+
+
 def transmitters(norad, refresh=False):
     """Active transmitters of a satellite with a downlink, transponders and transceivers first.
     -> {"transmitters": [...], "fetched": unix time or None, "error": text of the last failed download}"""
     with _lock:
-        try:
-            mtime = os.path.getmtime(TX_PATH)
-        except OSError:
-            mtime = None
-        stale = mtime is None or time.time() - mtime > TX_MAX_AGE_S
-        if refresh or (stale and time.time() - _tx["last_try"] > TLE_RETRY_S):
-            _tx["last_try"] = time.time()
-            try:
-                keep = _tx_download()
-                tmp = f"{TX_PATH}.{os.getpid()}.tmp"
-                with open(tmp, "w", encoding="utf-8") as f:
-                    json.dump(keep, f, separators=(",", ":"))
-                os.replace(tmp, TX_PATH)
-                mtime, _tx["error"] = os.path.getmtime(TX_PATH), ""
-            except (OSError, ValueError) as e:
-                _tx["error"] = str(getattr(e, "reason", e))
-        if mtime is not None and _tx["mtime"] != mtime:
-            try:
-                with open(TX_PATH, encoding="utf-8") as f:
-                    rows = json.load(f)
-            except (OSError, ValueError):
-                rows = []
-            by = {}
-            for t in rows:
-                by.setdefault(t["norad_cat_id"], []).append(t)
-            _tx.update(mtime=mtime, by_norad=by)
-        order = {"Transponder": 0, "Transceiver": 1, "Transmitter": 2}
+        mtime = _tx_load(refresh)
+        order ={"Transponder": 0, "Transceiver": 1, "Transmitter": 2}
         rows = sorted(_tx["by_norad"].get(int(norad), []), key=lambda t: (order.get(t["type"], 3), t["downlink_low"]))
         return {"transmitters": [dict(t, rx_mode=rx_mode(t["mode"])) for t in rows],
                 "fetched": mtime, "error": _tx["error"]}

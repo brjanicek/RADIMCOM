@@ -14,7 +14,7 @@ and the rotor work on one VFO each and go on with the page closed.
 | **PASSES** | Timeline of the passes of the chosen satellites over the next 12, 24 or 48 hours, and a list of them. A click on a pass shows its track on a polar plot, the elevation over time, the nearest distance, the Doppler shift at 145.9 and 435 MHz, the position now while it is on, and the transmitters of the satellite. |
 | **MAP** | World map (Natural Earth, works offline) with the satellites switched on by the keys above it (up to 20): each with its footprint (yellow while it is above our horizon), the night side and the station. A click on a key or a dot chooses the satellite whose ground track is drawn (half an orbit behind, one ahead); beside the map are its position, altitude, azimuth and elevation from here, distance, Doppler shift, the next pass and its transmitters, and **TRACK** opens it on the TRACK page. Moves every second. |
 | **TRACK** | Doppler correction and the rotor for one satellite of the timeline, below. |
-| **SETUP** | The station location (shown here; it is set in **SETTINGS › STATION**: locator or latitude and longitude, CHOOSE ON MAP, altitude; **LOCATION…** opens it), the lowest highest-elevation of a pass shown, and the satellites on the timeline, chosen in tabs by CelesTrak group: Amateur Radio, Weather, CubeSats, Space & Earth Science, Galileo, GLONASS operational, GPS operational, Iridium NEXT (and Chosen). **SELECT ACTIVE** ticks the satellites of the AMSAT lists LINEAR, FM, IMAGE and MISC (matched by name; it lists those not in the orbital elements), **CLEAR** unticks all. |
+| **SETUP** | The station location (shown here; it is set in **SETTINGS › STATION**: locator or latitude and longitude, CHOOSE ON MAP, altitude; **LOCATION…** opens it), the lowest highest-elevation of a pass shown, and the satellites on the timeline, chosen in tabs by CelesTrak group: Amateur Radio, Weather, CubeSats, Space & Earth Science, Galileo, GLONASS operational, GPS operational, Iridium NEXT (and Chosen). **SELECT ACTIVE** ticks the satellites of the AMSAT lists LINEAR, FM, IMAGE and MISC (matched by name; it lists those not in the orbital elements), **CLEAR** unticks all. The filters **144** and **432** show only the satellites with an active downlink or uplink in 144–146 / 430–440 MHz (both on: in either band), **HEARD** only those heard in the last 72 hours ([AMSAT status](#amsat-status)); **SELECT ALL** / **DESELECT ALL** tick or untick the satellites shown. |
 | **SUN NOISE** | G/T of the station measured on the Sun with the rotor, see [Sun noise](#sun-noise-gt). |
 | **LINEAR**, **FM**, **IMAGE**, **MISC** | Lists of active satellites from [AMSAT](https://www.amsat.org/), kept for 12 hours in `data\satellites.json`. |
 
@@ -32,8 +32,23 @@ Downloaded data (internet needed only for the download; the last copy is used of
 |---|---|---|
 | `sat_tle.txt`, `sat_groups.json` | orbital elements of the 8 CelesTrak groups above | once a day; elements older than 7 days are marked, older than 14 need a confirmation for tracking |
 | `sat_transmitters.json` | [SatNOGS DB](https://db.satnogs.org/): downlinks, modes, transponders | once a week |
+| `amsat_status.json` | [AMSAT](https://status.amsat.org/): reports of the last 72 hours | every 30 minutes while the tab is open |
 | `sat_setup.json` | the lowest elevation of a pass and the choice of satellites | saved by SETUP |
 | `location.json` | the station location (locator, latitude, longitude, altitude) | saved by SETTINGS › STATION |
+
+## AMSAT status
+
+What operators heard from the satellites in the last 72 hours, from the reports at [status.amsat.org](https://status.amsat.org/)
+(CC BY 4.0). The dot: blue = heard, yellow = telemetry only, red = not heard, violet = conflicting reports (at least as many did
+not hear it). PASSES shows it in the **AMSAT** column with the time since it was last heard; the PASS block of PASSES and TRACK
+has the counts and the last 30 reports (times in UTC).
+
+**HEARD** and **NOT HEARD** send your own report: the satellite and mode (chosen beside the keys when it has more of them), the
+time, the callsign and the locator of **SETTINGS › STATION**. They work during the pass and 30 minutes after it (then with the time
+of LOS). The first press shows the time to be sent, the second one within 5 seconds sends it. A report is public and cannot be
+deleted; another one for the same satellite and mode in the same quarter of an hour replaces it. Nothing is sent by itself.
+
+About half of the AMSAT list has no NORAD number and is matched by name; a satellite that is not found has no status and no keys.
 
 ## Doppler correction (TRACK)
 

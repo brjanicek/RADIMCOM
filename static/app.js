@@ -4755,6 +4755,9 @@ let satHours = Number(recall("satHours")) || 24;
 let satData = null;        // /api/sat/passes
 let satSetupData = null;   // /api/sat/setup
 let satGroup = recall("satGroup") || "amateur";     // tab of the satellite choice in SETUP
+const satBandSel = new Set((recall("satBandSel") || "").split(" ").filter(Boolean));    // filter there: "144", "432", "heard"
+let satBands = null;       // {norad: ["144", "432"]} of /api/sat/bands
+let satBandsBusy = false;
 let satSel = null;         // chosen pass {norad, aos, los}
 let satDetail = null;      // /api/sat/pass of the chosen pass
 let satLoadedAt = 0;
@@ -4881,7 +4884,7 @@ function renderSatList() {
   if (!list) return;
   const now = Date.now() / 1000;
   const rows = satData.passes.filter((p) => p.los > now).slice(0, 60);
-  list.innerHTML = `<thead><tr><th>Satellite</th><th>AOS</th><th>LOS</th><th>Time</th><th>Max</th><th>Azimuth</th></tr></thead><tbody>`
+  list.innerHTML = `<thead><tr><th>Satellite</th><th>AOS</th><th>LOS</th><th>Time</th><th>Max</th><th>Azimuth</th><th title="Last heard by somebody, from the reports at status.amsat.org">AMSAT</th></tr></thead><tbody>`
     + rows.map((p) => {
       const sel = satSel && satSel.norad === p.norad && Math.abs(satSel.aos - p.aos) < 1;
       const on = p.aos <= now;
@@ -4889,8 +4892,9 @@ function renderSatList() {
         + `<td><span class="dot ${satElClass(p.max_el)}"></span>${escHtml(satShort(p.name))}</td>`
         + `<td>${satDay(p.aos)} ${satTime(p.aos)}<br><span class="muted">${on ? "in progress" : satUntil(p.aos)}</span></td>`
         + `<td>${satTime(p.los)}</td><td>${satDur(p.los - p.aos)}</td><td>${p.max_el}°</td>`
-        + `<td>${Math.round(p.aos_az)}° → ${Math.round(p.los_az)}°</td></tr>`;
+        + `<td>${Math.round(p.aos_az)}° → ${Math.round(p.los_az)}°</td><td data-amst="${p.norad}" data-amst-age></td></tr>`;
     }).join("") + "</tbody>";
+  amstApply();
   if (!rows.length) list.innerHTML = `<tbody><tr><td class="muted">No pass above ${satData.setup.min_el}° in the next ${satData.hours} hours.</td></tr></tbody>`;
 }
 
@@ -4984,7 +4988,8 @@ function renderSatDetail() {
     ${track ? "" : `<button class="key small" id="satDetailTrack" data-norad="${d.norad}" title="Open this satellite on the TRACK page (Doppler, rotor); a double click on the pass also turns TRACK on">TRACK</button>`}</div>
     <div class="satp-dbody satt-plots">${polar}<table class="satp-facts satt-facts">${rows1}${rows2}</table></div>
     ${track ? `<p class="muted small" id="satPolarNote">Red cross: the antenna now. A click on the polar plot turns the antenna there (not while TRACK moves the rotor).</p>`
-    : `<h4 class="satp-h">Transmitters</h4><div id="satDetailTx"></div>`}`;
+    : ""}<div id="amstBox"></div>${track ? "" : `<h4 class="satp-h">Transmitters</h4><div id="satDetailTx"></div>`}`;
+  amstBox();
   satTickNow();
   satPolarRotor();
   if (amsatPage !== "track") satTxFill("satDetailTx", d.norad);
@@ -5460,10 +5465,15 @@ function renderSatSetup() {
         <span class="muted small" id="satSelNote"></span></div>
       <div class="sats-tabs" id="satGroupTabs">${[{ key: "chosen", title: "Chosen" }, ...(d.groups || [])].map((g) => `<button class="key small${g.key === satGroup ? " on" : ""}" data-group="${g.key}">${escHtml(g.title)}
         <span class="muted">${g.key === "chosen" ? chosen.size : d.sats.filter((x) => (x.groups || ["amateur"]).includes(g.key)).length}</span></button>`).join("")}</div>
-      <input id="satFilter" placeholder="Filter by name or NORAD number" size="30">
+      <div class="sats-row sats-filter"><input id="satFilter" placeholder="Filter by name or NORAD number" size="30">
+        <span class="sats-bands">${[["144", "2 m (144–146 MHz)"], ["432", "70 cm (430–440 MHz)"]].map(([k, t]) => `<button class="key small${satBandSel.has(k) ? " on" : ""}" data-band="${k}" title="Only satellites with an active downlink or uplink in ${t}, from SatNOGS DB; with 144 and 432 both on: in either of them">${k}</button>`).join("")}<button class="key small${satBandSel.has("heard") ? " on" : ""}" data-band="heard" title="Only satellites that somebody heard in the last 72 hours (reports at status.amsat.org); with 144 / 432: both must fit">HEARD</button></span>
+        <span class="sats-bands"><button class="key small" id="satSelShown" title="Tick all satellites shown below (this tab with the filter); the others stay as they are">SELECT ALL</button>
+          <button class="key small" id="satDeselShown" title="Untick all satellites shown below (this tab with the filter); the others stay as they are">DESELECT ALL</button></span>
+        <span class="muted small" id="satBandNote"></span></div>
       <div class="sats-list" id="satChoice">${[...d.sats].sort((a, b) => (chosen.has(b.norad) - chosen.has(a.norad))
         || satShort(a.name).localeCompare(satShort(b.name), undefined, { numeric: true })).map((x) => `<label class="${x.tle_age_days > 7 ? "old" : ""}" title="${escHtml(`${satShort(x.name)} · ${x.name} · ${x.norad} · ${x.tle_age_days} d`)}" data-groups="${(x.groups || ["amateur"]).join(" ")}"><input type="checkbox" value="${x.norad}"${chosen.has(x.norad) ? " checked" : ""}>
-        <b>${escHtml(satShort(x.name))}</b> <span class="muted">${escHtml(x.name)} · ${x.norad} · ${x.tle_age_days} d</span></label>`).join("")}</div></section></div>`;
+        <span data-amst="${x.norad}"></span><b>${escHtml(satShort(x.name))}</b> <span class="muted">${escHtml(x.name)} · ${x.norad} · ${x.tle_age_days} d</span></label>`).join("")}</div></section></div>`;
+  amstApply();
   satChoiceFilter();
 }
 
@@ -5519,11 +5529,59 @@ async function satSelectActive() {
 /** Shows the satellites of the chosen tab that match the filter; the others stay in the list, hidden (their ticks count). */
 function satChoiceFilter() {
   const q = ($("satFilter")?.value || "").trim().toLowerCase();
+  const bands = [...satBandSel].filter((b) => b !== "heard");
+  if (bands.length && !satBands) satBandsLoad();
+  const byBand = bands.length && satBands;         // the whole list until the bands are here
+  const byHeard = satBandSel.has("heard") && amstData;      // the AMSAT reports (amsatstat.js)
+  let shown = 0;
   for (const l of document.querySelectorAll("#satChoice label")) {
-    const inTab = satGroup === "chosen" ? l.querySelector("input").checked : l.dataset.groups.split(" ").includes(satGroup);
-    l.hidden = !inTab || (!!q && !l.textContent.toLowerCase().includes(q));
+    const i = l.querySelector("input");
+    const inTab = satGroup === "chosen" ? i.checked : l.dataset.groups.split(" ").includes(satGroup);
+    l.hidden = !inTab || (!!q && !l.textContent.toLowerCase().includes(q))
+      || (!!byBand && !(satBands[i.value] || []).some((b) => satBandSel.has(b)))
+      || (!!byHeard && !amstHeard(i.value));
+    if (!l.hidden) shown++;
+  }
+  if (satBandSel.has("heard") && !amstData) {
+    amstLoad();
+    $("satBandNote").textContent = amstError ? `AMSAT status not available: ${amstError}` : "Loading the AMSAT status…";
+  } else if ((byBand || byHeard) && !satBandsBusy) $("satBandNote").textContent = `${shown} shown`;
+}
+
+/** The bands of the satellites (SatNOGS DB), loaded once, when the band filter is first on. */
+async function satBandsLoad() {
+  if (satBandsBusy) return;
+  satBandsBusy = true;
+  const note = (text) => { if ($("satBandNote")) $("satBandNote").textContent = text; };
+  note("Loading the frequencies…");
+  try {
+    const d = await satFetch("/api/sat/bands");
+    if (!d.fetched) throw new Error(d.error || "no data");
+    satBands = d.bands;
+    satBandsBusy = false;
+    note("");
+    if ($("satChoice")) satChoiceFilter();
+  } catch (e) {
+    satBandsBusy = false;
+    for (const k of ["144", "432"]) {      // not stored: the next start of the page tries again
+      satBandSel.delete(k);
+      document.querySelector(`.sats-bands [data-band="${k}"]`)?.classList.remove("on");
+    }
+    if ($("satChoice")) satChoiceFilter();
+    note(`Frequencies not available: ${e.message}`);
   }
 }
+
+$("amsatBody").addEventListener("click", (e) => {
+  const b = e.target.closest(".sats-bands button[data-band]");
+  if (!b) return;
+  const k = b.dataset.band;
+  if (!satBandSel.delete(k)) satBandSel.add(k);
+  b.classList.toggle("on", satBandSel.has(k));
+  store("satBandSel", [...satBandSel].join(" "));
+  $("satBandNote").textContent = "";
+  satChoiceFilter();
+});
 
 $("amsatBody").addEventListener("click", async (e) => {
   const hb = e.target.closest("#satHours button[data-hours]");
@@ -5548,6 +5606,17 @@ $("amsatBody").addEventListener("click", async (e) => {
     return;
   }
   if (e.target.id === "satSelActive") { satSelectActive(); return; }
+  if (e.target.id === "satSelShown" || e.target.id === "satDeselShown") {
+    if (satBandsBusy || (satBandSel.has("heard") && !amstData)) return;      // a filter is on, but the list is not filtered yet
+    const on = e.target.id === "satSelShown";
+    const change = [...document.querySelectorAll("#satChoice label:not([hidden]) input")].filter((i) => i.checked !== on);
+    if (!change.length) return;
+    for (const i of change) i.checked = on;
+    $("satSelNote").textContent = "";
+    satChoiceSave();
+    satChoiceFilter();
+    return;
+  }
   if (e.target.id === "satSelNone") {
     for (const i of document.querySelectorAll("#satChoice input")) i.checked = false;
     $("satSelNote").textContent = "";

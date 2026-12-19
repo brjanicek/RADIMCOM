@@ -87,6 +87,7 @@ that release, for at least three years after it was published. The source packag
 - DNR NR4 (`nrx.py`) is own code after the ideas of libspecbleach (L. Romero, LGPL v2.1, <https://github.com/lucianodato/libspecbleach>); no code of it is used.
 - The SATELLITES tab shows pages of AMSAT (<https://www.amsat.org/>), downloaded by the running program. They belong to AMSAT and are not in the repository or the release packages.
 - The orbital elements for pass prediction (TLE, amateur group) come from CelesTrak (<https://celestrak.org/>), downloaded by the running program once a day into `data\sat_tle.txt`; they are not in the repository or the release packages.
+- The satellite status reports (SATELLITES tab) come from the AMSAT Satellite Status API (<https://status.amsat.org/>; data under CC BY 4.0), downloaded by the running program into `data\amsat_status.json`; they are not part of the package.
 - The list of satellite transmitters (SATELLITES tab, TRACK) comes from SatNOGS DB (<https://db.satnogs.org/>, Libre Space Foundation; data under CC BY-SA 4.0), downloaded by the running program once a week into `data\sat_transmitters.json`; it is not in the repository or the release packages.
 - The PROPAGATION tab (PROP key) shows space weather from the NOAA Space Weather Prediction Center
   (<https://www.swpc.noaa.gov>, public domain), downloaded by the running program into `data\spacewx`, including the
