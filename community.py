@@ -9,7 +9,7 @@ approves), the state of the station shared with the other members, and the membe
       <device> = "radimcom" unless the user chose another name (two PCs with one account); a Raspberry Pi is "Pi-…"
     "connect" off (DISCONNECT in the settings) → no connection, also after a restart; the other choices stay
     "receive" on (by itself after the activation) → the same two topics of all the members, and the announcement of the admin;
-      "recv" (kinds) → their decoded data for COD and the COM map, only while a page asks (community_users.py)
+      "recv" (kinds) → their decoded data for COD and the COM map, only while a page asks (community_dec.py)
 
 Nothing is ever done because of a message. Never sent: the e-mail, names of VFOs, serial numbers and
 addresses of the sources, notes of the antennas, the decoders of a VFO that follows a satellite (only the satellite, the mode and
@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 from urllib.parse import quote, urlsplit
 
 import antennas
+import community_dec
 import community_users
 import location
 import mqtt
@@ -145,7 +146,7 @@ class Community:
         self.wake = threading.Event()
         self.conn = {"status": "off", "error": "", "since": None, "tx": 0, "last": None}
         self.users, self.txn = community_users.Users(), community_users.Rate()
-        self.dec = community_users.Decoded()
+        self.dec = community_dec.Decoded()
         self.sent = None                    # the last message, shown on the page
         self.checked = 0.0
         self.pool = None
@@ -195,7 +196,7 @@ class Community:
             if k in j:
                 new[k] = bool(j[k])
         if "recv" in j:                  # the decoded data of the others shown in COD and on the COM map
-            new["recv"] = [k for k in community_users.KINDS if k in (j["recv"] or [])]
+            new["recv"] = [k for k in community_dec.KINDS if k in (j["recv"] or [])]
         for k, n in (("qth", 60), ("msg", 140)):
             if k in j:
                 new[k] = " ".join(str(j[k] or "").split())[:n]
@@ -423,7 +424,7 @@ class Community:
     def decoded(self, kind, since):
         c, cl = self.cfg, self.client
         if kind not in c["recv"] or not c["receive"] or cl is None or self.conn["status"] != "connected":
-            if kind in community_users.KINDS and kind not in c["recv"]:
+            if kind in community_dec.KINDS and kind not in c["recv"]:
                 self.dec.drop(kind, cl)
             return {"on": False, "n": 0, "msgs": []}
         return self.dec.read(kind, since, cl)

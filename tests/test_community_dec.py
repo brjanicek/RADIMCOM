@@ -1,4 +1,4 @@
-"""The decoded data of the other members (community_users.Decoded): what is taken from a stranger's message, subscribed only while
+"""The decoded data of the other members (community_dec.py): what is taken from a stranger's message, subscribed only while
 a page asks, the own messages dropped. The broker is a fake; no network."""
 import json
 import os
@@ -9,7 +9,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-import community_users as cd  # noqa: E402
+import community_dec as cd  # noqa: E402
 
 TOP = "radimcom/v1/community/"
 NOW = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
