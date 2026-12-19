@@ -58,6 +58,12 @@ class Dec(unittest.TestCase):
         self.get("ism")
         self.assertTrue(self.cl.subs)
 
+    def test_not_listed_member(self):
+        self.get("ism")
+        m = cd.json.loads(envelope("ism", {"model": "X"}))
+        self.assertNotIn("anon", cd.clean_dec(m["uid"], "h", "ism", m))
+        self.assertTrue(cd.clean_dec(m["uid"], "h", "ism", dict(m, listed=False))["anon"])
+
     def test_new_connection(self):
         self.get("sonde")
         other = Client()

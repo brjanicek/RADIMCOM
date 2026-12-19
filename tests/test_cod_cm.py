@@ -28,6 +28,11 @@ s.add([msg("sonde", { serial: "W1", type: "RS41", lat: 48, lon: 17, alt: 100 }, 
 const [w] = s.list(1000000000 + 20);
 assert.deepStrictEqual([s.list(1000000020).length, w.data.type, w.data.temp, w.pts.length], [1, "RS41", -5, 2]);
 
+const u = codCm.store("adsb");
+u.add([{ ...msg("adsb", { ac: [{ icao: "BB" }] }, 0), anon: true }]);
+const who = codCm.member(codCm.chip(), u.list(1000000000)[0]);
+assert.deepStrictEqual([who.short, who.label], ["anonym", "COMMUNITY · anonym"]);
+
 (async () => {
   let reply = { on: true, n: 5, msgs: [msg("ism", { model: "M", id: 1, temperature_C: 3 }, Date.now() / 1000 - 1000000000)] };
   const urls = [], get = async (u) => { urls.push(u); return reply; };

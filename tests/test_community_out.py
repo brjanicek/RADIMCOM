@@ -76,6 +76,40 @@ class Sender(unittest.TestCase):
         self.assertEqual(self.s.hour(), (1, 1.5))
         self.assertEqual([m["data"] for _, m in out], [sonde, {"serial": "W1", "type": "RS41", "freq_hz": 403e6, "frame": 2}])
 
+    def test_whole_again_from_time_to_time(self):
+        """Who starts listening later must get the values that do not change."""
+        d, now = {"model": "X", "id": 1, "temperature_C": 3}, [1000.0]
+        with mock.patch.object(co.time, "monotonic", lambda: now[0]):
+            sent = []
+            for _ in range(145):                      # heard every 50 s for 2 hours, never changes
+                sent += self.s.pick("ism", [[1e9, 433e6, d]])
+                now[0] += 50
+        self.assertEqual((len(sent), sent[-1][2]), (13, d))
+        a = {"icao": "AA", "call": "RYR1", "sq": "1000", "n": 1}
+        with mock.patch.object(co.time, "monotonic", lambda: now[0]):
+            got = []
+            for _ in range(13):                       # an aircraft every 10 s for two minutes
+                got.append(self.s.aircraft(a))
+                now[0] += 10
+        self.assertEqual([i for i, x in enumerate(got) if x and x.get("call") == "RYR1"], [0, 5, 10])
+
+    def test_not_listed_gives_no_position(self):
+        out = []
+        self.s.ask = lambda port, kinds: {"dev": "rtl", "sonde": [[1e9, 403e6, {"serial": "W1", "alt": 100}]]}
+        self.s.poll("Me-0001", "radimcom", ["sonde"], lambda t, p: out.append(co.json.loads(p)), listed=False)
+        self.assertEqual((out[0]["loc"], out[0]["listed"]), ({"prec": "hidden"}, False))
+
+    def test_long_interval(self):
+        """With 120 s between two messages nothing collected may be thrown away."""
+        self.s.server_config(b'{"rates": {"adsb_s": 9999, "sonde_s": 9999}}')
+        self.assertGreater(co.HOLD_S, max(self.s.rates["adsb_s"], self.s.rates["sonde_s"]) + 5)
+        b, now = co.Buffer(Adsb()), [1000.0]
+        with mock.patch.object(co.time, "monotonic", lambda: now[0]):
+            b.take(["sonde"])
+            b.event("sonde", {"serial": "W1", "alt": 100})
+            now[0] += 300
+            self.assertEqual(len(b.take(["sonde"])["sonde"]), 1)
+
     def test_server_rates(self):
         self.s.server_config(b'{"rates": {"adsb_s": 1, "ism_repeat_s": 120}}')
         self.assertEqual((self.s.rates["adsb_s"], self.s.rates["ism_repeat_s"], self.s.rates["sonde_s"]), (5, 120, 5))

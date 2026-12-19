@@ -445,7 +445,7 @@ class Community:
         while cl is self.client:
             try:
                 if self.cfg["send"] and cl.is_connected():
-                    self.out.poll(self.cfg["userid"], cl.community_want[3], self.cfg["send"], publish, self.cfg["ism_cats"])
+                    self.out.poll(self.cfg["userid"], cl.community_want[3], self.cfg["send"], publish, self.cfg["ism_cats"], self.cfg["listed"])
             except Exception as e:              # a bad answer of a VFO must not end the sending
                 self.conn["error"] = f"{type(e).__name__}: {e}"
             time.sleep(5)
@@ -458,7 +458,11 @@ class Community:
             if kind in community_dec.KINDS and kind not in c["recv"]:
                 self.dec.drop(kind, cl)
             return {"on": False, "n": 0, "msgs": []}
-        return self.dec.read(kind, since, cl)
+        d = self.dec.read(kind, since, cl)
+        hidden = self.users.unlisted()          # their Pis send too and do not know the choice
+        if hidden:
+            d["msgs"] = [dict(m, anon=True, loc={"prec": "hidden"}) if m["uid"] in hidden else m for m in d["msgs"]]
+        return d
 
     # ---------- the COMMUNITY tab ----------
 

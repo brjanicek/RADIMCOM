@@ -98,8 +98,9 @@ def clean_dec(uid, host, kind, m):
     if not data:
         return None
     ts = datetime.fromtimestamp(when(m["ts"]), timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    anon = {"anon": True} if m.get("listed") is False else {}
     return {"ts": ts, "uid": uid, "vfo": text(m.get("vfo"), 64) or host, "loc": clean_place(m.get("loc")),
-            "freq_hz": num(m.get("freq_hz"), 1, 3e11), "dec": kind, "data": data}
+            "freq_hz": num(m.get("freq_hz"), 1, 3e11), "dec": kind, "data": data, **anon}
 
 
 class Decoded:

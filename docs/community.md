@@ -90,6 +90,10 @@ only with *Share my station*). Row **ISM kinds** says which ISM devices go out; 
   a log read back, and nothing of a VFO that follows a satellite.
 - The same topics, message form and intervals as the Pis; what was sent is not sent again, also when a second VFO hears it.
 - **ISM**: the ticked kinds are sent also when the device is a neighbour's.
+- What did not change is not sent again, but the whole object goes out from time to time (aircraft 50 s, sonde 60 s, ISM
+  device 10 min), so who starts listening later gets it too.
+- With *Show me in the list of members* off the data carries no position and the others see it as **anonym**. A Raspberry
+  Pi sends the position by its own precision setting; RADIMCOM does not show it for such a member.
 - The CONNECTION panel shows the decoded messages and kB of the last hour.
 
 Cost, measured: about 9 µs per decoded ADS-B message and 15 µs per ISM row in the VFO (0.5 % of one core at 500 messages a

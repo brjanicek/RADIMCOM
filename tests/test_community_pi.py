@@ -194,6 +194,16 @@ class CommunityTest(unittest.TestCase):
             com.adsb_poll()
         self.assertEqual(json.loads(com.q[0][1])["data"]["ac"][0]["seen_pos"], 5.5)
 
+    def test_whole_again_from_time_to_time(self):
+        """A receiver that started listening later gets the values that do not change."""
+        com, now, data = self.com, [1000.0], {"model": "X", "id": 1, "temperature_C": 3}
+        with mock.patch.object(cp.time, "monotonic", lambda: now[0]):
+            sent = []
+            for _ in range(145):                      # heard every 50 s for 2 hours, never changes
+                sent.append(com.fresh("ism", ("X", "1"), data))
+                now[0] += 50
+        self.assertEqual(([x for x in sent if x][-1], sum(x is not None for x in sent)), (data, 13))
+
     def test_what_was_sent_is_not_sent_again(self):
         com = self.com
         com.set(settings())

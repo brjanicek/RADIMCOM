@@ -29,7 +29,8 @@
       Object.assign(o.data, d);
       o.t = Math.max(o.t, t);
       o.n += 1;
-      if (kind !== "adsb") { log.push({ n: ++seq, rx: t, uid: o.uid, vfo: o.vfo, d: { ...o.data } }); if (log.length > LOG_MAX) log.shift(); }
+      o.anon = !!m.anon;                                   // not in the list of members: no name shown
+      if (kind !== "adsb") { log.push({ n: ++seq, rx: t, uid: o.uid, vfo: o.vfo, anon: o.anon, d: { ...o.data } }); if (log.length > LOG_MAX) log.shift(); }
       o.loc = m.loc || o.loc;
       o.freq_hz = m.freq_hz ?? o.freq_hz;
       if (typeof d.lat === "number" && typeof d.lon === "number") {     // a new position: its time, and the track of a sonde
@@ -85,7 +86,7 @@
   /** The one chip COMMUNITY of a page (SOURCES). */
   const chip = () => ({ id: ID, label: LABEL, short: LABEL, kind: "remote", on: true, keys: new Set(), msgs: 0, last: 0, extra: "" });
   /** The tag of the Source column: the member who heard it; keys and id are those of the chip. */
-  const member = (c, o) => ({ ...c, short: o.uid, label: `${LABEL} · ${o.uid} · ${o.vfo}` });
+  const member = (c, o) => ({ ...c, short: o.anon ? "anonym" : o.uid, label: o.anon ? `${LABEL} · anonym` : `${LABEL} · ${o.uid} · ${o.vfo}` });
   /** An aircraft in the shape the ADS-B window uses (fr24.py). */
   function aircraft(o, now = Date.now() / 1000) {
     const d = o.data, pos = d.lat != null && o.posT != null && now - o.posT < ADSB_POS_S;

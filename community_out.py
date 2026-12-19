@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 KINDS = ("adsb", "sonde", "ism")
 SEND = KINDS + ("fr24",)           # what can be ticked: the VFO decoders and the own ADS-B receiver
 ISM_CATS = ("weather", "tpms", "remote", "security", "alarm", "meter", "other")
-HOLD_S = 60
+HOLD_S = 330                        # longer than the longest interval of sys/config (300 s) and a round of the launcher
 ISM_KEEP = 200
 ADSB_POS_S = 60                     # an older position is not sent
 AC_FIELDS = {"flight": "call", "alt": "alt_ft", "gs": "gs_kt", "track": "trk", "squawk": "sq"}
@@ -257,9 +257,9 @@ class Sender:
         if len(self.sent) > 2000:
             self.sent = {k: v for k, v in self.sent.items() if now - v[1] < pi.FORGET_S}
         e = self.sent.get(key)
-        first = e is None or now - e[1] > pi.FORGET_S
+        first = e is None or now - e[1] > pi.FORGET_S or now - e[2] >= pi.REFRESH_S[key[0]]
         if first:
-            e = self.sent[key] = [{}, now]
+            e = self.sent[key] = [{}, now, now]      # values sent, last heard, last whole message
         e[1] = now
         new = {k: v for k, v in data.items() if k not in ident and k not in quiet and (k not in e[0] or e[0][k] != v)}
         if not new and not first:
@@ -325,7 +325,7 @@ class Sender:
         except (OSError, ValueError):
             return None
 
-    def poll(self, uid, device, kinds, publish, cats=("weather",)):
+    def poll(self, uid, device, kinds, publish, cats=("weather",), listed=True):
         """One round: publish(topic, payload) for what is new. The receiver is one for all VFOs: only one of them is asked."""
         self.cats = set(cats)
         due = self.kinds_due(kinds)
@@ -347,5 +347,7 @@ class Sender:
                     m = {"v": 1, "id": str(uuid.uuid4()), "ts": _iso(t), "uid": uid, "sw": self.version_fn(), "loc": loc,
                          "vfo": "FR24" if kind == "fr24" else v["name"], "dev": "fr24" if kind == "fr24" else got.get("dev"),
                          "freq_hz": hz, "dec": dec, "data": data}
+                    if not listed:                  # not in the list of members: no position, shown as anonym
+                        m.update(loc={"prec": "hidden"}, listed=False)
                     payload = json.dumps(m, separators=(",", ":"), default=str)
                     publish(f"radimcom/v1/community/{uid}/device/{device}/dec/{dec}", payload)

@@ -61,6 +61,9 @@ FIELDS = {"adsb": (("icao",), ("n", "level")),
           "sonde": (("serial", "type", "freq_hz"), ()),
           "ism": (("model", "id", "channel"), ISM_VARIABLE)}
 FORGET_S = 600                          # an object not heard this long is new again: it is sent whole
+# the whole object again this often also when nothing changed: a receiver that started listening later needs it
+# (an aircraft below the 60 s a receiver keeps a silent one)
+REFRESH_S = {"adsb": 50, "sonde": 60, "ism": 600}
 STATION_FIELDS = ("dist_km", "dist", "az", "el", "bearing", "distance", "azimuth", "elevation")   # tell the place of the station
 
 
@@ -293,9 +296,9 @@ class Community:
         if len(self.sent) > 2000:
             self.sent = {k: v for k, v in self.sent.items() if now - v[1] < FORGET_S}
         e = self.sent.get((dec,) + key)
-        first = e is None or now - e[1] > FORGET_S
+        first = e is None or now - e[1] > FORGET_S or now - e[2] >= REFRESH_S[dec]
         if first:
-            e = self.sent[(dec,) + key] = [{}, now]
+            e = self.sent[(dec,) + key] = [{}, now, now]     # values sent, last heard, last whole message
         e[1] = now
         new = {k: v for k, v in data.items() if k not in ident and k not in quiet and (k not in e[0] or e[0][k] != v)}
         if not new and not first:
