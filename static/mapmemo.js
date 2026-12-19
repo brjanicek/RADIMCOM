@@ -12,7 +12,7 @@ const MAP_MEMO_OPT = new RegExp("^(base|baseColor|baseUrl|dark|sea|stIcon|cSt|ad
   "|precip|span|opa|cld|cldOpa|lay" +   // the weather and the own layers
   // the look of the aircraft, radiosondes (s_) and ships (w_): symbol, label, trails, vector, colours, no position /
   // hide; a memory can be a whole design (ATC radar) (…Shr: the same for the objects from Sharing)
-  "|sym|symRem|symShr|([sw]_)?((icon|font|lbl|bg|trails|pred|noUnits|lblShow|lblNote|stale|cStale|drop|cIcon|cText|cTrail|cTrailDn|cPred)(Sel|Rem|Shr)?|lblTok|lblLine)" +
+  "|sym|symSel|symRem|symShr|symCm|([sw]_)?((icon|font|lbl|bg|trails|pred|noUnits|lblShow|lblNote|stale|cStale|drop|cIcon|cText|cTrail|cTrailDn|cPred)(Sel|Rem|Shr|Cm)?|lblTok|lblLine)" +
   "|s_c(Up|Down|Land|Burst))$");   // the landing prediction of the radiosondes
 
 // a ready design: memory 4 "ATC radar" (as a radar display of air traffic control: dark plain background, range rings
