@@ -21,6 +21,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import community_admin
 from community_account import BrokerError, user_acls
 from community_core import Core, Refused, load_config
+from community_debug import Debug
 from community_watch import Watch
 
 VERSION = "1.0"
@@ -37,7 +38,7 @@ def secret_key(data):
         return f.read()
 
 
-def create_app(core, watch):
+def create_app(core, watch, debug=None):
     app = Flask(__name__)
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)          # the proxy sets both headers itself
     app.config.update(SECRET_KEY=secret_key(core.data), MAX_CONTENT_LENGTH=8192, SESSION_COOKIE_NAME="rcadmin",
@@ -129,7 +130,7 @@ def create_app(core, watch):
         core.limits.take("reset", request.remote_addr, 5, 3600)
         return jsonify(core.ask_reset(body(), request.remote_addr)), 202
 
-    community_admin.register(app, core, watch)
+    community_admin.register(app, core, watch, debug or Debug())
     return app
 
 

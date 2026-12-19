@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RADIMCOM community</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
+{% block head %}{% endblock %}<link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
 </head>
 <body>
 <header>
   <strong>RADIMCOM <span>COMMUNITY</span></strong>
   {% if admin %}
   <nav>
-    {% for name, label in [('requests', 'REQUESTS'), ('users', 'USERS'), ('broker', 'BROKER'), ('announce', 'ANNOUNCE'), ('audit', 'AUDIT'), ('admins', 'ADMINS')] %}
+    {% for name, label in [('requests', 'REQUESTS'), ('users', 'USERS'), ('broker', 'BROKER'), ('mqtt', 'MQTT'), ('announce', 'ANNOUNCE'), ('audit', 'AUDIT'), ('admins', 'ADMINS')] %}
     <a href="{{ url_for('admin.' ~ name) }}"{% if tab == name or (tab == 'user' and name == 'users') %} class="on"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>

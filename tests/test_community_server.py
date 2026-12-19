@@ -7,12 +7,14 @@ import tempfile
 import time
 import unittest
 import uuid
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "server"))
 import community_account as account  # noqa: E402
 import community_core as core_mod  # noqa: E402
 import community_server  # noqa: E402
+import community_debug  # noqa: E402
 from community_watch import Watch  # noqa: E402
 
 
@@ -62,7 +64,10 @@ class Base(unittest.TestCase):
         self.broker = FakeBroker()
         self.core = core_mod.Core(core_mod.load_config(path), self.broker)
         self.watch = Watch(self.core)
-        self.app = community_server.create_app(self.core, self.watch)
+        self.debug = community_debug.Debug()
+        self.debug._start = lambda: None                                     # no broker
+        self.debug.ready.set()
+        self.app = community_server.create_app(self.core, self.watch, self.debug)
         self.web = self.app.test_client()
         self.inst = str(uuid.uuid4())
 
@@ -332,6 +337,66 @@ class Admin(Base):
         self.assertIn("Údržba", self.broker.retained[-1][1])
         self.web.post("/admin/announce", data={"csrf": t, "text": ""}, **self.b)
         self.assertEqual(self.broker.retained[-1], ("radimcom/v1/community/sys/announce", ""))
+
+    def test_mqtt_page(self):
+        self.assertEqual(self.web.get("/admin/mqtt", **self.b).status_code, 302)
+        self.login()
+        top = "radimcom/v1/community/Dano-1459/device/radimcom/"
+        self.debug.message(top + "status", b"online", True)
+        self.debug.message(top + "dec/ft8", b'{"text": "<script>", "half": "\\ud800"}', False)
+
+        def get(**q):
+            r = self.web.get("/admin/mqtt", query_string=q, **self.b)
+            self.assertEqual(r.status_code, 200)
+            return r.get_data(as_text=True)
+        page = get()
+        self.assertIn(top + "status", page)
+        self.assertIn(top + "dec/ft8", page)
+        self.assertNotIn("http-equiv", page)
+        self.assertNotIn("dec/ft8</a>", get(q="STATUS"))
+        page = get(topic=top + "dec/ft8", live=1)
+        self.assertIn("&lt;script&gt;", page)
+        self.assertNotIn("<script", page)
+        self.assertIn('http-equiv="refresh"', page)
+        self.assertIn("online", get(topic="radimcom/v1/community/+/device/+/status"))
+        self.assertIn("No message yet", get(topic="a/#/b"))
+
+    def test_mqtt_refresh_does_not_keep_the_session(self):
+        self.login()
+        for auto, same in (("&auto=1", True), ("", False)):
+            with self.web.session_transaction("/admin/", **self.b) as s:
+                s["t"] -= 600
+                t = s["t"]
+            self.assertEqual(self.web.get("/admin/mqtt?live=1" + auto, **self.b).status_code, 200)
+            with self.web.session_transaction("/admin/", **self.b) as s:
+                self.assertEqual(s["t"] == t, same)
+
+
+class Debugging(unittest.TestCase):
+    def test_messages(self):
+        d = community_debug.Debug()
+        for i in range(60):
+            d.message("a/b", b"%d" % i, False)
+        d.message("a/c", b"\xff\x00", True)
+        d.message("a/c", b"\xff\x00", True)                       # once more after a reconnect
+        d.message("a/d", b"", False)
+        self.assertEqual([(t["topic"], t["n"], t["size"]) for t in d.list()], [("a/b", 60, 2), ("a/c", 1, 2), ("a/d", 1, 0)])
+        m = d.messages("a/b")
+        self.assertEqual((len(m), m[0]["text"], m[-1]["text"]), (50, "59", "10"))
+        self.assertEqual([(x["kind"], x["text"]) for x in d.messages("a/c")], [("BINARY", "ff 00")])
+        self.assertEqual(d.messages("a/#")[0]["kind"], "EMPTY")
+
+    def test_memory_is_limited(self):
+        d = community_debug.Debug()
+        with mock.patch.object(community_debug, "MAX_BYTES", 10000), mock.patch.object(community_debug, "MAX_TOPICS", 5):
+            d.message("quiet", b"x", False)
+            for i in range(200):
+                d.message(f"busy/{i % 6}", bytes(700), False)
+                self.assertLessEqual(d.bytes, 10000)
+            self.assertEqual(d.bytes, sum(len(m[2]) for t in d.topics.values() for m in t["kept"]))
+            d.message("busy/0", bytes(20000), False)
+            self.assertLessEqual(d.bytes, 10000)
+            self.assertEqual((len(d.messages("quiet")), d.more), (1, True))
 
 
 if __name__ == "__main__":

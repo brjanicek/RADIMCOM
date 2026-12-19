@@ -14,6 +14,7 @@ from community_account import ANNOUNCE, DECODERS, user_acls
 from community_core import Refused, now, sha
 
 IDLE_S = 1800
+TEXT_MAX = 4000                     # of an older message on the page MQTT; the newest one is shown whole
 STATUSES = ("PENDING", "APPROVED", "ACTIVE", "BLOCKED", "REJECTED", "DELETED")
 
 
@@ -21,7 +22,7 @@ def error_page(e):
     return render_template("error.html", error=e.text)
 
 
-def register(app, core, watch):
+def register(app, core, watch, debug):
     bp = Blueprint("admin", __name__, url_prefix="/admin")
 
     def stamp(a):
@@ -38,7 +39,8 @@ def register(app, core, watch):
             a = core.rows("SELECT * FROM admins WHERE name = ?", session["name"])
             if a and hmac.compare_digest(session.get("stamp", ""), stamp(a[0])):
                 g.admin = a[0]["name"]
-                session["t"] = int(time.time())
+                if "auto" not in request.args:         # a page that refreshes itself does not keep the session open
+                    session["t"] = int(time.time())
         if request.method == "POST" and not hmac.compare_digest(session.get("csrf", "-"), request.form.get("csrf", "")):
             raise Refused(400, "the form is too old, open the page again")
         if not g.admin and request.endpoint != "admin.login":
@@ -54,6 +56,10 @@ def register(app, core, watch):
     @app.template_filter("when")
     def when(ts):
         return ts[:16].replace("T", " ") if ts else "–"
+
+    @app.template_filter("clock")
+    def clock(t):
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(t)) + f".{int(t * 1000) % 1000:03d}"
 
     def page(rule, template):
         def wrap(f):
@@ -141,6 +147,17 @@ def register(app, core, watch):
     def decoders():
         core.set_decoders(request.form.getlist("decoder"), g.admin)
         return redirect(url_for("admin.broker"))
+
+    @page("/mqtt", "mqtt.html")
+    def mqtt():
+        topic, q, live = request.args.get("topic", "").strip()[:300], request.args.get("q", "").strip()[:100], "live" in request.args
+        debug.touch()
+        d = {"topic": topic, "q": q, "live": live, "reading": debug.connected, "more": debug.more, "text_max": TEXT_MAX}
+        if topic:
+            parts = topic.split("/")
+            return {**d, "messages": debug.messages(topic),
+                    "path": [(p, "/".join(parts[:i] + ([] if i == len(parts) else ["#"]))) for i, p in enumerate(parts, 1)]}
+        return {**d, "topics": debug.list(q)}
 
     @page("/announce", "announce.html")
     def announce():

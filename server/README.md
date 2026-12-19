@@ -23,6 +23,12 @@ sudo community-admin block|unblock|delete <userid>
 Everything else is in the admin pages. Without `[mail]` in `/etc/community-server/config.ini` no e-mail is sent: the admin sees the
 key once and sends it. After a change of the configuration: `sudo systemctl restart community-server`.
 
+The page **MQTT** is for debugging: it lists the topics that exist on the broker (search by a part of the name); a click shows the
+last 50 messages of a topic, JSON indented, and LIVE refreshes the page every 3 seconds. A click on a part of the topic, or a filter
+with `+` and `#`, shows more topics together. It also shows the commands (`cmd`) of the members. The server reads the messages only
+while the page is in use and for 5 minutes after; they stay in memory (at most 16 MB) and are never saved. A topic without a stored
+message appears with its first message after the page was opened.
+
 The text of the terms (`terms.txt`) is a draft.
 
 ## Registration API
@@ -139,3 +145,4 @@ On a machine with other services set `NEEDRESTART_SUSPEND=1` for `apt`, so that 
 # Cost
 
 Measured on the server without members: broker 2.6 MB of memory, API and admin pages 27 MB. Each service is limited to 256 MB.
+The page MQTT costs nothing while nobody uses it; in use 0.9 % of one core at 100 messages a second (measured on a PC).
