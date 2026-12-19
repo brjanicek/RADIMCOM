@@ -55,6 +55,12 @@ RATES = {"adsb_s": (10, 5, 300),         # the changed aircraft
          "state_s": (300, 60, 300)}      # station-state; a station silent for 10 min counts as offline
 ISM_VARIABLE = ("time", "rssi", "snr", "noise", "freq", "freq1", "freq2", "mic", "mod", "protocol", "raw")   # differ between two receptions of one packet
 TOP = "radimcom/v1/community"
+# What was sent once is not sent again (all decoders, the future ones too: add a row here and pass the data through fresh()).
+# decoder: (fields that name the object, always in the message; fields that go along but are no news by themselves)
+FIELDS = {"adsb": (("icao",), ("n", "level")),
+          "sonde": (("serial", "type", "freq_hz"), ()),
+          "ism": (("model", "id", "channel"), ISM_VARIABLE)}
+FORGET_S = 600                          # an object not heard this long is new again: it is sent whole
 STATION_FIELDS = ("dist_km", "dist", "az", "el", "bearing", "distance", "azimuth", "elevation")   # tell the place of the station
 
 
@@ -115,7 +121,8 @@ class Community:
         self.gen = 0
         self.wake = threading.Event()
         self.dirty = True                       # the state is published again
-        self.sonde_at, self.ism_seen, self.adsb_sent = {}, {}, {}
+        self.sonde_at, self.ism_at = {}, {}
+        self.sent = {}                          # (decoder, dongle, object) -> [values already sent, last heard]
         self.rates = {k: v[0] for k, v in RATES.items()}
         self.adsb_at = {}                       # when each ADS-B dongle was last summed up
         self.cmd_times = collections.deque(maxlen=6)
@@ -220,6 +227,7 @@ class Community:
         except OSError as e:
             return 500, {"error": f"cannot save {COMMUNITY_FILE}: {e}"}
         self.cfg = self.load()
+        self.sent.clear()                       # other settings can mean another server: send whole again
         self.gen += 1
         self.dirty = True
         self.wake.set()
@@ -277,23 +285,44 @@ class Community:
         if self.cfg["userid"] and dec in self.cfg["decoders"]:
             self.put(f"{self.device()}/dec/{dec}", self.envelope(dec, serial, freq_hz, data))
 
+    # ---- only what is new ----
+    def fresh(self, dec, key, data):
+        """data without the values already sent of this object, or None when it holds nothing new."""
+        ident, quiet = FIELDS[dec]
+        now = time.monotonic()
+        if len(self.sent) > 2000:
+            self.sent = {k: v for k, v in self.sent.items() if now - v[1] < FORGET_S}
+        e = self.sent.get((dec,) + key)
+        first = e is None or now - e[1] > FORGET_S
+        if first:
+            e = self.sent[(dec,) + key] = [{}, now]
+        e[1] = now
+        new = {k: v for k, v in data.items() if k not in ident and k not in quiet and (k not in e[0] or e[0][k] != v)}
+        if not new and not first:
+            return None
+        e[0].update(new)
+        return {k: v for k, v in data.items() if k in ident or k in quiet or k in new}
+
     # ---- hooks of the manager (called by the readers of the decoders: must not wait) ----
     def ism(self, serial, j):
         if not self.active or "ism" not in self.cfg["decoders"] or not isinstance(j, dict):
             return
         try:
-            key = json.dumps({k: v for k, v in j.items() if k not in ISM_VARIABLE}, sort_keys=True, default=str)
+            key = tuple(str(j.get(k)) for k in FIELDS["ism"][0])
             now = time.monotonic()
-            if now - self.ism_seen.get(key, -1e9) < self.rates["ism_repeat_s"]:
+            if now - self.ism_at.get(key, -1e9) < self.rates["ism_repeat_s"]:      # at most this often per sensor
                 return
-            self.ism_seen[key] = now
-            if len(self.ism_seen) > 500:
-                self.ism_seen = {k: t for k, t in self.ism_seen.items() if now - t < self.rates["ism_repeat_s"]}
+            data = self.fresh("ism", key, j)
+            if data is None:
+                return
+            self.ism_at[key] = now
+            if len(self.ism_at) > 500:
+                self.ism_at = {k: t for k, t in self.ism_at.items() if now - t < self.rates["ism_repeat_s"]}
             try:
                 hz = round(float(j.get("freq", j.get("freq1"))) * 1e6)
             except (TypeError, ValueError):
                 hz = None
-            self.out("ism", serial, hz, j)
+            self.out("ism", serial, hz, data)
         except Exception:
             pass
 
@@ -304,10 +333,13 @@ class Community:
         now = time.monotonic()
         if now - self.sonde_at.get(key, -1e9) < self.rates["sonde_s"]:
             return
+        data = self.fresh("sonde", key, {k: v for k, v in frame.items() if k not in ("time", "seq")})
+        if data is None:
+            return
         self.sonde_at[key] = now
         if len(self.sonde_at) > 100:
             self.sonde_at = {k: t for k, t in self.sonde_at.items() if now - t < max(60, self.rates["sonde_s"])}
-        self.out("sonde", serial, frame.get("freq_hz"), {k: v for k, v in frame.items() if k not in ("time", "seq")})
+        self.out("sonde", serial, frame.get("freq_hz"), data)
 
     def adsb_poll(self):
         """Every rates["adsb_s"]: the aircraft of each running ADS-B dongle that changed since the last time, in one message."""
@@ -324,7 +356,6 @@ class Community:
                 late = max(0.0, time.time() - j["now"]) if isinstance(j.get("now"), (int, float)) else 0.0
             except (OSError, ValueError, TypeError):
                 continue
-            sent = self.adsb_sent.setdefault(s, {})
             now = time.monotonic()
             since = now - self.adsb_at.get(s, now - self.rates["adsb_s"])
             self.adsb_at[s] = now
@@ -334,23 +365,22 @@ class Community:
                 if not hx or (a.get("seen") or 0) > 30:
                     continue
                 alive.add(hx)
-                sig = a.get("messages", (a.get("lat"), a.get("lon"), a.get("alt_baro"), a.get("gs")))
-                if sent.get(hx) == sig:
-                    continue
-                sent[hx] = sig
                 alt = a.get("alt_baro", a.get("altitude"))
                 row = {"icao": hx, "call": str(a.get("flight") or "").strip()[:8] or None,
                        "alt_ft": alt if isinstance(alt, (int, float)) else None, "gs_kt": a.get("gs", a.get("speed")),
                        "trk": a.get("track"), "sq": a.get("squawk"), "n": a.get("messages"), "level": a.get("rssi")}
+                row = self.fresh("adsb", (s, hx), {k: v for k, v in row.items() if v is not None})
                 age = a.get("seen_pos")
                 age = age + late if isinstance(age, (int, float)) else None
                 if a.get("lat") is not None and (age is None or age <= min(60, since + 1)):   # only a position that is new
-                    row["lat"], row["lon"] = a["lat"], a.get("lon")
+                    row = row or {"icao": hx, "n": a.get("messages"), "level": a.get("rssi")}
+                    row["lat"], row["lon"] = a["lat"], a.get("lon")      # a new position goes whole, also when unchanged
                     if age is not None:
                         row["seen_pos"] = round(age, 1)   # 1.5.4: seconds from the last position to the sending of this message
-                ac.append({k: v for k, v in row.items() if v is not None})
-            for hx in [h for h in sent if h not in alive]:
-                del sent[hx]
+                if row:
+                    ac.append({k: v for k, v in row.items() if v is not None})
+            for k in [k for k in self.sent if k[:2] == ("adsb", s) and k[2] not in alive]:
+                del self.sent[k]
             if ac:
                 self.out("adsb", s, 1090000000, {"ac": ac[:200]})
 
@@ -651,6 +681,8 @@ class Community:
                         sock.close()
                     except OSError:
                         pass
+                if self.q:                   # not delivered: send everything again after the reconnect
+                    self.sent.clear()
                 self.q.clear()
             if gen == self.gen:
                 self.wake.wait(30)

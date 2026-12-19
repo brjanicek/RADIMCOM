@@ -194,6 +194,32 @@ class CommunityTest(unittest.TestCase):
             com.adsb_poll()
         self.assertEqual(json.loads(com.q[0][1])["data"]["ac"][0]["seen_pos"], 5.5)
 
+    def test_what_was_sent_is_not_sent_again(self):
+        com = self.com
+        com.set(settings())
+        com.active = True
+
+        def ism(at, **kw):
+            com.q.clear()
+            with mock.patch.object(cp.time, "monotonic", return_value=at):
+                com.ism("S2", dict({"model": "A", "id": 1, "rssi": -5}, **kw))
+            return json.loads(com.q[0][1])["data"] if com.q else None
+
+        self.assertEqual(ism(100.0, temperature_C=3.0, humidity=80)["humidity"], 80)
+        self.assertIsNone(ism(200.0, temperature_C=3.0, humidity=80))                  # nothing new
+        row = ism(300.0, temperature_C=3.5, humidity=80)
+        self.assertEqual((row["model"], row["id"], row["temperature_C"]), ("A", 1, 3.5))
+        self.assertNotIn("humidity", row)
+        self.assertEqual(ism(300.0 + cp.FORGET_S + 1, temperature_C=3.5, humidity=80)["humidity"], 80)   # back after a long silence
+        self.assertEqual(set(cp.FIELDS), set(cp.DECODERS))                             # a new decoder needs its row
+
+    def test_aircraft_fields_are_sent_once(self):
+        com = self.com
+        data = {"icao": "AA", "call": "RYR1", "alt_ft": 1000, "n": 1}
+        self.assertEqual(com.fresh("adsb", ("S1", "AA"), data), data)
+        self.assertIsNone(com.fresh("adsb", ("S1", "AA"), dict(data, n=9)))
+        self.assertEqual(com.fresh("adsb", ("S1", "AA"), dict(data, alt_ft=1100, n=12)), {"icao": "AA", "alt_ft": 1100, "n": 12})
+
     def test_an_old_position_is_not_sent_again(self):
         com = self.com
         patch = mock.patch.object(cp, "ADSB_DIR", str(self.tmp_path))
@@ -209,13 +235,11 @@ class CommunityTest(unittest.TestCase):
             com.q.clear()
             with mock.patch.object(cp.time, "monotonic", return_value=at):
                 com.adsb_poll()
-            return json.loads(com.q[0][1])["data"]["ac"][0]
+            return json.loads(com.q[0][1])["data"]["ac"][0] if com.q else None
 
         self.assertNotIn("lat", poll(100.0, 5, 35.6))     # older than the interval
         self.assertIn("lat", poll(110.0, 9, 4.0))         # new since the last message
-        row = poll(120.0, 12, 14.0)                       # the same position, only other data is new
-        self.assertNotIn("lat", row)
-        self.assertNotIn("seen_pos", row)
+        self.assertIsNone(poll(120.0, 12, 14.0))          # the same position and nothing else: no message
 
     def test_adsb_summary_only_changed_aircraft(self):
         com, tmp_path = self.com, self.tmp_path

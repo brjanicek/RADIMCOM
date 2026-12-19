@@ -56,6 +56,7 @@ server of the community any more: update it).
 | `<D>/dec/ism` | one message of rtl_433 each; the same packet again within a minute is not sent |
 | `<D>/dec/sonde` | one frame per radiosonde and 5 s |
 | `radimcom/v1/community/sys/config` (read) | since **1.5.4**, retained, from the server: `{"v": 1, "rates": {"adsb_s": 10, "sonde_s": 5, "ism_repeat_s": 60, "state_s": 300}}` in seconds (limits 5–300, 2–300, 10–3600, 60–300); without it these defaults apply |
+| (all `dec/…`) | since **1.5.4** a value already sent is not sent again: a message holds what names the object (`icao`; `serial`, `type`, `freq_hz`; `model`, `id`, `channel`) and what changed. The receiver merges it with what it has. An object not heard for 10 min (aircraft: 30 s) is sent whole again |
 | `<D>/station-state` | the state of the station (retained, QoS 1): at the start, at a change and every 5 min |
 | `<D>/status` | `online` / `offline` (retained, QoS 1, last will) |
 | `<D>/cmd/<verb>` | commands, only with *Commands* on |
