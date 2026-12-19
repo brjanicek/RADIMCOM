@@ -92,6 +92,16 @@ Change log
 
 Ver. 1.5beta2
 (test beta, GitHub branch 1.5beta2; continues 1.5beta1)
+Fixes
+- SATELLITES > TRACK: the rotor could point beside the satellite (the pass was planned with an old azimuth calibration).
+- NEW RC layout: the rotor AZ / EL shows under the S-meter also while a Doppler correction runs.
+Changes
+- S-meter: the needle moves smoothly, as in a factory radio: up quickly, down slowly, no jumps. All meter layouts, the PWR
+  scale and the phone page /m.
+- SATELLITES: Uplink MHz column in the list of transmitters and a "Transmit on" row (the uplink with its Doppler now).
+- COMMUNITY: of a VFO that follows a satellite the members see the satellite, the mode and the frequency without Doppler
+  (only with "Show what my VFOs receive" on).
+- Community server: admin page MQTT to debug the broker.
 
 Ver. 1.5beta1
 (test beta, GitHub branch 1.5beta1; continues 1.4)

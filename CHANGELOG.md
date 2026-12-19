@@ -4,6 +4,28 @@
 
 Test beta (GitHub branch `1.5beta2`; continues 1.5beta1).
 
+### Fixes
+
+- **SATELLITES › TRACK: the rotor could point beside the satellite.** The pass was planned before the azimuth calibration of
+  the rotor was loaded, and the plan kept the old one. A new calibration now plans the pass again.
+- **NEW RC layout: the rotor AZ / EL was missing in the display under the S-meter** while a Doppler correction ran: the
+  satellite block, which this layout does not show, held its place.
+
+### Changes
+
+- **S-meter: the needle moves smoothly, as in a factory radio.** It follows a stronger signal quickly and falls back slowly,
+  so it stays up between the syllables of SSB, and it has a mass: it starts and stops smoothly instead of jumping at each new
+  value (16 a second). S3 → S9 takes 0.23 s (was 0.07 s), S9 → S3 0.9 s (was 0.5 s). All meter layouts, the PWR scale while
+  transmitting and the phone page `/m`; the S and dBFS reading is not changed. Cost: nothing measurable (main thread of the
+  page 27.6 %, 28.1 % before), nothing on the server.
+- **SATELLITES: the uplink.** An **Uplink MHz** column in the list of transmitters (for a satellite that has one) and a
+  **Transmit on** row while the correction runs: the frequency to transmit on now, with its Doppler.
+- **COMMUNITY: a VFO that follows a satellite** now shows the members the satellite, the mode and the frequency without Doppler
+  (before only that it runs); its decoders, gain and signal are not sent. TAKE OVER can take the frequency and the mode. Sent
+  only with *Show what my VFOs receive* on, as for the other VFOs.
+- **Community server: admin page MQTT** to debug the broker: the topics with a search, the last messages of a topic or filter,
+  LIVE refresh. Messages are read only while the page is in use and kept in memory only (see [server/](server/README.md)).
+
 ## Ver. 1.5beta1
 
 Test beta (GitHub branch `1.5beta1`; continues 1.4).
