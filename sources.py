@@ -275,7 +275,11 @@ def list_devices(vfos, procs, servers, found=()):
     net, errors = setup_sdr.net_devices(servers) if servers else ([], [])
     if found:
         have = {(d["driver"], d["serial"]) for d in net}
-        net += [dict(d, found=True) for d in setup_sdr.net_devices(list(found))[0] if (d["driver"], d["serial"]) not in have]
+        # each one by itself and at the same time: switched-off Pis of the last SCAN LAN must not add up
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(min(16, len(found))) as ex:
+            seen = ex.map(lambda f: setup_sdr.net_devices([f], manager_only=True)[0], found)
+            net += [dict(d, found=True) for devs in seen for d in devs if (d["driver"], d["serial"]) not in have]
     nkeys = {(d["driver"], d["serial"]): d for d in net}
     # the servers of the VFOs' network dongles that were not asked above (found in the LAN, or used by a VFO without
     # being in the list): asked too, in parallel with short timeouts (a negative answer is kept a few seconds), so a

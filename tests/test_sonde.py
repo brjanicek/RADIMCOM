@@ -1,4 +1,4 @@
-"""Tests of the radiosonde decoder (sonde.py): Reedâ€“Solomon, geodesy, the RS41 frame and the whole chain on synthetic
+"""Tests of the radiosonde decoder (sonde.py): Reed–Solomon, geodesy, the RS41 frame and the whole chain on synthetic
 GFSK, no radio.
 
 Run: python -m unittest tests.test_sonde   (from the RADIMCOM folder)
@@ -71,7 +71,7 @@ def settle(feed, out, quiet=1.0, limit=20.0):
 
 def band_limited_fsk(sym, baud, fs, dev, snr_db, offset, seed=1):
     """gfsk() made at 300 kHz and decimated to fs (the Gaussian filter of gfsk() is a fixed number of samples: at a
-    low rate it would smear the 3â€“4 samples of a 9600 Bd symbol)."""
+    low rate it would smear the 3–4 samples of a 9600 Bd symbol)."""
     from scipy.signal import resample_poly
     z = gfsk(sym, baud=baud, fs=300000.0, dev=dev, snr_db=snr_db + 10 * np.log10(300000.0 / fs), offset=offset, seed=seed)
     up, down = int(fs), 300000
@@ -249,7 +249,7 @@ class Chain(unittest.TestCase):
         self.assertEqual(sonde.dfm_info(cs)["serial"], "")          # once: not yet
         halves(cs, 0xB, sn)                                          # twice the same: believed
         self.assertEqual((sonde.dfm_info(cs)["serial"], sonde.dfm_info(cs)["subtype"]), ("23038743", "DFM17"))
-        # measurements 0-8: R = (f - f1) / (f2 / Rf) = 10000 / (33200 / 332 kÎ©) = 100 kÎ© -> -39.2 Â°C
+        # measurements 0-8: R = (f - f1) / (f2 / Rf) = 10000 / (33200 / 332 kΩ) = 100 kΩ -> -39.2 °C
         for ch, val in ((0, 40000.0), (1, 1000.0), (2, 1000.0), (3, 30000.0), (4, 33200.0), (5, 1000.0),
                         (6, 300000.0), (7, 1000.0), (8, 1000.0)):
             put(cs, ch, val)
@@ -268,12 +268,12 @@ class Chain(unittest.TestCase):
         self.assertEqual((sonde.dfm_info(ps)["serial"], sonde.dfm_info(ps)["subtype"]), ("12345678", "PS15"))
 
     def test_mm_ptu(self):
-        # the real M20 frame at 11.1 km: -58.3 Â°C, 219 hPa (standard atmosphere at 11.1 km: 220 hPa)
+        # the real M20 frame at 11.1 km: -58.3 °C, 219 hPa (standard atmosphere at 11.1 km: 220 hPa)
         real = bytes.fromhex("452062232126ab0e10f47a0357031b00aa5bc25c2e484100019d098d02e3093000fc6b64b10dc0f6"
                              "001d000002fe05b245d208654972243bada542f500320020000a0a07841b")
         m = sonde.m20_parse(real)
         self.assertEqual((m["temp"], m["temp_h"], m["rh"], m["pres"]), (-58.3, -57.8, 27.9, 219.1))
-        # M10: range 1, ADC 2000 -> R = 36.5k / (2095/2000 - 36.5/330) = 38.96 kÎ© -> -20.2 Â°C (table of rs1729: -20 Â°C = 38.48 kÎ©)
+        # M10: range 1, ADC 2000 -> R = 36.5k / (2095/2000 - 36.5/330) = 38.96 kΩ -> -20.2 °C (table of rs1729: -20 °C = 38.48 kΩ)
         f = bytearray(sonde.M10_LEN)
         f[0x3E] = 1
         f[0x3F:0x41] = (0xA000 + 2000).to_bytes(2, "little")
@@ -291,7 +291,7 @@ class Chain(unittest.TestCase):
 
 
 def calibration():
-    """816 calibration bytes: reference resistors 750 / 1100 Î©, Pt1000-like polynomial, type RS41-SG."""
+    """816 calibration bytes: reference resistors 750 / 1100 Ω, Pt1000-like polynomial, type RS41-SG."""
     import struct
     cal = bytearray(sonde.CAL_FRAGS * sonde.CAL_LEN)
     put = lambda pos, *v: cal.__setitem__(slice(pos, pos + 4 * len(v)), struct.pack(f"<{len(v)}f", *v))
@@ -375,7 +375,7 @@ class Position(unittest.TestCase):
 
 
 class Telemetry(unittest.TestCase):
-    R_T, R_TH = 1100.0, 1000.0           # sensor resistances, Î©
+    R_T, R_TH = 1100.0, 1000.0           # sensor resistances, Ω
 
     def meas(self):
         g, rb = 100.0, 20.0               # gain and offset of the measuring circuit

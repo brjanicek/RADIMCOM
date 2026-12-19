@@ -184,7 +184,7 @@ Log: `journalctl -u rtltcp-manager -f`. After editing a file: `sudo systemctl re
 
 The manager can publish its state to the MQTT broker of the LAN (RADIMCOM's SETTINGS › MQTT, or any other) and take commands from
 it, so RADIMCOM finds the server by itself and Home Assistant can see and switch the dongles. Nothing runs while no broker is set.
-Since **1.5.2** all topics are in the LAN branch `radimcom/v1/lan/rtltcp/<host>` (before: `radimcom/rtltcp/<host>`); the optional
+Since **1.5.3** all topics are in the local branch `radimcom/v1/local/rtltcp/<host>` (1.5.2: `radimcom/v1/lan/rtltcp/<host>`, before: `radimcom/rtltcp/<host>`); the optional
 field `prefix` of `POST /mqtt` replaces it. A saved prefix of the old default is replaced by the new default at the first start.
 The branch is only for the LAN: it is never sent to the community server.
 

@@ -17,9 +17,6 @@
 <link rel="stylesheet" href="/static/cod_map.css"><!-- COMPOSITE DECODER: the MAP of a page = the COMPOSITE map, one kind -->
 <link rel="stylesheet" href="/static/cod_core.css"><!-- COMPOSITE DECODER: decoder pages (cod_core.js) -->
 <link rel="stylesheet" href="/static/cmtytab.css"><!-- COMMUNITY tab (cmtytab.js) -->
-<link rel="stylesheet" href="/static/cod_ism.css"><!-- COMPOSITE DECODER › ISM (cod_ism.js) -->
-<link rel="stylesheet" href="/static/cod_map.css"><!-- COMPOSITE DECODER: the MAP of a page = the COMPOSITE map, one kind -->
-<link rel="stylesheet" href="/static/cod_core.css"><!-- COMPOSITE DECODER: decoder pages (cod_core.js) -->
 <link rel="stylesheet" href="/static/hlstats.css"><!-- HAMLOG › LOG › STATS (hlstats.js) -->
 <link rel="stylesheet" href="/static/ft8logged.css"><!-- FT8: the QSO LOGGED bubble over the map (ft8logged.js) -->
 <link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
@@ -3905,7 +3902,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <b title="One choice for the dongle: served to the VFOs (rtl_tcp, SPY Server) or a decoder running on the server itself (rtltcp-manager 1.4.1 or newer), which takes the whole dongle and sends only its results (a few kB/s)">SERVER / DECODER</b>
       <div class="rtlpf-grid">
         <label>Mode</label>
-        <span class="rtlpf-mode"><select name="mode"><option value="rtl_tcp">rtl_tcp</option><option value="spyserver">SPY SERVER</option><option value="adsb">ADS-B 1090 MHz (dump1090)</option><option value="rtl433">ISM 433 / 868 MHz (rtl_433)</option></select>
+        <span class="rtlpf-mode"><select name="mode"><option value="rtl_tcp">rtl_tcp</option><option value="spyserver">SPY SERVER</option><option value="adsb">ADS-B 1090 MHz (dump1090)</option><option value="rtl433">ISM 433 / 868 MHz (rtl_433)</option><option value="sonde">RADIOSONDE decoder</option><option value="ais">AIS decoder</option></select>
           <button class="key small" type="button" id="rtlProfDecInstall" hidden>INSTALL</button></span>
         <label>PPM</label><input type="number" name="ppm" min="-1000" max="1000" step="1">
         <label data-mode="rtl_tcp spyserver" title="Sample rate of the dongle for a VFO that gets it (empty = the VFO's default)">Sample rate</label>
@@ -4024,7 +4021,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
   <form class="rtlsd-box rtlpf" id="rtlPwrForm" autocomplete="off">
     <div class="rtlsd-head"><b id="rtlPwrTitle">POWER</b><span class="rtl-tag" id="rtlPwrState"></span></div>
     <div class="rtlpf-grid">
-      <label>Socket topic</label><input type="text" name="topic" maxlength="200" spellcheck="false" placeholder="radimcom/v1/lan/rtltcp/&lt;host&gt;/socket/set">
+      <label>Socket topic</label><input type="text" name="topic" maxlength="200" spellcheck="false" placeholder="radimcom/v1/local/rtltcp/&lt;host&gt;/socket/set">
       <label>ON payload</label><input type="text" name="on" maxlength="50" value="ON">
       <label>OFF payload</label><input type="text" name="off" maxlength="50" value="OFF">
       <label>OFF delay (s)</label><input type="number" name="delay_s" min="0" max="600" value="15" title="Wait this long after the Pi stopped answering ping">

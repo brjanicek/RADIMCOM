@@ -32,7 +32,8 @@ LIST_PORT = 1233
 _lock = threading.Lock()
 _wait = {}              # prefix of a Pi -> {"ev", "cmd", "res"} of the command that waits for its answer (1.4.10 managers)
 _cmd_lock = threading.Lock()    # one command at a time: the answer says only the action and the dongle
-_jobs = {}              # server address -> state of the last switching on / off (for the POWER dialog)
+_jobs = {}
+_gen, _gen_lock = {}, threading.Lock()              # server address -> state of the last switching on / off (for the POWER dialog)
 CMD_WAIT_S = 6          # shorter than the 8 s rtltcp._via_mqtt waits for us
 _pis = {}               # host name (from the topic) -> {ip, port, host, version, dongles, last_seen}
 
@@ -147,7 +148,7 @@ def _cmd_api(app):
     @app.route("/api/pimqtt/cmd", methods=["POST"])
     def api_pimqtt_cmd():
         """{"server", "cmd": {...}}: one command of the manager through MQTT; handled false = use HTTP."""
-        if request.remote_addr not in ("127.0.0.1", "::1"):
+        if request.remote_addr not in ("127.0.0.1", "::1") or _other_page():
             return jsonify(error="not allowed"), 403
         b = request.get_json(force=True, silent=True) or {}
         cmd = b.get("cmd")
@@ -193,37 +194,99 @@ def _job(host, **kw):
     j.update(kw, at=time.time())
 
 
-def _off_job(host, cfg, was_up):
-    """After the poweroff command: wait until the Pi no longer answers ping, then (after the delay) switch the socket off.
-    A Pi that did not answer ping before the key was pressed gets the socket message at once."""
+def _alive(host):
+    """True when the Pi answers: up to three pings, then the manager port. One lost ping never means "off"."""
+    import rtltcp
+    return any(_ping(host) for _ in range(3)) or rtltcp.tcp_ping(host, LIST_PORT, count=1, timeout=1.0) is not None
+
+
+def _new_run(host):
+    """A new press of SWITCH ON / SHUT DOWN: whatever still runs for this Pi is cancelled. -> its number"""
+    with _gen_lock:
+        _gen[host] = _gen.get(host, 0) + 1
+        return _gen[host]
+
+
+def _switch(host, gen, topic, payload):
+    """Publishes to the socket only while nobody pressed another key since. -> sent / failed / cancelled"""
+    with _gen_lock:
+        if _gen.get(host) != gen:
+            return "cancelled"
+        return "sent" if mqtt.publish(topic, payload) else "failed"
+
+
+def _wait_down(host, gen):
+    """True when the Pi stopped answering (three checks in a row), False when it still answers after 4 minutes,
+    None when another key was pressed meanwhile."""
+    time.sleep(5)
+    t0, fails = time.time(), 0
+    while time.time() - t0 < 240 and fails < 3:
+        if _gen.get(host) != gen:
+            return None
+        fails = 0 if _alive(host) else fails + 1
+        time.sleep(2)
+    return fails >= 3
+
+
+def _off_job(host, cfg, was_up, gen):
+    """After the poweroff command: wait until the Pi no longer answers, then (after the delay) switch the socket off.
+    was_up False: the Pi did not answer at all and the user confirmed that the power is to be cut."""
     if was_up:
         _job(host, state="shutting down", msg="waiting until the Pi stops answering ping")
-        time.sleep(5)
-        t0, fails = time.time(), 0
-        while time.time() - t0 < 240 and fails < 3:
-            fails = fails + 1 if not _ping(host) else 0
-            time.sleep(2)
-        if fails < 3:
+        down = _wait_down(host, gen)
+        if down is None:
+            return
+        if not down:
             _job(host, state="error", msg="the Pi still answers ping after 4 minutes: the socket was NOT switched off")
             return
         for k in range(cfg["delay_s"], 0, -1):
+            if _gen.get(host) != gen:
+                return
             _job(host, state="delay", msg=f"no ping; socket off in {k} s")
             time.sleep(1)
-    if mqtt.publish(cfg["topic"], cfg["off"]):
+    res = _switch(host, gen, cfg["topic"], cfg["off"])
+    if res == "sent":
         _job(host, state="off", msg=f"socket switched off ({cfg['topic']} = {cfg['off']})")
-    else:
+    elif res == "failed":
         _job(host, state="error", msg="no MQTT connection: the socket was NOT switched off")
 
 
-def _on_job(host):
+def _restart_job(host, cfg, gen):
+    """SWITCH ON while the Pi is shutting down: the poweroff cannot be taken back, so wait until it halted, then switch
+    the socket off and on again (that starts the Pi)."""
+    _job(host, state="restarting", msg="shutdown under way: the Pi is started again when it has halted")
+    down = _wait_down(host, gen)
+    if down is None:
+        return
+    if down:
+        time.sleep(cfg["delay_s"])
+        if _switch(host, gen, cfg["topic"], cfg["off"]) != "sent":
+            return
+        time.sleep(5)
+        if _switch(host, gen, cfg["topic"], cfg["on"]) != "sent":
+            _job(host, state="error", msg="no MQTT connection: the socket is OFF, press SWITCH ON again")
+            return
+    _on_job(host, gen)
+
+
+def _on_job(host, gen):
     t0 = time.time()
     _job(host, state="starting", msg="socket on; waiting for ping")
-    while time.time() - t0 < 300:
+    while time.time() - t0 < 300 and _gen.get(host) == gen:
         if _ping(host):
             _job(host, state="on", msg=f"the Pi answers ping after {int(time.time() - t0)} s")
             return
         time.sleep(3)
-    _job(host, state="error", msg="the socket is on but the Pi does not answer ping after 5 minutes")
+    if _gen.get(host) == gen:
+        _job(host, state="error", msg="the socket is on but the Pi does not answer ping after 5 minutes")
+
+
+def _other_page():
+    """True for a request of a foreign web page (its browser sends its Origin); no Origin = a page of this RADIMCOM
+    reading, or one of its own processes."""
+    from urllib.parse import urlsplit
+    origin = request.headers.get("Origin")
+    return bool(origin) and urlsplit(origin).hostname != urlsplit(request.host_url).hostname
 
 
 def _power_api(app):
@@ -235,10 +298,11 @@ def _power_api(app):
             return rtltcp.split_server(str(server))[0]
         except ValueError:
             return ""
-
     @app.route("/api/pimqtt/power", methods=["GET", "POST"])
     def api_pimqtt_power():
         """SETTINGS › REMOTE DONGLES › POWER: switch a Pi on / off (Home Assistant switches the socket through MQTT)."""
+        if request.method == "POST" and _other_page():
+            return jsonify(error="not allowed"), 403
         b = request.get_json(force=True, silent=True) or {} if request.method == "POST" else request.args
         host = host_of(b.get("server"))
         if not host:
@@ -261,22 +325,30 @@ def _power_api(app):
                 if mqtt.state().get("status") != "connected":
                     return jsonify(error="MQTT is not connected (SETTINGS › MQTT)"), 502
                 if act == "on":
+                    going_down = (_jobs.get(host) or {}).get("state") in ("shutting down", "delay", "restarting")
+                    gen = _new_run(host)
                     if not mqtt.publish(cfg["topic"], cfg["on"]):
                         return jsonify(error="could not publish"), 502
-                    threading.Thread(target=_on_job, args=(host,), daemon=True).start()
+                    if going_down:
+                        _job(host, state="restarting", msg="shutdown under way")
+                        threading.Thread(target=_restart_job, args=(host, cfg, gen), daemon=True).start()
+                    else:
+                        threading.Thread(target=_on_job, args=(host, gen), daemon=True).start()
                 else:
                     if (_jobs.get(host) or {}).get("state") in ("shutting down", "delay"):
                         return jsonify(error="already shutting down"), 409
-                    was_up = _ping(host)
-                    if was_up:                          # the poweroff command: MQTT, else HTTP
-                        res = command(host, {"action": "poweroff"})
-                        if res is None:
-                            res = rtltcp.server_power(str(b.get("server")), "poweroff")
-                        elif res.get("status") != 200:
-                            res = {"error": res.get("error", "refused")}
-                        if res.get("error"):
+                    res = command(host, {"action": "poweroff"})          # the poweroff command first: MQTT, else HTTP
+                    if res is None:
+                        res = rtltcp.server_power(str(b.get("server")), "poweroff")
+                    elif res.get("status") != 200:
+                        res = {"error": res.get("error", "refused")}
+                    was_up = not res.get("error")
+                    if not was_up:
+                        if _alive(host):
                             return jsonify(error=f"poweroff: {res['error']}"), 502
-                    threading.Thread(target=_off_job, args=(host, cfg, was_up), daemon=True).start()
+                        if b.get("force") is not True:                   # never cut the power without asking
+                            return jsonify(error="the Pi does not answer: nothing was switched off", unreachable=True), 409
+                    threading.Thread(target=_off_job, args=(host, cfg, was_up, _new_run(host)), daemon=True).start()
             else:
                 return jsonify(error="unknown action"), 400
         j = _jobs.get(host) or {}

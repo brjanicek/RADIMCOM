@@ -92,7 +92,7 @@ on the Pi: `bash build_sonde_pi.sh` (with `sonde_pi.py` and `sonde_ext.py`), the
 - It searches 400–405.9 MHz in three windows (10 s each) and stays in a window while it has a channel there, so sondes
   in another window are not heard meanwhile. One unknown signal is tried at a time; a signal without a frame in 20 s is
   left alone for 10 minutes.
-- MQTT: `radimcom/v1/lan/rtltcp/<host>/sonde/<dongle serial>`, one JSON per frame. RADIMCOM also finds the Pi through MQTT
+- MQTT: `radimcom/v1/local/rtltcp/<host>/sonde/<dongle serial>`, one JSON per frame. RADIMCOM also finds the Pi through MQTT
   (manager 1.4.8: `ip` and `port` in `.../status`, default topic prefix); the UDP broadcast stays the fallback.
 - Cost, measured on a Pi 3B+ (all 9 types): a decoding channel about 0.75 of one core; while a new signal is being
   identified 3.3–3.7 cores for up to 20 s (the Pi reaches its soft temperature limit, 60–65 °C without a fan);

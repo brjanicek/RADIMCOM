@@ -21677,7 +21677,7 @@ async function rtlPwrRefresh() {
 async function rtlPwrPost(body) {      // the launcher (this page's own server) holds the MQTT connection, not a VFO
   const r = await fetch("/api/pimqtt/power", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { unreachable: j.unreachable });
   return j;
 }
 function rtlPwrOpen(server) {
@@ -21700,7 +21700,11 @@ async function rtlPwrDo(action) {
     + `${body.delay_s} s after it stops answering ping. The VFOs on its dongles stop receiving.`)) return;
   try {
     if (action !== "save") await rtlPwrPost({ ...body, action: "save" });
-    await rtlPwrPost(body);
+    try { await rtlPwrPost(body); } catch (err) {
+      // a Pi that does not answer gets its power cut only when the user says so
+      if (!err.unreachable || !confirm(`${server} does not answer.\n\nCut its power anyway? A Pi that is still running can damage its SD card.`)) throw err;
+      await rtlPwrPost({ ...body, force: true });
+    }
     rtlPwrRefresh();
   } catch (err) {
     $("rtlPwrMsg").textContent = err.message;
@@ -21754,7 +21758,7 @@ function rtlProfBoot(b) {
 // "adsb" / "rtl_tcp"); while it runs, a small window under the row shows its statistics and the last aircraft (from
 // status.json, which the page reads every 3 s anyway: nothing extra). INSTALL ADS-B: the root helper (apt install readsb).
 const RTL_ADSB_GAINS = [49.6, 44.5, 40.2, 36.4, 32.8, 28.0, 22.9, 16.6, -10];
-const RTL_MODE_NAMES = { rtl_tcp: "rtl_tcp", spyserver: "SPY Server", adsb: "ADS-B", rtl433: "ISM" };
+const RTL_MODE_NAMES = { rtl_tcp: "rtl_tcp", spyserver: "SPY Server", adsb: "ADS-B", rtl433: "ISM", sonde: "SONDE", ais: "AIS" };
 const rtlAdsbHide = new Set();          // serial@server whose small window is folded
 const rtlV23 = (st) => rtlHas(st, "decoders");
 const rtlV26 = (st) => rtlHas(st, "ism");   // the ISM decoder (rtl_433)
@@ -21779,13 +21783,15 @@ function rtlProfDecFill(x, p, cur) {
   // one choice: the decoder of the profile, else its server, else what serves the dongle now
   const boot = p.boot || {}, spy = st.spyserver !== false;        // older managers: unknown, SPY Server offered
   const anySpy = spy || !!st.spy_own;                              // RADIMCOM's own one does not need Airspy's
-  let mode = ["adsb", "rtl433"].find((k) => sd.includes(k)) || boot.server || cur || "rtl_tcp";
+  // SONDE / AIS have no settings here: a dongle that runs one keeps it (saving must not switch it)
+  const kept = ["sonde", "ais"].includes(cur) ? cur : null;
+  let mode = kept || ["adsb", "rtl433"].find((k) => sd.includes(k)) || boot.server || cur || "rtl_tcp";
   if (!RTL_MODE_NAMES[mode] || (mode === "spyserver" && !anySpy && boot.server !== "spyserver")) mode = "rtl_tcp";
   for (const o of f.elements.mode.options) {
     const dec = RTL_DECODERS[o.value], usable = !dec || dec.ver(st) || o.value === mode;
     o.disabled = !usable;
     o.title = usable ? "" : RTL_NEEDS;
-    o.hidden = o.value === "spyserver" && !anySpy && mode !== "spyserver";
+    o.hidden = (o.value === "spyserver" && !anySpy && mode !== "spyserver") || (["sonde", "ais"].includes(o.value) && o.value !== mode);
   }
   f.elements.mode.value = mode;
   const sp = p.spy || {};                       // SPY Server of this dongle (manager 1.4.4+); not saved yet = as served now

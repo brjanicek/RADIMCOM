@@ -28,6 +28,7 @@ KEY = "broker"
 DEFAULTS = {"on": False, "port": 1883, "user": "", "password": "", "lan": True}
 MAX_PACKET = 1 << 20            # 1 MiB: a bigger packet ends the connection
 MAX_RETAINED = 5000
+MAX_BACKLOG = 8 << 20          # 8 MiB waiting for a client that does not read: it is disconnected
 
 _lock = threading.RLock()
 _loop = None
@@ -148,6 +149,12 @@ class _Client:
 
     def send(self, data):
         try:
+            tr = self.writer.transport
+            if tr.is_closing():
+                return
+            if tr.get_write_buffer_size() > MAX_BACKLOG:
+                tr.abort()                          # drops the queued data at once, _handle then removes the client
+                return
             self.writer.write(data)
             _stats["tx"] += 1
         except Exception:
