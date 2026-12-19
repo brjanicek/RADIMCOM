@@ -117,6 +117,7 @@ class Community:
         self.dirty = True                       # the state is published again
         self.sonde_at, self.ism_seen, self.adsb_sent = {}, {}, {}
         self.rates = {k: v[0] for k, v in RATES.items()}
+        self.adsb_at = {}                       # when each ADS-B dongle was last summed up
         self.cmd_times = collections.deque(maxlen=6)
         self.pid = 0
 
@@ -324,6 +325,9 @@ class Community:
             except (OSError, ValueError, TypeError):
                 continue
             sent = self.adsb_sent.setdefault(s, {})
+            now = time.monotonic()
+            since = now - self.adsb_at.get(s, now - self.rates["adsb_s"])
+            self.adsb_at[s] = now
             ac, alive = [], set()
             for a in lst:
                 hx = str(a.get("hex") or "").upper()
@@ -340,7 +344,7 @@ class Community:
                        "trk": a.get("track"), "sq": a.get("squawk"), "n": a.get("messages"), "level": a.get("rssi")}
                 age = a.get("seen_pos")
                 age = age + late if isinstance(age, (int, float)) else None
-                if a.get("lat") is not None and (age or 0) < 60:
+                if a.get("lat") is not None and (age is None or age <= min(60, since + 1)):   # only a position that is new
                     row["lat"], row["lon"] = a["lat"], a.get("lon")
                     if age is not None:
                         row["seen_pos"] = round(age, 1)   # 1.5.4: seconds from the last position to the sending of this message

@@ -194,6 +194,29 @@ class CommunityTest(unittest.TestCase):
             com.adsb_poll()
         self.assertEqual(json.loads(com.q[0][1])["data"]["ac"][0]["seen_pos"], 5.5)
 
+    def test_an_old_position_is_not_sent_again(self):
+        com = self.com
+        patch = mock.patch.object(cp, "ADSB_DIR", str(self.tmp_path))
+        patch.start()
+        self.addCleanup(patch.stop)
+        (self.tmp_path / "S1").mkdir()
+        com.set(settings())
+        com.active = True
+
+        def poll(at, messages, seen_pos):
+            ac = {"hex": "4ca2d1", "seen": 1, "messages": messages, "lat": 48.9, "lon": 17.3, "seen_pos": seen_pos}
+            (self.tmp_path / "S1" / "aircraft.json").write_text(json.dumps({"aircraft": [ac]}))
+            com.q.clear()
+            with mock.patch.object(cp.time, "monotonic", return_value=at):
+                com.adsb_poll()
+            return json.loads(com.q[0][1])["data"]["ac"][0]
+
+        self.assertNotIn("lat", poll(100.0, 5, 35.6))     # older than the interval
+        self.assertIn("lat", poll(110.0, 9, 4.0))         # new since the last message
+        row = poll(120.0, 12, 14.0)                       # the same position, only other data is new
+        self.assertNotIn("lat", row)
+        self.assertNotIn("seen_pos", row)
+
     def test_adsb_summary_only_changed_aircraft(self):
         com, tmp_path = self.com, self.tmp_path
         patch = mock.patch.object(cp, "ADSB_DIR", str(tmp_path))
