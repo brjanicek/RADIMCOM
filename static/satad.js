@@ -26,7 +26,8 @@ async function satAdPass(norad) {
 
 async function satAdPoll() {
   if (satAd.busy) return;
-  const want = !!(st && st.trsp_sat);
+  // layout B has no place for this block (layoutb.css): nothing is asked and the rotor AZ / EL keeps the AD
+  const want = !!(st && st.trsp_sat) && document.documentElement.dataset.layout !== "b";
   if (!want) {
     if (satAd.dop) { satAd.dop = null; renderAd(); }
     return;

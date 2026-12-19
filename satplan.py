@@ -158,6 +158,7 @@ class Tracker:
         self.note = ""           # what the rotor said to the last command
         self.stopped = ""
         self._planned_at = 0.0
+        self._plan_cal = None    # rotor.az_cal the plan was made with
 
     def start(self, norad, force=False):
         sat = sattrack.satellites().get(int(norad))
@@ -251,7 +252,8 @@ class Tracker:
         t = np.arange(t0, p["los"] + STEP_S, STEP_S)
         t[-1] = min(t[-1], p["los"])
         lk = sattrack.look(sat["sat"], t, setup)
-        cal = self._cal()
+        az_cal = self.rotor.az_cal
+        cal = Cal(*az_cal)
         raw_now = self.rotor.raw
         pos = None if raw_now is None or self.rotor.el is None else (raw_now, self.rotor.el)
         plan = plan_pass(t, lk["az"], np.maximum(lk["el"], 0.0), cal, pos)
@@ -260,11 +262,14 @@ class Tracker:
         with self.lock:
             self.pas = p
             self.plan = plan
+            self._plan_cal = az_cal
             self.prep_at = round(now, 1)     # the move to the start begins as soon as the pass is planned
 
     def _tick(self):
         now = self.clock()
-        if self.plan is None or now > self.pas["los"] + 2:
+        # The plan holds K3NG azimuths, so a new calibration needs a new plan. TRACK plans before it turns the rotor link
+        # on, and the link is what loads the calibration.
+        if self.plan is None or now > self.pas["los"] + 2 or self.rotor.az_cal != self._plan_cal:
             if self.plan is None and self.pas is None and self.state.startswith("no pass") and now - self._planned_at < 600:
                 return          # nothing in 24 hours: looked for again every 10 minutes
             self._planned_at = now

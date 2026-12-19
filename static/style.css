@@ -4983,7 +4983,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .satt-grid .sdg-b.k-sat { --bc: #6cc6ff; } .satt-grid .sdg-b.k-pass { --bc: #5d9bff; }
 .satt-grid #satTrackSat { align-self: flex-start; max-width: 100%; margin-top: 2px; }
 .satt-grid .satt-live { border: 0; padding: 0; margin: 0; }
-.satt-grid #satDopLive { min-height: 106px; }          /* room for the 5 rows of a running correction: nothing jumps */
+.satt-grid #satDopLive { min-height: 127px; }          /* room for the 6 rows of a running correction: nothing jumps */
 .satt-grid #satRotBox { min-height: 86px; }            /* the 4 rows of a tracked pass */
 .satt-grid .satt-rhead { margin: 0; }
 .satt-grid .satp-detail { border: 0; padding: 0; margin: 0; }

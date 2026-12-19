@@ -5207,13 +5207,13 @@ function renderSatTxList() {
   if (!list || !satTx || satTx.norad !== satTrackNorad) return;
   const rows = satTx.transmitters;
   const pick = satDop && satDop.on && satDop.norad === satTrackNorad ? satDop.uuid : "";     // the one the correction follows
-  const range = (t) => (t.downlink_high && t.downlink_high !== t.downlink_low
-    ? `${satMHz(t.downlink_low, 3)}–${satMHz(t.downlink_high, 3)}` : satMHz(t.downlink_low, 4));
-  list.innerHTML = `<thead><tr><th></th><th>Downlink MHz</th><th>Mode</th><th>Type</th><th>Description</th></tr></thead><tbody>
-    <tr data-uuid=""${pick ? "" : ' class="sel"'}><td><input type="radio" name="satTx" value=""${pick ? "" : " checked"}></td><td colspan="4"><b>OFF</b> <span class="muted">no Doppler correction</span></td></tr>`
+  const range = (lo, hi) => (hi && hi !== lo ? `${satMHz(lo, 3)}–${satMHz(hi, 3)}` : satMHz(lo, 4));
+  const ups = rows.some((t) => t.uplink_low);        // the Uplink column only for a satellite that has one
+  list.innerHTML = `<thead><tr><th></th><th>Downlink MHz</th>${ups ? "<th>Uplink MHz</th>" : ""}<th>Mode</th><th>Type</th><th>Description</th></tr></thead><tbody>
+    <tr data-uuid=""${pick ? "" : ' class="sel"'}><td><input type="radio" name="satTx" value=""${pick ? "" : " checked"}></td><td colspan="${ups ? 5 : 4}"><b>OFF</b> <span class="muted">no Doppler correction</span></td></tr>`
     + rows.map((t) => `<tr data-uuid="${escHtml(t.uuid)}"${t.uuid === pick ? ' class="sel"' : ""}>
       <td><input type="radio" name="satTx" value="${escHtml(t.uuid)}"${t.uuid === pick ? " checked" : ""}></td>
-      <td>${range(t)}</td><td>${escHtml(t.mode || "")}${t.rx_mode !== t.mode ? ` <span class="muted">→ ${t.rx_mode}</span>` : ""}</td>
+      <td>${range(t.downlink_low, t.downlink_high)}</td>${ups ? `<td>${t.uplink_low ? range(t.uplink_low, t.uplink_high) : "–"}</td>` : ""}<td>${escHtml(t.mode || "")}${t.rx_mode !== t.mode ? ` <span class="muted">→ ${t.rx_mode}</span>` : ""}</td>
       <td>${escHtml(t.type || "")}${t.invert ? " <span class=\"muted\">inv.</span>" : ""}</td><td class="satt-desc">${escHtml(t.description || "")}</td></tr>`).join("")
     + "</tbody>";
   if (!rows.length) {
@@ -5244,11 +5244,14 @@ function renderSatTrackLive() {
   }
   const off = d.f_sat - d.f_nominal, up = d.el != null && d.el > 0;
   const lag = d.last_set != null && d.f_rx != null ? d.f_rx - d.last_set : null;
+  // the uplink paired with the downlink tuned now, corrected the other way than the downlink (as PTT does, sattrack.py uplink())
+  const tx = d.f_up_sat && d.factor ? d.f_up_sat / d.factor : null;
   box.innerHTML = `<table class="satp-facts">
     <tr><th>Tracking</th><td><b class="satt-sat">${escHtml(satShort(d.name))}</b> ${escHtml(d.label || "")}</td></tr>
     <tr><th>Satellite sends</th><td><b>${satMHz(d.f_sat, 6)} MHz</b>${Math.abs(off) >= 1 ? ` <span class="muted">(${satHz(off)} from ${satMHz(d.f_nominal, 6)}, tuned by hand)</span>` : ""}</td></tr>
     <tr><th>VFO tuned to</th><td><b>${satMHz(d.last_set, 6)} MHz</b> · Doppler ${satHz(d.shift)}</td></tr>
     <tr><th>Exact now</th><td>${satMHz(d.f_rx, 6)} MHz${lag != null ? ` <span class="muted">(${satHz(lag)} from the VFO; retuned beyond ±${d.step >= 1000 ? `${d.step / 1000} kHz` : `${d.step} Hz`})</span>` : ""}</td></tr>
+    ${tx ? `<tr><th>Transmit on</th><td><b>${satMHz(tx, 6)} MHz</b> · Doppler ${satHz(tx - d.f_up_sat)} <span class="muted">(the satellite hears ${satMHz(d.f_up_sat, 6)})</span></td></tr>` : ""}
     <tr><th>Range rate</th><td>${d.rate != null ? `${d.rate < 0 ? "approaching" : "going away"} ${Math.abs(d.rate).toFixed(2)} km/s` : "–"}${up ? "" : " <span class=\"muted\">(below the horizon)</span>"}</td></tr>
     ${d.eme ? `<tr><th>Own echo</th><td><b>${satHz(d.eme.echo_hz)}</b> <span class="muted">(there and back, twice the shift above; the VFO is corrected only for the way down)</span></td></tr>
     <tr><th>Path loss</th><td><b>${d.eme.loss_db.toFixed(1)} dB</b>${d.range != null ? ` · distance ${Math.round(d.range).toLocaleString()} km, echo after ${(2 * d.range / 299792.458).toFixed(2)} s` : ""}</td></tr>` : ""}
