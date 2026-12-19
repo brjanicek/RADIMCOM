@@ -80,6 +80,16 @@ The manager publishes nothing else, and it refuses any topic that is not under i
 `<D>/station-state`: `v`, `ts`, `uid`, `sw`, `loc`, `host`, `uptime_s`, `share` (`decoders`, `ctl`) and `vfos[]`, one row per
 dongle: `vfo`, `name`, `on`, `dev`, `server` (`rtl_tcp`, `spyserver`, `adsb`, `rtl433`, `sonde`, `ais`), `decoders`, `gain`, `ppm`, `ant`.
 
+## Other members in RADIMCOM
+
+The COMPOSITE DECODER pages ADS-B, RADIOSONDE and ISM and the COMPOSITE MAP show what other members hear
+(`static/cod_cm.js`): one source **COMMUNITY** (switch it off like any other), the member's name in the Source column,
+and on the map a violet symbol for an aircraft or sonde only they hear. The page asks the launcher for
+`/api/community/dec?kind=adsb|sonde|ism&since=N`, answered as `{"on": true, "n": <next N>, "msgs": [<envelopes>]}`.
+Without that API (or `"on": false`) nothing is shown, and it is asked again after a minute. Messages carry only what
+changed, so the newest values are kept per member, receiver and object. Cost: about 0.3 ms of browser time per read
+with 200 aircraft, no work in RADIMCOM's Python.
+
 ## Commands (only with *Commands* on)
 
 The manager subscribes `<D>/cmd/#` and runs **only** this list. Retained messages are ignored, at most 6 commands

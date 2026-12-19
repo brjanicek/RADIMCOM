@@ -176,6 +176,16 @@
     for (const id of [...S.src.keys()]) if (id.startsWith("rx:") && !seen.has(id)) S.src.delete(id);
   }
 
+  /** The other members of the community (cod_cm.js): one source; the name of the member is in the Source column. */
+  async function pollCommunity() {
+    const d = window.codCm ? await codCm.read("ism") : null;
+    if (!d || !d.on) { S.src.delete("cm"); return; }
+    const c = codCm.chip();
+    const list = d.log.map((e) => ({ n: e.n, rx: e.rx, d: e.d }));
+    S.src.set("cm", { ...c, on: true, err: false, devs: [...piDevices("cm", 0, list).values()].map((x) => ({ ...x })),
+      msgs: d.log.map((e) => ({ ...fromMqtt({ rx: e.rx, d: e.d }), cm: codCm.member(c, e) })), tip: "from other members" });
+  }
+
   /** The devices of all sources that are on, one per device: the same key, or the same model + ID + channel. */
   function merge() {
     const byKey = new Map(), alias = new Map();
@@ -201,6 +211,7 @@
     const out = [], last = new Map();
     for (const r of rows) {
       const k = `${r.m.model}|${r.m.dev_id}|${r.m.channel || ""}|${r.m.text}`, o = last.get(k);
+      if (r.m.cm) r.s = r.m.cm;
       if (o && Math.abs(o.t - r.t) <= SAME_PKT_S && !r.m.raw) { if (!o.srcs.includes(r.s)) o.srcs.push(r.s); continue; }
       const row = { ...r, srcs: [r.s] };
       last.set(k, row);
@@ -402,7 +413,7 @@
     S.busy = true;
     // a Pi that is off answers late: the VFOs do not wait for it, its devices come with a later poll
     if (remote && !S.remote) S.remote = pollRemote().catch(() => {}).finally(() => { S.remote = null; });
-    try { await Promise.all([pollVfos(S.view === "msgs"), remote && codPi.soon(S.remote)]); } finally { S.busy = false; }
+    try { await Promise.all([pollVfos(S.view === "msgs"), remote && codPi.soon(S.remote), pollCommunity()]); } finally { S.busy = false; }
     S.loaded = true;
     merge();
     render();

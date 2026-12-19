@@ -35,8 +35,10 @@ assert.deepStrictEqual([s.list(1000000020).length, w.data.type, w.data.temp, w.p
   reply = { on: true, n: 5, msgs: [] };
   assert.strictEqual((await codCm.read("ism", get)).items.length, 1);
   assert.ok(urls[1].endsWith("since=5"));
+  const p = codCm.aircraft({ posT: 100, t: 130, data: { icao: "AA", call: "X", alt_ft: 5, lat: 1, lon: 2 } }, 150);
+  assert.deepStrictEqual([p.flight, p.alt, p.lat, codCm.aircraft({ posT: 100, t: 200, data: { icao: "AA", lat: 1, lon: 2 } }, 200).lat], ["X", 5, 1, null]);
   reply = { on: false, n: 5, msgs: [] };
-  assert.deepStrictEqual(await codCm.read("ism", get), { on: false, items: [] });
+  assert.deepStrictEqual(await codCm.read("ism", get), { on: false, items: [], log: [] });
   console.log("ok");
 })();
 """

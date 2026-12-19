@@ -18029,6 +18029,7 @@ async function comPoll() {
   const f24 = comCatOk("air") && typeof fr24ComFeed === "function" ? await fr24ComFeed() : null;   // the ADS-B RECEIVERS (fr24.js, loads after app.js: not yet at the first poll), when set up
   if (f24) feeds.set("~fr24", f24);
   if (comCat !== "air" && typeof piComFeeds === "function") for (const [k, f] of await piComFeeds()) feeds.set(k, f);   // sondes and ships of the Pi decoders (cod_pi.js)
+  if (typeof codCmComFeeds === "function") for (const [k, f] of await codCmComFeeds(comCat)) feeds.set(k, f);   // other members (cod_cm.js)
   if (comCat && typeof codMapCat === "function") codMapCat(feeds);   // one kind only (cod_map.js)
   if (typeof codMapFilter === "function") codMapFilter(feeds);   // a source switched off in the COMPOSITE DECODER adds nothing to the map (cod_pi.js)
   comFeeds = feeds;
@@ -18659,7 +18660,8 @@ async function renderComMap() {
   comDrawn = [];
   if (comSel && !comMerged.some((m) => m.id === comSel)) comSel = null;
   for (const m of comMerged) {
-    const col = (COM_SRC[m.srcs[0]] || ["", "#fff"])[1], old = now - m.t > COM_OLD_S, sel = m.id === comSel || comMultiHas(m.id);
+    const heard = (m.parts || []).filter((p) => p.vfo !== "~share"), cmOnly = heard.length > 0 && heard.every((p) => String(p.vfo).startsWith("~pi COMMUNITY"));   // heard by other members only: their colour
+    const col = cmOnly ? "#c08cff" : (COM_SRC[m.srcs[0]] || ["", "#fff"])[1], old = now - m.t > COM_OLD_S, sel = m.id === comSel || comMultiHas(m.id);
     const g = comGroup(m, sel);   // selected / only from shared sources / only remote decoders / local
     mapKindPre = m.sonde ? "s_" : m.ship ? "w_" : "";   // the settings of its kind
     mapTrkOv = comTrk.get(m.id) || null;   // and those of this track (Track menu)
@@ -18706,7 +18708,9 @@ async function renderComMap() {
       icon = L.divIcon({ className: `com-mark${old ? " old" : ""}`, html: `<span style="--sc:${col}">●</span>`, iconSize: [16, 16], iconAnchor: [8, 8] });
       label = mapLabel({ name: m.label, src, at: m }, g);
     }
-    const k = mapIconK(g, emerg), ic = mapIcon(icon, g, emerg, m.t, m.srcs.every((x) => COM_SHARED.has(x))), id = m.id;
+    const k = mapIconK(g, emerg), id = m.id;
+    let ic = mapIcon(icon, g, emerg, m.t, m.srcs.every((x) => COM_SHARED.has(x)));
+    if (cmOnly && !emerg) ic = L.divIcon({ ...ic.options, className: `${ic.options.className} cm-only` });   // COMMUNITY colour (cod_map.css)
     const isig = `${ic.options.className}|${ic.options.html}|${ic.options.iconSize}|${cls}`;
     let mk = comMarks.get(id);
     if (mk && mk._isig && mk._isig.split("|").pop() !== cls) { mk.remove(); mk = null; }   // another kind of label: made again

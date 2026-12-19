@@ -58,6 +58,7 @@
     // a new Pi ADS-B decoder becomes a receiver when the server list is read (fr24.auto_add): once a minute
     if (Date.now() - remoteAt > 60000) { remoteAt = Date.now(); satFetch("/api/rtltcp/servers").then(noteServers).catch(() => { remoteAt = 0; }); }
     let fr = null;
+    const cm = window.codCm ? await codCm.read("adsb") : null;
     const key = [...off].sort().join();          // a source switched on / off builds MESSAGES anew
     if (key !== msgOff) frSeq = 0;
     try { fr = await satFetch(`/api/fr24?ac=1&msgs=${frSeq}`); } catch { /* no receivers */ }
@@ -99,6 +100,16 @@
     for (const a of (fr && fr.aircraft) || []) {
       const s = rxs.get(a.src);
       if (s && s.on && fr.t - a.last < FR_OLD_S) add(s, a);   // nothing old from a receiver that stopped
+    }
+    if (cm && cm.on) {                           // the other members: one chip, their names in the Source column
+      const s = codCm.chip();
+      src.push(s);
+      for (const o of cm.items) {
+        const a = codCm.aircraft(o), m = codCm.member(s, o);
+        add(m, a);
+        s.last = Math.max(s.last, a.last);
+        s.msgs += a.n;
+      }
     }
     // the single messages of the receivers; another receiver process (VFO switched) numbers them anew
     if (fr && fr.msg_run) {
@@ -174,6 +185,7 @@
   async function feedSonde(off, shown) {
     const got = await vfoGet("/api/sonde");
     const pi = await codPi.sondes();
+    const cm = window.codCm ? await codCm.read("sonde") : null;
     const src = [], parts = new Map(), frames = [];
     const add = (s, x) => {
       if (x.from_log === true) { if (!off.has(s.id)) parts.set(x.serial, [...(parts.get(x.serial) || []), [x, s]]); return; }   // only history: not counted
@@ -197,6 +209,17 @@
     for (const s of src) if (s.kind === "remote" && s.on) {
       for (const x of pi.src.get(s.id).items.values()) add(s, x);
       if (!off.has(s.id)) for (const [f, id] of pi.frames) if (id === s.id) frames.push([f, s]);
+    }
+    if (cm && cm.on) {
+      const s = codCm.chip();
+      src.push(s);
+      for (const o of cm.items) {
+        const x = codCm.sonde(o), m = codCm.member(s, o);
+        add(m, x);
+        s.last = Math.max(s.last, x.last);
+        s.msgs += x.n;
+        if (!off.has(s.id) && x.frame != null) frames.push([{ ...o.data, time: o.t, freq_hz: x.freq_hz }, m]);
+      }
     }
     swho.clear();
     sondes.clear();
