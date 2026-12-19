@@ -208,21 +208,33 @@
     const rows = [];
     for (const s of srcs) for (const m of s.msgs || []) rows.push({ m, s, t: m.last || m.time || 0 });
     rows.sort((a, b) => b.t - a.t);
-    const out = [], last = new Map();
+    const out = [], last = new Map(), theirs = rows.filter((r) => r.m.cm);
     for (const r of rows) {
+      if (r.m.cm) continue;
       const k = `${r.m.model}|${r.m.dev_id}|${r.m.channel || ""}|${r.m.text}`, o = last.get(k);
-      if (r.m.cm) r.s = r.m.cm;
       if (o && Math.abs(o.t - r.t) <= SAME_PKT_S && !r.m.raw) { if (!o.srcs.includes(r.s)) o.srcs.push(r.s); continue; }
       const row = { ...r, srcs: [r.s] };
       last.set(k, row);
       out.push(row);
       if (out.length >= MAX_ROWS) break;
     }
-    S.msgs = out;
+    // the community after the own: a packet heard here too (the same device at that time) only adds the member's tag
+    const dev = (m) => `${m.model}|${m.dev_id}|${m.channel || ""}`, byDev = new Map();
+    for (const o of out) (byDev.get(dev(o.m)) || byDev.set(dev(o.m), []).get(dev(o.m))).push(o);
+    for (const r of theirs) {
+      const o = (byDev.get(dev(r.m)) || []).find((x) => Math.abs(x.t - r.t) <= codCm.SAME_S.ism);
+      if (o) { if (!o.srcs.includes(r.m.cm)) o.srcs.push(r.m.cm); continue; }
+      const row = { ...r, s: r.m.cm, srcs: [r.m.cm] };
+      out.push(row);
+      (byDev.get(dev(r.m)) || byDev.set(dev(r.m), []).get(dev(r.m))).push(row);
+    }
+    S.msgs = out.sort((a, b) => b.t - a.t).slice(0, MAX_ROWS);
   }
 
   function joinParts(m) {
-    const parts = m.parts.slice().sort((a, b) => b.d.last - a.d.last);     // the freshest first
+    const own = m.parts.filter((p) => p.s.id !== "cm").map((p) => p.d);
+    const parts = m.parts.map((p) => (p.s.id === "cm" && own.length ? { s: p.s, d: codCm.ismPart(p.d, own) } : p))
+      .sort((a, b) => !!a.d.older - !!b.d.older || b.d.last - a.d.last);      // the freshest first, the own before the community
     const top = parts[0].d, fields = {};
     for (let i = parts.length - 1; i >= 0; i--) Object.assign(fields, parts[i].d.fields || {});   // the freshest wins
     const times = [].concat(...parts.map((p) => p.d.times || [])).sort((a, b) => a - b)

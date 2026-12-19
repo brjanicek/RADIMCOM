@@ -18029,7 +18029,7 @@ async function comPoll() {
   const f24 = comCatOk("air") && typeof fr24ComFeed === "function" ? await fr24ComFeed() : null;   // the ADS-B RECEIVERS (fr24.js, loads after app.js: not yet at the first poll), when set up
   if (f24) feeds.set("~fr24", f24);
   if (comCat !== "air" && typeof piComFeeds === "function") for (const [k, f] of await piComFeeds()) feeds.set(k, f);   // sondes and ships of the Pi decoders (cod_pi.js)
-  if (typeof codCmComFeeds === "function") for (const [k, f] of await codCmComFeeds(comCat)) feeds.set(k, f);   // other members (cod_cm.js)
+  if (typeof codCmComFeeds === "function") for (const [k, f] of await codCmComFeeds(comCat, feeds)) feeds.set(k, f);   // other members (cod_cm.js)
   if (comCat && typeof codMapCat === "function") codMapCat(feeds);   // one kind only (cod_map.js)
   if (typeof codMapFilter === "function") codMapFilter(feeds);   // a source switched off in the COMPOSITE DECODER adds nothing to the map (cod_pi.js)
   comFeeds = feeds;

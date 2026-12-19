@@ -35,6 +35,17 @@ assert.deepStrictEqual([s.list(1000000020).length, w.data.type, w.data.temp, w.p
   reply = { on: true, n: 5, msgs: [] };
   assert.strictEqual((await codCm.read("ism", get)).items.length, 1);
   assert.ok(urls[1].endsWith("since=5"));
+  // heard here too: the same packet is taken out, a later one stays
+  const part = codCm.ismPart({ last: 102, times: [102], series: [[102, 1]], n: 1, act: [[1, 1]] }, [{ last: 100, times: [100] }]);
+  assert.deepStrictEqual([part.n, part.series.length, part.older], [0, 0, true]);
+  assert.strictEqual(codCm.ismPart({ last: 160, times: [160] }, [{ last: 100, times: [100] }]).n, 1);
+  // the map: an aircraft of the own receivers keeps its position and time, the community only joins it
+  const own = new Map([["vfo", { items: [{ src: "adsb", id: "abc", t: Date.now() / 1000, air: {} }] }]]);
+  globalThis.fetch = async (u) => ({ ok: true, json: async () => ({ on: true, n: 1, msgs: u.includes("kind=adsb") ? [{ uid: "M", vfo: "v", dec: "adsb",
+    ts: new Date().toISOString(), data: { ac: [{ icao: "ABC", lat: 1, lon: 2, seen_pos: 0 }] } }] : [] }) });
+  const [cm] = [...(await globalThis.codCmComFeeds("air", own)).values()];
+  assert.ok(cm.items[0].t < own.get("vfo").items[0].t);
+  assert.strictEqual(cm.items[0].air.n, 0);
   const p = codCm.aircraft({ posT: 100, t: 130, data: { icao: "AA", call: "X", alt_ft: 5, lat: 1, lon: 2 } }, 150);
   assert.deepStrictEqual([p.flight, p.alt, p.lat, codCm.aircraft({ posT: 100, t: 200, data: { icao: "AA", lat: 1, lon: 2 } }, 200).lat], ["X", 5, 1, null]);
   reply = { on: false, n: 5, msgs: [] };

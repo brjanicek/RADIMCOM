@@ -87,7 +87,12 @@ The COMPOSITE DECODER pages ADS-B, RADIOSONDE and ISM and the COMPOSITE MAP show
 and on the map a violet symbol for an aircraft or sonde only they hear. The page asks the launcher for
 `/api/community/dec?kind=adsb|sonde|ism&since=N`, answered as `{"on": true, "n": <next N>, "msgs": [<envelopes>]}`.
 Without that API (or `"on": false`) nothing is shown, and it is asked again after a minute. Messages carry only what
-changed, so the newest values are kept per member, receiver and object. Cost: about 0.3 ms of browser time per read
+changed, so the newest values are kept per member, receiver and object.
+
+**Heard twice:** the own receivers go first, as community data arrives later. For an aircraft or sonde heard here
+too, the community only adds the member to the Source column and values the own data lacks; its position and values
+count when they are 30 s newer (the own receivers lost it). An ISM message of the same device within 5 s of an own
+one is the same packet: one row, not counted again. Cost: about 0.3 ms of browser time per read
 with 200 aircraft, no work in RADIMCOM's Python.
 
 ## Commands (only with *Commands* on)

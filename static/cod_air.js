@@ -70,6 +70,11 @@
       if (off.has(s.id)) return;
       let x = ac.get(a.icao);
       if (!x) ac.set(a.icao, x = { d: {}, srcs: [], last: 0, n: 0, pts: [] });
+      if (s.id === "cm" && x.srcs.length && (a.last || 0) - x.last < codCm.SAME_S.adsb) {   // heard here too: only what lacks
+        for (const [k, v] of Object.entries(a)) if (v != null && v !== "" && (x.d[k] == null || x.d[k] === "")) x.d[k] = v;
+        x.srcs.push(s);
+        return;
+      }
       const newer = (a.last || 0) >= x.last;
       for (const [k, v] of Object.entries(a)) if (k !== "trail" && v != null && v !== "" && (newer || x.d[k] == null || x.d[k] === "")) x.d[k] = v;
       x.last = Math.max(x.last, a.last || 0);
@@ -224,11 +229,13 @@
     swho.clear();
     sondes.clear();
     for (const [serial, list] of parts) {
-      list.sort((p, q) => (p[0].last || 0) - (q[0].last || 0));               // the newest wins
+      const own = list.filter(([, s]) => s.id !== "cm"), ownT = Math.max(0, ...own.map(([x]) => x.last || 0));
+      const behind = ([x, s]) => s.id === "cm" && own.length > 0 && x.last - ownT < codCm.SAME_S.sonde;   // heard here too
+      list.sort((p, q) => behind(q) - behind(p) || (p[0].last || 0) - (q[0].last || 0));   // the newest wins, own first
       const m = Object.assign({}, ...list.map(([x]) => Object.fromEntries(Object.entries(x).filter(([, v]) => v != null))));
-      const pts = [].concat(...list.map(([x]) => x.pts || [])).sort((p, q) => p[3] - q[3]);
+      const pts = [].concat(...list.filter((p) => !behind(p)).map(([x]) => x.pts || [])).sort((p, q) => p[3] - q[3]);
       m.pts = pts.filter((p, i) => !i || p[3] - pts[i - 1][3] >= 1);          // one frame heard twice = one point
-      m.n = list.reduce((p, [x]) => p + (x.n || 0), 0);
+      m.n = (own.length ? own : list).reduce((p, [x]) => p + (x.n || 0), 0);   // frames heard by both count once
       m.first = Math.min(...list.map(([x]) => x.first || x.last));
       m.max_alt = Math.max(...list.map(([x]) => x.max_alt ?? x.alt ?? 0)) || null;
       if (!list.every(([x]) => x.from_log === true) && m.from_log === true) delete m.from_log;

@@ -96,12 +96,35 @@
   const sonde = (o) => ({ ...o.data, freq_hz: o.freq_hz ?? o.data.freq_hz, last: o.t, first: o.pts.length ? o.pts[0][3] : o.t, pos_time: o.posT ?? o.t,
     n: o.n, pts: o.pts.slice() });
 
-  root.codCm = { store, read, chip, member, aircraft, sonde };
+  // ---------- heard here as well: the own receivers go first ----------
+  // Community data comes later than the own and carries the sender's time (or clock error), so "newer" alone is no
+  // proof: it counts only when it is this much newer than what the own receivers have (the same packet for ISM).
+  const SAME_S = { adsb: 30, sonde: 30, ism: 5 };
+  /** An ISM device as the community has it, beside the own parts of it: packets heard here too are taken out. */
+  function ismPart(d, own) {
+    const mine = own.flatMap((p) => [...(p.times || []), p.last]);
+    const other = (t) => !mine.some((m) => Math.abs(m - t) <= SAME_S.ism);
+    const times = (d.times || []).filter(other), series = (d.series || []).filter((r) => other(r[0]));
+    return { ...d, times, series, n: times.length, act: times.length ? d.act : [],
+      older: d.last <= Math.max(...own.map((p) => p.last)) + SAME_S.ism };
+  }
+
+  root.codCm = { store, read, chip, member, aircraft, sonde, ismPart, SAME_S };
 
   /** COM map (comPoll of app.js): aircraft and sondes of the community as feeds of their own, one button each. */
-  root.codCmComFeeds = async (cat) => {
-    const feeds = new Map();
-    const feed = (key, src, items) => { if (items.length) feeds.set(`~pi COMMUNITY ${key}`, { codId: ID, sources: [src], hist_sources: [], items, gs: [] }); };
+  root.codCmComFeeds = async (cat, others = new Map()) => {
+    const feeds = new Map(), own = new Map();              // src:id -> the time of the own receivers
+    for (const d of others.values()) for (const i of d.items || []) {
+      const k = `${i.src === "sonde" ? "sonde" : "adsb"}:${String(i.id).toUpperCase()}`;
+      if (i.src === "sonde" || i.air) own.set(k, Math.max(own.get(k) || 0, i.t));
+    }
+    // heard here too and not clearly newer: it only adds its source and what the own data lacks (app.js comMerge)
+    const behind = (i) => {
+      const t = own.get(`${i.src}:${String(i.id).toUpperCase()}`);
+      if (t == null || i.t - t >= SAME_S[i.src]) return i;
+      return { ...i, t: Math.min(i.t, t - 0.001), trail: [], ...(i.air ? { air: { ...i.air, n: 0 } } : {}) };
+    };
+    const feed = (key, src, items) => { if (items.length) feeds.set(`~pi COMMUNITY ${key}`, { codId: ID, sources: [src], hist_sources: [], items: items.map(behind), gs: [] }); };
     if (!cat || cat === "air") {
       const { items } = await read("adsb");
       feed("air", "adsb", items.map((o) => aircraft(o)).filter((a) => a.lat != null).map((a) => ({ src: "adsb", id: a.icao, label: a.flight || a.icao,
