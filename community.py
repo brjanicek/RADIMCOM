@@ -54,7 +54,7 @@ CHECK_S = 60                # how often an open page asks the server about a wai
 NICK_RE = re.compile(r"[A-Za-z0-9_]{2,16}")
 DEVICE_RE = re.compile(r"(?!pi-)[a-z0-9_-]{1,20}", re.I)
 
-DEFAULTS = {"server": SERVER, "connect": True, "share": False, "receive": True, "recv": [], "send": [], "prec": "grid6", "qth": "", "msg": "", "listed": True, "share_vfo": True,
+DEFAULTS = {"server": SERVER, "connect": True, "share": False, "receive": True, "recv": [], "send": [], "ism_cats": ["weather"], "prec": "grid6", "qth": "", "msg": "", "listed": True, "share_vfo": True,
             "device": "radimcom", "install_id": "", "userid": "", "nick": "", "email": "", "note": "", "status": "", "reason": "", "reset": "",
             "key_issued": False, "mqtt": None, "api_token": ""}
 ACCOUNT = ("userid", "nick", "email", "note", "status", "reason", "reset", "key_issued", "mqtt", "api_token")   # what FORGET clears
@@ -200,7 +200,9 @@ class Community:
         if "recv" in j:                  # the decoded data of the others shown in COD and on the COM map
             new["recv"] = [k for k in community_dec.KINDS if k in (j["recv"] or [])]
         if "send" in j:                  # the decoded data of the own VFOs sent to the others (only with share)
-            new["send"] = [k for k in community_out.KINDS if k in (j["send"] or [])]
+            new["send"] = [k for k in community_out.SEND if k in (j["send"] or [])]
+        if "ism_cats" in j:
+            new["ism_cats"] = [k for k in community_out.ISM_CATS if k in (j["ism_cats"] or [])]
         for k, n in (("qth", 60), ("msg", 140)):
             if k in j:
                 new[k] = " ".join(str(j[k] or "").split())[:n]
@@ -443,7 +445,7 @@ class Community:
         while cl is self.client:
             try:
                 if self.cfg["send"] and cl.is_connected():
-                    self.out.poll(self.cfg["userid"], cl.community_want[3], self.cfg["send"], publish)
+                    self.out.poll(self.cfg["userid"], cl.community_want[3], self.cfg["send"], publish, self.cfg["ism_cats"])
             except Exception as e:              # a bad answer of a VFO must not end the sending
                 self.conn["error"] = f"{type(e).__name__}: {e}"
             time.sleep(5)
@@ -498,7 +500,7 @@ class Community:
             return m
         m.update(nick=c["nick"], callsign=bool(station.CALL_RE.match(c["nick"].upper())),
                  loc=place(st["lat"], st["lon"], st["alt_m"], c["prec"]), qth=c["qth"], msg=c["msg"],
-                 uptime_s=round(time.monotonic() - self.t0), share={"decoders": c["send"], "vfo_settings": c["share_vfo"]})
+                 uptime_s=round(time.monotonic() - self.t0), share={"decoders": [k for k in community_out.KINDS if k in c["send"] or (k == "adsb" and "fr24" in c["send"])], "vfo_settings": c["share_vfo"]})
         if c["share_vfo"]:
             m["vfos"] = vfos
         return m

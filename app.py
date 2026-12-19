@@ -330,6 +330,16 @@ def _adsb_log(aircraft):
 community_buf = None
 
 
+def _pi_hosts():
+    """The addresses of the Raspberry Pi servers: their receivers are not sent to the community by this PC."""
+    import rtltcp
+    out = set()
+    for s in rtltcp.servers_in_use(_vfos_cfg()):
+        host = rtltcp.split_server(s)[0]
+        out |= {host, rtltcp.ip_of(host)}
+    return out
+
+
 def decoder_event(kind, data):
     """Decoder event to the browser and (if LOG is on) a line to the daily log."""
     if kind == "adsb":
@@ -511,7 +521,7 @@ ais = AisDecoder(on_event=decoder_event, on_state=lambda i: hub.event("aisstate"
 adsb = AdsbDecoder(on_event=decoder_event, on_state=lambda i: hub.event("adsbstate", i), station=own_station,
                    range_path=data("adsb_range.json"))     # the range map is one for the station (all VFOs)
 adsb.ext_on = bool(cfg.get("adsb_fr24"))   # FR24 ticked in the ADS-B card: the ADS-B RECEIVER joins its aircraft in
-fr24 = fr24_mod.Fr24Feed(station=own_station, keep=lambda: adsb.enabled and adsb.ext_on)   # SETTINGS › ADS-B RECEIVER
+fr24 = fr24_mod.Fr24Feed(station=own_station, keep=lambda: (adsb.enabled and adsb.ext_on) or bool(community_buf and community_buf.wanted("fr24")))   # SETTINGS › ADS-B RECEIVER
 fr24.on_update = adsb.ext_update
 _saved_logged.update(wefax=getattr(wefax, "saved", None), sstv=getattr(sstv, "saved", None))
 
@@ -811,7 +821,8 @@ sync_cpdlc()
 
 app = Flask(__name__, static_folder="static")
 community_buf = community_out.register(app, adsb, lambda: cfg.get("driver"),
-                                       lambda: bool(globals().get("doppler") and doppler.on))
+                                       lambda: bool(globals().get("doppler") and doppler.on),
+                                       fr24, lambda: _pi_hosts())
 app.register_blueprint(vectormaps.bp)   # vector maps of the decoder maps (/api/vectormaps…)
 
 

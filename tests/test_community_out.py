@@ -1,5 +1,7 @@
 """Sending of the own decodes (community_out.py): only what the VFO heard itself, only when asked, only what is new."""
 import os
+import shutil
+import subprocess
 import sys
 import unittest
 
@@ -77,6 +79,53 @@ class Sender(unittest.TestCase):
         self.assertEqual((self.s.rates["adsb_s"], self.s.rates["ism_repeat_s"], self.s.rates["sonde_s"]), (5, 120, 5))
         self.s.server_config(b"junk")
         self.assertEqual(self.s.rates["adsb_s"], 10)
+
+
+class Choice(unittest.TestCase):
+    def test_receiver_not_from_a_pi(self):
+        a, f = Adsb(), Adsb()
+        b = co.Buffer(a, f, lambda: {"192.168.1.9"})
+        b.take(["fr24"])
+        now = co.time.time()
+        msg = {"flight": "RYR1", "alt": 100, "lat": 48.0, "lon": 17.0}
+        f.own({"auto": True, "host": "192.168.1.5"}, "AAAAAA", msg, now)
+        f.own({"auto": False, "host": "192.168.1.9"}, "BBBBBB", msg, now)
+        f.own({"auto": False, "host": "192.168.1.7"}, "CCCCCC", msg, now)
+        got = b.take(["fr24"])["fr24"]
+        self.assertEqual([(x["icao"], x["call"], x["lat"]) for x in got], [("CCCCCC", "RYR1", 48.0)])
+
+    def test_one_aircraft_from_two_sources(self):
+        s = co.Sender(lambda: [{"name": "A", "port": 1}, {"name": "B", "port": 2}], lambda: {}, lambda: "1")
+        ac = {"icao": "AAAAAA", "n": 1, "alt_ft": 100, "lat": 48.0, "lon": 17.0, "seen_pos": 1.0}
+        asked, out = [], []
+        s.ask = lambda port, kinds: asked.append((port, kinds)) or {k: [dict(ac, seen_pos=port)] for k in kinds}
+        s.poll("Me-0001", "radimcom", ["adsb", "fr24"], lambda t, p: out.append(co.json.loads(p)))
+        self.assertEqual(asked, [(1, ["adsb", "fr24"]), (2, ["adsb"])])
+        self.assertEqual(len(out), 1)
+        s.due["adsb"] = 0
+        s.ask = lambda port, kinds: {"adsb": [dict(ac, lat=48.1)]}
+        s.poll("Me-0001", "radimcom", ["adsb"], lambda t, p: out.append(co.json.loads(p)))
+        self.assertEqual(out[1]["data"]["ac"][0], {"icao": "AAAAAA", "n": 1, "lat": 48.1, "lon": 17.0, "seen_pos": 1.0})
+
+    def test_ism_kinds(self):
+        s = co.Sender(lambda: [], lambda: {}, lambda: "1")
+        s.rules()
+        rows = [[1, 1, {"model": "Nexus-TH", "id": 1, "temperature_C": 5}], [1, 1, {"model": "Generic-Remote", "id": 2}]]
+        self.assertEqual([d["id"] for _, _, d in s.pick("ism", rows)], [1])
+        s.cats = {"remote"}
+        self.assertEqual([d["id"] for _, _, d in s.pick("ism", rows)], [2])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_kinds_as_on_the_page(self):
+        with open(os.path.join(ROOT, "static", "app.js"), encoding="utf-8") as f:
+            js = f.read()
+        code = js[js.index("const ISM_WEATHER_KEYS"):js.index("const ismName = ")]
+        cases = [["Nexus-TH", {"temperature_C": 1}], ["Toyota", {"type": "TPMS"}], ["X", {"pressure_kPa": 1}], ["Wireless-MBus", {}],
+                 ["Smoke-GS558", {}], ["Heat-meter", {}], ["Door-sensor", {}], ["Nexa", {}], ["X", {"button": 1}], ["Foo", {}],
+                 ["LaCrosse", {"humidity": 5}], ["Car-remote", {}]]
+        r = subprocess.run(["node", "-e", code + f"console.log(JSON.stringify({co.json.dumps(cases)}.map(c => ismCat(c[0], c[1]))))"],
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(co.json.loads(r.stdout), [co.ism_cat(*c) for c in cases], r.stderr)
 
 
 class Chain(unittest.TestCase):

@@ -82,12 +82,14 @@ dongle: `vfo`, `name`, `on`, `dev`, `server` (`rtl_tcp`, `spyserver`, `adsb`, `r
 
 ## What this PC sends
 
-SETTINGS › NETWORK › COMMUNITY, row **I send** (ADS-B, Sondes, ISM; all off at first, works only with *Share my station*).
+SETTINGS › NETWORK › COMMUNITY, row **I send** (ADS-B of the VFOs, ADS-B of your receiver, Sondes, ISM; all off at first, works
+only with *Share my station*). Row **ISM kinds** says which ISM devices go out; only *Weather* is ticked at first.
 
-- Only what the VFOs of this RADIMCOM decode themselves. Nothing from a Raspberry Pi (those send for themselves), nothing from
-  the ADS-B receiver (FR24 feed) or adsb.fi, nothing from a log read back, and nothing of a VFO that follows a satellite.
+- What the VFOs of this RADIMCOM decode and what your own ADS-B receiver (FR24, dump1090) hears. Nothing from a Raspberry Pi
+  (those send for themselves; a receiver whose address is one of your Pi servers is left out), nothing from adsb.fi, nothing from
+  a log read back, and nothing of a VFO that follows a satellite.
 - The same topics, message form and intervals as the Pis; what was sent is not sent again, also when a second VFO hears it.
-- **ISM** sends every decoded device, also a neighbour's sensor or remote control.
+- **ISM**: the ticked kinds are sent also when the device is a neighbour's.
 - The CONNECTION panel shows the decoded messages and kB of the last hour.
 
 Cost, measured: about 9 µs per decoded ADS-B message and 15 µs per ISM row in the VFO (0.5 % of one core at 500 messages a
