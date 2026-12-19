@@ -224,7 +224,7 @@ def index_by_serial(serial):
 
 
 def open_device(cfg):
-    """Opens the device by cfg["driver"] (rtl / rtltcp / lime / airspy); the classes have the same interface."""
+    """Opens the device by cfg["driver"] (rtl / rtltcp / spyserver / lime / airspy); the classes have the same interface."""
     serial = cfg.get("serial")
     if cfg.get("chain"):
         # chained VFO: the samples come from the VFO that owns the dongle (iqshare.py)
@@ -236,12 +236,15 @@ def open_device(cfg):
     if cfg.get("driver", "rtl") == "airspy":
         from airspy import AirspySdr
         return AirspySdr(READ_SAMPLES, serial=serial, index=int(cfg["device"]))
-    if cfg.get("driver", "rtl") == "spyserver":
-        # SDR shared by an Airspy SpyServer; "serial" is its address host:port (spyserver.py)
-        from spyserver import SpyServerSdr
-        return SpyServerSdr(READ_SAMPLES, serial)
-    if cfg.get("driver", "rtl") == "rtltcp":
-        # RTL-SDR dongle on another computer (rtl_tcp); "serial" is its network address (rtltcp.py)
+    if cfg.get("driver", "rtl") in ("rtltcp", "spyserver"):
+        # RTL-SDR dongle on another computer; "serial" is its network address: rtl_tcp (rtltcp.py) or an Airspy
+        # SpyServer (spyserver.py). "serial@host" follows what the server's rtltcp-manager runs for the dongle now
+        # (switched in SETTINGS › REMOTE DONGLES), so the VFO only reconnects.
+        from rtltcp import served_by, spyserver_addr
+        proto = served_by(serial) or ("spyserver" if cfg.get("driver") == "spyserver" else "rtl_tcp")
+        if proto == "spyserver":
+            from spyserver import SpyServerSdr
+            return SpyServerSdr(READ_SAMPLES, spyserver_addr(serial))
         from rtltcp import RtlTcpSdr
         return RtlTcpSdr(READ_SAMPLES, serial)
     return RtlSdr(index_by_serial(serial) if serial else int(cfg["device"]))
@@ -2247,13 +2250,13 @@ class Receiver:
             self.thread.join(timeout=3)
 
     def _net_ratio(self):
-        """rtl_tcp (rtltcp.py): share of the samples arriving; logged when the network starts / stops keeping up."""
+        """rtl_tcp / spyserver (rtltcp.py, spyserver.py): share of the samples arriving; logged when the network starts / stops keeping up."""
         from rtltcp import SLOW_RATIO
         r = getattr(self.sdr, "net_ratio", None) if self.status == "running" else None
         slow = r is not None and r < SLOW_RATIO
         if slow != getattr(self, "_net_slow", False):
             self._net_slow = slow
-            self._log(f"network too slow: only {r * 100:.0f} % of the samples arrive (the rtl_tcp server drops the rest);"
+            self._log(f"network too slow: only {r * 100:.0f} % of the samples arrive (the server drops the rest);"
                       " lower the sample rate or use a faster link" if slow else "network keeps up again")
         return r
 
@@ -3044,7 +3047,7 @@ class Receiver:
         c = self.cfg
         mode = c["mode"]
         bw = DSD_BW if mode == DSD_MODE else DRM_BW if mode == DRM_MODE else float(c.get("bandwidth", {}).get(mode, 3000))
-        bits = 8 if c.get("driver", "rtl") in ("rtl", "rtltcp") else 12
+        bits = 8 if c.get("driver", "rtl") in ("rtl", "rtltcp", "spyserver") else 12
         return (self.fs, c["center_hz"], c["tune_hz"], mode, bw, bits)
 
     def agc_target(self):
@@ -3447,7 +3450,9 @@ class Receiver:
             "iq_play": self.player.state() if self.player is not None else None,   # IQ PLAYER (iqplay.py)
             "out_of_band": self.out_of_band,
             "chained_vfos": self.iq_server.count if self.iq_server else 0,
-            "driver": c.get("driver", "rtl"),
+            # rtl_tcp / spyserver: what the server runs for the dongle now (it can be switched on the server)
+            "driver": getattr(self.sdr, "driver", None) if self.status == "running" and getattr(self.sdr, "driver", None)
+                      else c.get("driver", "rtl"),
             "net_ratio": self._net_ratio(),         # rtl_tcp: share of the samples that arrive over the network
             "net_pause": bool(self.cfg.get("net_pause")) and self.net_pausable(),   # SpyServer paused (network icon)
             "net_pausable": self.net_pausable(),

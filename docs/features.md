@@ -154,8 +154,8 @@ of the line, following a moving plane or ship until the bubble closes. The VDL2,
 **COM** key (group DECODE): one map with the positions from the decoders of **all VFOs** (ADS-B, ACARS / VDL2, HFDL, AIS,
 SONDE), sources to pick, the same aircraft from more VFOs / decoders joined into one (ICAO, registration, flight number in
 IATA / ICAO form, uncommon squawk), details of the selected aircraft, ship or sonde on the right with all its sources,
-6 hours of history kept over a server restart, also in a new tab, the merged feed as JSON. The **ADS-B RECEIVER**
-(SBS stream, TCP 30003) as one more source, **STCA** (short term conflict alert) and multiselect with the separation of
+6 hours of history kept over a server restart, also in a new tab, the merged feed as JSON. The **ADS-B receivers**
+(the local FR24 receiver, dump1090 / readsb boxes, the ADS-B decoder of a Raspberry Pi; SBS streams, TCP 30003) as one more source, **STCA** (short term conflict alert) and multiselect with the separation of
 pairs, a photo of the selected aircraft (Planespotters.net), the **ATC radar** design and 10 map memories (the whole
 look of the map). See [COMPOSITE map](composite.md).
 

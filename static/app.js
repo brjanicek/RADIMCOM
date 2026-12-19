@@ -8870,7 +8870,8 @@ function renderSondeTypes(i) {
   const html = '<span class="muted">Listen for:</span>' + SONDE_TYPES.map(([k, name, tip]) =>
     `<label class="${have.has(k) ? "" : "na"}" title="${tip}${have.has(k) ? "" : " – program lib\\sonde\\" + k + ".exe not found"}">` +
     `<input type="checkbox" data-k="${k}"${on.has(k) ? " checked" : ""}${have.has(k) ? "" : " disabled"}>${name}</label>`).join("") +
-    `<span class="muted" title="Only the ticked types are tried on a signal whose type is not known yet; a sonde of an unticked type is not decoded">${on.size} of ${SONDE_TYPES.length}</span>`;
+    `<span class="muted" title="Only the ticked types are tried on a signal whose type is not known yet; a sonde of an unticked type is not decoded">${on.size} of ${SONDE_TYPES.length}</span>` +
+    (i.builtin ? '<span class="muted" title="The rs1729 decoders (lib\\sonde, installer/build_sonde.sh) are not there: RS41, DFM and M10 / M20 are decoded by the built-in Python demodulators">built-in decoders</span>' : "");
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 $("sondeTypesKey").addEventListener("click", () => {
@@ -12458,7 +12459,7 @@ function setSubOpened(name) {
   if (name === "" && !document.querySelector('[data-set-panel="sta"]').hidden) setTimeout(sdgStart);   // RADIMCOM: no sub-pages
   if (name === "" && !document.querySelector('[data-set-panel="rtl"]').hidden) setTimeout(rtlStart);   // RTL_TCP: no sub-pages
   if (name === "" && !document.querySelector('[data-set-panel="fr24"]').hidden) setTimeout(fr24SetStart);   // ADS-B RECEIVER (fr24.js)
-  if (name === "" && !document.querySelector('[data-set-panel="mqtt"]').hidden) setTimeout(mqttSetStart);   // MQTT (mqttwx.js)
+  if (name === "" && !document.querySelector('[data-set-panel="mqtt"]').hidden) setTimeout(() => { if (typeof mqttSetStart === "function") mqttSetStart(); });   // MQTT (mqttwx.js)
   if (name === "" && !document.querySelector('[data-set-panel="cmty"]').hidden) setTimeout(cmtySetStart);   // COMMUNITY (community.js)
   if (name === "" && !document.querySelector('[data-set-panel="wx"]').hidden) setTimeout(wxSetStart);   // WEATHER (wxset.js)
   if (name === "" && !document.querySelector('[data-set-panel="spy"]').hidden) setTimeout(spyStart);   // SPYSERVER (spyshare.js)
@@ -15419,7 +15420,7 @@ function renderVfoDisplaysNow(only) {
     const netErr = net && stTxt === "OFFLINE" && v.online && !!s;
     stat.className = `vfo-stat ${netErr ? "neterr" : netSlow ? "netslow" : stCls}${connecting ? " blink" : ""}${s && s.net_pausable && !s.iq_play ? " pausable" : ""}`;
     let tip = netSlow ? `NETWORK TOO SLOW: only ${Math.round(s.net_ratio * 100)} % of the samples arrive, `
-      + "the rest is lost on the rtl_tcp server (lower the sample rate or use a faster link)" : `${stTxt}: ${stTitle}`;
+      + "the rest is lost on the server (lower the sample rate or use a faster link)" : `${stTxt}: ${stTitle}`;
     const spy = net && ((s && s.driver) || v.driver) === "spyserver" ? spyInfo(v.serial) : null;
     if (spy) tip += `\nSpyServer: ${spy.owner || "?"}${spy.country ? ` · ${spy.country}` : ""}`
       + `${spy.antenna ? ` · ${spy.antenna}` : ""}\n${v.serial}`;
@@ -15428,7 +15429,7 @@ function renderVfoDisplaysNow(only) {
       if (stTxt !== "PAUSED") tip += (s.net_bps ? `\nSpyServer ${fmtRate(s.net_bps)}` : "") + "\nclick: PAUSE (disconnect from the SpyServer)";
     }
     if (netWarn) tip += `
-rtl_tcp SERVER: ${netWarn.join(", ").toUpperCase()} (SETTINGS › RTL_TCP SERVER)`;
+${netWarn.includes("listen only") ? "SPYSERVER: LISTEN ONLY, another client controls the dongle (frequency, gain)" : `SERVER: ${netWarn.join(", ").toUpperCase()} (SETTINGS › REMOTE DONGLES)`}`;
     // a new title closes the open tooltip: not while the mouse is over the icon (the data rate changes every update)
     if (stat.title !== tip && !hovered(stat)) stat.title = tip;
     const mode = row.querySelector(".vfo-mode"), gain = row.querySelector(".vfo-gain"), sql = row.querySelector(".vfo-sql");
@@ -18125,6 +18126,13 @@ function comMerge() {
 let comSel = null;   // the selected aircraft (red, its popup open; a click on the map drops it)
 
 /** Heading from the last two trail points (when the source gives no track). */
+/** The course of an aircraft (track over the ground, degrees): sent by the aircraft (local ADS-B decoder or adsb.fi),
+ *  else from its last two positions; null when not known. comCrsTxt: as 245° ("" when not known). */
+function comCrs(m) {
+  const c = m.track ?? (m.air && m.air.track) ?? comHeading(m);
+  return c == null || !Number.isFinite(+c) ? null : ((Math.round(+c) % 360) + 360) % 360;
+}
+const comCrsTxt = (m) => { const c = comCrs(m); return c == null ? "" : `${String(c).padStart(3, "0")}°`; };
 function comHeading(m) {
   const t = m.trail, p = t[t.length - 1], q = t[t.length - 2];
   if (!p || !q) return null;
@@ -18376,7 +18384,7 @@ function renderComTbar() {
     maps: mapMemoBarHtml(),
     stca: stcaBarHtml(),
   };
-  const html = COM_BARS.map(([k, name]) => {
+  const html = COM_BARS.filter(([k]) => k !== "stca" || comCatOk("air")).map(([k, name]) => {
     const open = comBarOpen(k);
     return `<div class="com-bar${open ? " open" : ""}" data-bar="${k}"><button type="button" class="com-bar-fold" data-tb="fold" title="${open ? "Fold" : "Open"} ${name}">${open ? "◀" : "▶"} ${name}</button>${open ? body[k] : ""}</div>`;
   }).join("");
@@ -18613,7 +18621,7 @@ async function renderComMap() {
       const fl = a.ground ? "GND" : a.alt_ft != null ? `FL${String(Math.round(a.alt_ft / 100)).padStart(3, "0")}` : "";
       emerg = mapEmerg(a.squawk);
       label = (emerg ? mapLabelEmerg : mapLabel)({ at: m, name: a.flight || a.reg || a.hex || m.label, reg: a.reg, id: a.hex, type: a.type, alt: fl,
-        spd: a.gs_kt != null && !a.ground ? `${Math.round(a.gs_kt)} kt` : "", sq: a.squawk, desc: a.desc, src,
+        spd: a.gs_kt != null && !a.ground ? `${Math.round(a.gs_kt)} kt` : "", crs: comCrsTxt(m), sq: a.squawk, desc: a.desc, src,
         trend: a.ground || a.vs_fpm == null || Math.abs(a.vs_fpm) < 256 ? 0 : Math.sign(a.vs_fpm) }, g);   // ↑ / ↓ after the level
       icon = L.divIcon({ className: `hfdl-plane${sel ? " sel" : ""}${old ? " old" : ""}`, html: svg, iconSize: [22, 22], iconAnchor: [11, 11] });
       cls = "hfdl-label";
@@ -18690,6 +18698,7 @@ const COM_LIST_ITEMS = (() => {
       I("type", "Type", (m) => `<span class="stype">${esc(m.air.type || "")}</span>`), I("desc", "Model", (m) => esc(m.air.desc || "")),
       I("alt", "FL", (m) => (m.air.ground ? "GND" : m.air.alt_ft != null ? String(Math.round(m.air.alt_ft / 100)).padStart(3, "0") + comTrend(m.air) : ""), (m) => (m.air.ground ? -1 : m.air.alt_ft ?? -2)),
       I("spd", "kt", (m) => (m.air.gs_kt != null && !m.air.ground ? Math.round(m.air.gs_kt) : ""), (m) => m.air.gs_kt ?? -1),
+      I("crs", "HDG", (m) => comCrsTxt(m), (m) => comCrs(m) ?? 999),
       I("sq", "Sq", (m) => esc(m.air.squawk || "")), ad, age, src,
     ],
     s_: [
@@ -18759,7 +18768,7 @@ function comListFit(l1, l2, w) {
 const comEmerg = new Map();   // aircraft id -> the last time it had an emergency squawk (s)
 let comListSort = (() => { try { return JSON.parse(localStorage.getItem("comListSort") || "{}") || {}; } catch { return {}; } })();
 let comKindOff = (() => { try { const v = JSON.parse(localStorage.getItem("comKindOff") || "[]"); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); } })();
-const comKindOn = (k) => !comKindOff.has(k);
+const comKindOn = (k) => comCat === k || !comKindOff.has(k);   // a one-kind map always shows its kind
 function comListOpen() {
   try { const v = JSON.parse(localStorage.getItem("comListOpen") || "null"); return Array.isArray(v) ? v : ["air"]; } catch { return ["air"]; }
 }
@@ -19074,7 +19083,7 @@ const MAP_STALE = [0, 1, 2, 3, 5, 10];   // icon in the "no position" colour aft
 // the items a label can show, per kind (aircrafts: no prefix, radiosondes s_, ships w_)
 const MAP_LBL_KIND = {
   "": [["name", "Flight / callsign"], ["reg", "Registration"], ["id", "ICAO address"], ["type", "Type"], ["desc", "Aircraft model"],
-    ["alt", "Altitude (FL)"], ["spd", "Speed"], ["vs", "Climb"], ["sq", "Squawk"], ["ad", "A/D (azimuth / distance)"], ["src", "Source"], ["note", "Note"]],
+    ["alt", "Altitude (FL)"], ["spd", "Speed"], ["crs", "Heading (HDG)"], ["vs", "Climb"], ["sq", "Squawk"], ["ad", "A/D (azimuth / distance)"], ["src", "Source"], ["note", "Note"]],
   s_: [["name", "Serial"], ["type", "Type"], ["freq", "Frequency"], ["alt", "Altitude"], ["vs", "Climb"], ["spd", "Speed"],
     ["temp", "Temperature"], ["rh", "Humidity"], ["state", "State"], ["land", "Predicted landing"], ["ad", "A/D (azimuth / distance)"], ["src", "Source"], ["note", "Note"]],
   w_: [["name", "Name"], ["id", "MMSI"], ["call", "Call sign"], ["type", "Type"], ["spd", "Speed"], ["crs", "Course"], ["nav", "Navigation status"],
@@ -19434,7 +19443,10 @@ function mapTokNorm(tok, ids, nLines) {
   tok = tok.filter((t, i) => (t[0] === "|" ? ++seen < nLines : tok.indexOf(t) === i));   // at most nLines - 1 line marks
   let marks = tok.filter((t) => t[0] === "|").length;
   while (marks < nLines - 1) { tok.push("|"); marks++; }
-  for (const id of ids) if (!tok.includes(id)) tok.push(id);
+  for (const id of ids) if (!tok.includes(id)) {   // a new item: at the end, but before the note (the note stays last)
+    const at = id !== "note" ? tok.indexOf("note") : -1;
+    if (at >= 0) tok.splice(at, 0, id); else tok.push(id);
+  }
   let n = 1;
   return tok.map((t) => (t[0] === "|" ? `|${++n}` : t));
 }
@@ -19787,7 +19799,9 @@ function comMapSettings(map, kind, rerender, noTrails) {
           return;
         }
         if (!e.target.matches || !e.target.matches("details[data-sec]")) return;
-        const open = [...panel.querySelectorAll("details[data-sec][open]")].map((d) => d.dataset.sec);
+        const here = [...panel.querySelectorAll("details[data-sec]")].map((d) => d.dataset.sec);
+        const open = [...panel.querySelectorAll("details[data-sec][open]")].map((d) => d.dataset.sec)
+          .concat(secOpen().filter((id) => !here.includes(id)));   // those not in this window now keep their state
         try { localStorage.setItem("mapOptsOpen", JSON.stringify(open)); } catch { /* this page only */ }
       }, true);
       // the items / line marks of Label and List: dragged with the mouse within their table
@@ -20049,11 +20063,12 @@ function comMapSettings(map, kind, rerender, noTrails) {
       `<tr><th colspan="5" class="map-opts-sub">Show</th></tr>` +
       MAP_LBL.map(([id, n]) => `<tr><th>${n}</th><td>${box("lblSel", id)}</td><td>${box("lbl", id)}</td><td>${box("lblRem", id)}</td><td>${box("lblShr", id)}</td></tr>`).join("") +
       `</table><p class="map-opts-note">Drag a label to move it (this window only), a double click puts it back.</p>`;
-    panel.innerHTML = (kind === "com" ? sec("sources", "Sources", "aircrafts, radiosondes, ships", srcHtml()) : "") +
+    panel.innerHTML = (kind === "com" ? sec("sources", "Sources", comCat ? "decoders, sharing" : "aircrafts, radiosondes, ships", srcHtml()) : "") +
       sec("map", "Maps", "vector maps, base map, rings, range", mapSec) + sec("weather", "Weather", "precipitation, clouds", weatherSec) +
-      (rerender ? sec("objects", "Aircrafts", "symbol, label", kindSec("", true)) + sec("sondes", "Radiosondes", "symbol, label", kindSec("s_", false)) +
-        sec("ships", "Ships", "symbol, label", kindSec("w_", false)) : "") +
-      (kind === "com" ? sec("stca", "STCA", "conflict alert, minima, prediction", stcaSecHtml()) : "") +   // stca.js
+      (rerender ? (kind !== "com" || comCatOk("air") ? sec("objects", "Aircrafts", "symbol, label", kindSec("", true)) : "") +
+        (kind !== "com" || comCatOk("sonde") ? sec("sondes", "Radiosondes", "symbol, label", kindSec("s_", false)) : "") +
+        (kind !== "com" || comCatOk("ship") ? sec("ships", "Ships", "symbol, label", kindSec("w_", false)) : "") : "") +
+      (kind === "com" && comCatOk("air") ? sec("stca", "STCA", "conflict alert, minima, prediction", stcaSecHtml()) : "") +   // stca.js
       `<p class="map-opts-note">Remembered in the browser, the same in all windows.</p>`;
   }
   function onInput(e) {
@@ -20164,18 +20179,19 @@ function comMapSettings(map, kind, rerender, noTrails) {
   let layRevSeen = mapOpts.layRev, keyRevSeen = mapOpts.keyRev;
   const adLayer = L.layerGroup().addTo(map);
   const rngLayer = kind === "adsb" ? null : L.layerGroup().addTo(map);   // the ADS-B map draws its range itself
-  const rngSig = () => JSON.stringify(Object.keys(mapOpts).filter((k) => /^(rng|cRng|oRng|fRng|pRng)/.test(k)).map((k) => mapOpts[k]));
+  const rngOn = () => mapOpts.rng && (kind !== "com" || comCatOk("air"));
+  const rngSig = () => JSON.stringify([rngOn(), ...Object.keys(mapOpts).filter((k) => /^(rng|cRng|oRng|fRng|pRng)/.test(k)).map((k) => mapOpts[k])]);
   let rngShown = null, rngTimer = null;
   function rangeApply() {
     if (kind === "adsb") {   // the ADS-B map: its own RANGE switch follows the settings
       if (adsbRangeOn !== mapOpts.rng) { adsbRangeOn = mapOpts.rng; $("adsbRange").checked = adsbRangeOn; }
       return;
     }
-    if (mapOpts.rng && !rngTimer) rngTimer = setInterval(async () => mapRangeShapes(rngLayer, await mapRangeGet()), 60000);
-    if (!mapOpts.rng && rngTimer) { clearInterval(rngTimer); rngTimer = null; }
+    if (rngOn() && !rngTimer) rngTimer = setInterval(async () => mapRangeShapes(rngLayer, await mapRangeGet()), 60000);
+    if (!rngOn() && rngTimer) { clearInterval(rngTimer); rngTimer = null; }
     if (rngShown === rngSig()) return;
     rngShown = rngSig();
-    if (mapOpts.rng) mapRangeGet().then((d) => mapRangeShapes(rngLayer, d)); else rngLayer.clearLayers();
+    if (rngOn()) mapRangeGet().then((d) => mapRangeShapes(rngLayer, d)); else rngLayer.clearLayers();
   }
   if (rerender && !mapQthV) mapQth().then((q) => { if (q) rerender(); });   // labels with azimuth / distance
   const adSig = () => JSON.stringify(["ad", "adMax", "adUnit", "adFine", "cAd", "adOpa", "cAdFine", "adFineOpa"].map((k) => mapOpts[k]));
@@ -20888,7 +20904,7 @@ function sdgLane(v) {
   const chained = s.chain_owner ? `shares VFO-${s.chain_owner}` : s.chained_vfos ? `+${s.chained_vfos} VFO` : "";
   // the dongle as one block with its TUNER (gain) and A/D (sample rate, peak) inside
   const auto = s.gain === "auto", smart = s.smart_agc && !auto, clip = !auto && adcClip(s).over;
-  const devName = { rtl: "RTL-SDR", rtltcp: "RTL_TCP", airspy: "AIRSPY", lime: "LimeSDR" }[s.driver] || String(s.driver || "SDR").toUpperCase();
+  const devName = { rtl: "RTL-SDR", rtltcp: "RTL_TCP", spyserver: "SPYSERVER", airspy: "AIRSPY", lime: "LimeSDR" }[s.driver] || String(s.driver || "SDR").toUpperCase();
   const tuner = `<div class="sdg-in" title="Tuner gain: SETTINGS › VFO › RX CHAIN › AGC+ and the RF GAIN key"><b>TUNER</b>` +
     `<span class="v">${auto ? "auto" : gainLabel(s)}</span><span>${smart ? "AGC+" : auto ? (s.rtl_agc ? "RTL AGC" : "tuner auto") : "manual"}</span></div>`;
   const adc = `<div class="sdg-in${clip ? " bad" : ""}" title="A/D converter: sample rate and the peak of the raw samples"><b>A/D</b>` +
@@ -21357,9 +21373,10 @@ function sdgTick() {
   renderSdg();
   sdg.timer = setTimeout(sdgTick, 1000);
 }
-// ---------- SETTINGS › RTL_TCP SERVER: rtl_tcp servers with remote dongles (rtltcp.py, rpi/rtltcp_manager.py) ----------
+// ---------- SETTINGS › REMOTE DONGLES: rtl_tcp servers with remote dongles (rtltcp.py, rpi/rtltcp_manager.py) ----------
 // One card per server, under each other: link, ping, computer, power, time, version, history graphs, dongles.
 const rtl = { timer: null, at: 0, busy: false, data: null, html: "", ping: {} };
+const rtlMore = new Set();            // servers whose MORE INFO part (computer, charts, power keys) is open; the rest is folded
 const RTL_PING_KEEP = 200;            // ping samples kept per server (every 3 s -> 10 min, like the server's history)
 const rtlOpen = () => bodyTab === "set" && !document.hidden && !$("settingsCard").hidden
   && !document.querySelector('[data-set-panel="rtl"]').hidden;
@@ -21368,6 +21385,8 @@ function rtlStart() {
   rtl.at = 0;
   rtlTick();
 }
+// The poll stops while the browser tab is hidden: start it again (at once) when the tab is shown.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && rtlOpen()) { rtl.at = 0; rtlStart(); } });
 function rtlTick() {
   if (!rtlOpen()) { rtl.timer = null; return; }
   if (!rtl.busy && Date.now() - rtl.at > 3000) {
@@ -21426,6 +21445,695 @@ function rtlChart(title, unit, series, span, opt = {}) {
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${ref}${lines}${empty}</svg>
     <div class="rtl-ch-axis"><span>−${Math.round(span / 60)} min</span><span>${opt.refTxt || ""}</span><span>now</span></div></div>`;
 }
+/** "sdr://host:5555", "host:1234", "host" -> "host": the key of a server card and of its dongle rows (data-host,
+ * data-dongle = serial@host), so SDR SOURCES can find them (double-click on a network block). */
+function rtlHostKey(server) {
+  return String(server || "").replace(/^[a-z_]+:\/\//i, "").replace(/:\d+$/, "");
+}
+/** SDR SOURCES › double-click on a network block: open REMOTE DONGLES, scroll to the row of the dongle (or its server
+ * card) and flash it. The cards come asynchronously: retried until they are there. */
+async function srcsShowRemote(key) {
+  const ser = key.split("|")[1] || "";
+  const host = rtlHostKey(ser.includes("@") ? ser.split("@").pop() : ser);
+  const dongle = ser.includes("@") ? ser.split("@")[0] + "@" + host : "";
+  const tab = document.querySelector('[data-set-tab="rtl"]');
+  if (!tab) return;
+  tab.click();
+  // the first load of REMOTE DONGLES can take a few seconds (a server that does not answer waits for its timeout):
+  // wait until its cards are there (max 12 s), then look once more after the next refresh if the row is missing
+  let el = null, card = null, loaded = 0;
+  for (let i = 0; i < 60 && !el && loaded < 6; i++) {
+    await new Promise((r) => setTimeout(r, 200));
+    if (document.querySelector("#rtlServers .rtl-card")) loaded++;
+    el = dongle ? document.querySelector(`#rtlServers tr[data-dongle="${CSS.escape(dongle)}"]`) : null;
+    card = document.querySelector(`#rtlServers .rtl-card[data-host="${CSS.escape(host)}"]`);
+    if (!dongle && card) el = card;
+  }
+  el = el || card;
+  if (!el) {                                       // back to SDR SOURCES, where the message is
+    document.querySelector('[data-set-tab="src"]')?.click();
+    srcsBox("srcsMsg", "warn", `${escHtml(ser)}: its server ${escHtml(host)} is not in REMOTE DONGLES (not answering, or not a saved / found server)`);
+    return;
+  }
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.classList.remove("blk-flash"); void el.offsetWidth; el.classList.add("blk-flash");
+  setTimeout(() => el.classList.remove("blk-flash"), 2200);
+}
+// ---- dongle profile (rtltcp-manager 1.8+): note, ppm, upconverter, sample rate, antenna, kept on the server
+const RTL_ANT_TYPES = ["", "discone", "vertical", "ground_plane", "dipole", "yagi", "log_periodic", "longwire", "random_wire",
+  "loop", "mag_loop", "qfh", "turnstile", "patch", "helix", "active_whip", "collinear", "indoor", "other"];
+const rtlMHz = (hz) => (hz == null ? "" : String(+(hz / 1e6).toFixed(3)));
+function rtlProfAnt(a) {
+  if (!a || !(a.name || a.type)) return "";
+  const r = a.f_min_hz != null || a.f_max_hz != null ? ` ${rtlMHz(a.f_min_hz) || "0"}–${rtlMHz(a.f_max_hz) || "?"} MHz` : "";
+  return `${a.name || a.type.replace(/_/g, " ")}${r}${a.gain_dbi != null ? ` ${a.gain_dbi} dBi` : ""}`;
+}
+/** One short line: note · ppm · antenna. */
+/** Sample rates of an RTL dongle (= app.py SAMPLE_RATES; the manager accepts only these). */
+const RTL_SAMPLE_RATES = [1024000, 1536000, 2048000, 2100000, 2400000];
+const RTL_DEFAULT_RATE = 2048000;
+const rtlRateMbps = (r) => r * 16 / 1e6;           // rtl_tcp: 8-bit I + 8-bit Q per sample
+function rtlRateOptions() {
+  return `<option value="">VFO default (2.048 MS/s · ${Math.round(rtlRateMbps(RTL_DEFAULT_RATE))} Mb/s)</option>`
+    + RTL_SAMPLE_RATES.map((r) => `<option value="${r}">${r / 1e6} MS/s · ${Math.round(rtlRateMbps(r))} Mb/s${r === 2100000 ? " (VDL2)" : ""}</option>`).join("");
+}
+/** Amber note under Sample rate when all dongles of the server at their profile rates need more than its link carries:
+ *  65 % of the link speed; a Pi 1 / Zero (100 Mb/s Ethernet on the USB 2.0 of the dongles) at most 60 Mb/s. */
+function rtlProfRateWarn() {
+  const el = $("rtlProfRateWarn"), f = $("rtlProfForm");
+  const x = rtlProfCtx && (rtl.data.servers || []).find((s) => s.server === rtlProfCtx.server);
+  const st = x && x.status, link = st && st.link && st.link.bitrate_mbps;
+  el.hidden = true;
+  if (!link || RTL_DECODERS[f.elements.mode.value]) return;                                // unknown (old manager, no speed): nothing
+  const old = /Raspberry Pi (Model [AB]|Zero)/.test(st.model || "");
+  const usable = Math.min(link * 0.65, old ? 60 : Infinity);
+  const ds = (st.dongles || []).filter((d) => d.serial && !d.stopped);
+  if (!ds.some((d) => d.serial === rtlProfCtx.serial)) ds.push({ serial: rtlProfCtx.serial });
+  const need = ds.reduce((a, d) => a + rtlRateMbps(d.serial === rtlProfCtx.serial ? (+f.elements.bw.value || RTL_DEFAULT_RATE)
+    : ((d.profile && d.profile.bandwidth_hz) || RTL_DEFAULT_RATE)), 0);
+  if (need <= usable) return;
+  el.textContent = `The link of this server (${link} Mb/s${old ? ", shared with the USB of the dongles" : ""}) is too slow for all dongles at this rate: ${ds.length} dongle${ds.length > 1 ? "s" : ""} ≈ ${Math.round(need)} Mb/s, about ${Math.round(usable)} Mb/s usable.`;
+  el.title = el.textContent;
+  el.hidden = false;
+}
+// ---- UPDATES (rtltcp-manager 2.0+): system updates of a server; phase 1 = CHECK only (apt-get update + simulation)
+/** The state tag of a server's system updates: [text, class, tooltip]. */
+const RTL_SYS_KIND = { check: "CHECKING", upgrade: "UPGRADING", recover: "RECOVERING", "install-adsb": "INSTALLING", "remove-adsb": "REMOVING",
+  "install-rtl433": "INSTALLING", "remove-rtl433": "REMOVING" };
+function rtlSysTag(x, sys) {
+  if (!sys) return ["–", "", RTL_NEEDS];
+  if (!sys.enabled) return ["DISABLED", "", "System updates are off on this server (SYSUPDATE=0). On the server: sudo bash rpi/enable_sysupdate.sh on"];
+  if (!sys.helper) return ["NOT SET UP", "warn", "The root helper rtltcp-sys is not installed. On the server: sudo bash rpi/enable_sysupdate.sh on"];
+  if (!x.syskey) return ["NOT SET UP", "warn", "Enter the key of this server once: KEY (sudo cat /etc/rtltcp/syskey on the server)"];
+  if (sys.state === "running") return [RTL_SYS_KIND[sys.kind] || "RUNNING", "warn", sys.kind === "upgrade"
+    ? "apt-get upgrade is running on the server: do not switch it off" : "apt-get is running on the server (minutes on a Pi 1)"];
+  if (sys.dpkg_broken) return ["INTERRUPTED", "bad", "An upgrade was cut off and dpkg is half done: RECOVER"];
+  if (sys.state === "failed" || sys.ok === false) return ["FAILED", "bad", `The last ${sys.kind || sys.action || "check"} failed: see the log`];
+  if (sys.reboot_required) return ["REBOOT NEEDED", "warn", "An installed update needs a restart of the server (RESTART key)"];
+  if (sys.upgradable == null) return ["NOT CHECKED", "", "Press CHECK"];
+  return sys.upgradable ? [`${sys.upgradable} UPDATE${sys.upgradable > 1 ? "S" : ""}`, "warn",
+    `Can be upgraded: ${(sys.packages || []).join(", ")}${sys.upgradable > (sys.packages || []).length ? " …" : ""}`]
+    : ["UP TO DATE", "ok", "No package to upgrade"];
+}
+const rtlMin = (s) => s < 90 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`;
+/** The board class of a server: Pi 1 / Zero / Model A or B (ARMv6) = "old", Pi 2 / 3 = "mid", the rest "fast". */
+function rtlBoard(st) {
+  const m = (st && st.model) || "";
+  return /Raspberry Pi (Model [AB]|Zero)/.test(m) ? "old" : /Raspberry Pi [23]/.test(m) ? "mid" : "fast";
+}
+/** UPGRADE time, an ESTIMATE in minutes [lo, hi]: (fixed minutes + packages × per-package minutes of the board class),
+ *  slowed down by the last apt-get update of this server against the usual one of its class (1–3×).
+ *  Measured: Pi 3B+, 101 packages, 514 MB -> 8 min 14 s. */
+const RTL_UPG_PER = { old: [1.5, 3.5], mid: [0.05, 0.15], fast: [0.03, 0.1] };
+const RTL_UPG_FIX = { old: [2, 5], mid: [1, 2], fast: [1, 2] };
+function rtlUpgEstimate(st) {
+  const sys = st.sys || {}, n = sys.upgradable || 0, cls = rtlBoard(st);
+  const per = RTL_UPG_PER[cls], fix = RTL_UPG_FIX[cls], ref = { old: 120, mid: 30, fast: 10 }[cls];
+  const f = sys.update_s ? Math.min(3, Math.max(1, sys.update_s / ref)) : 1;
+  return [Math.round((fix[0] + n * per[0]) * f), Math.round((fix[1] + n * per[1]) * f)];
+}
+const rtlEstKey = (server) => `rtlUpgEst:${server}`;
+function rtlSysRow(x, st) {
+  const sys = st.sys, [txt, cls, tip] = rtlSysTag(x, sys), srv = escHtml(x.server);
+  const ready = sys && sys.enabled && sys.helper && x.syskey && sys.state !== "running";
+  const v21 = rtlHas(st, "upgrade");
+  const old = !sys ? `disabled title="${RTL_NEEDS}"` : "";
+  const when = sys && sys.last_check ? `${sys.action === "upgrade" ? "upgraded" : sys.action === "recover" ? "recovered" : "checked"} ${new Date(sys.last_check * 1000).toLocaleString()}` : "";
+  let took = "";
+  if (sys && sys.action === "upgrade" && sys.took_s) {
+    const est = localStorage.getItem(rtlEstKey(x.server));
+    took = ` · took ${rtlMin(sys.took_s)}${est ? ` (estimate ${est} min)` : ""}`;
+  }
+  const logs = sys && sys.log && sys.log.length ? sys.log.join("\n") : "";
+  const last = sys && (sys.log || []).slice(-1)[0];
+  let line = when + took;
+  if (sys && sys.state === "running") {
+    const t = sys.total, prog = sys.kind === "upgrade" && (sys.unpacked || sys.setup)
+      ? `${sys.setup ? `setting up ${sys.setup}` : `unpacking ${sys.unpacked}`}${t ? `/${t}` : ""} · ` : "";
+    line = `${prog}${rtlMin(Date.now() / 1000 - sys.started)} · ${last || "starting…"}`;
+  } else if (sys && sys.state === "failed" && last) line = last;
+  const recover = sys && v21 && (sys.dpkg_broken || sys.state === "failed") && sys.state !== "running";
+  const canUp = ready && v21 && sys.upgradable > 0 && !sys.dpkg_broken;
+  return `<span class="rtl-sys"><span class="rtl-tag ${cls}" title="${escHtml(tip)}">${escHtml(txt)}</span>`
+    + `<span class="rtl-sys-txt" title="${escHtml([when + took, logs].filter(Boolean).join("\n") || tip)}">${escHtml(line || "")}</span>`
+    + `<button class="key small" data-rtl-sys="check" data-server="${srv}" ${old || (ready ? 'title="apt-get update and a simulated upgrade on the server: how many packages can be upgraded (nothing is installed)"'
+      : `disabled title="${escHtml(tip)}"`)}>CHECK</button>`
+    + (sys ? `<button class="key small" data-rtl-sys="upgrade" data-server="${srv}" ${!v21 ? 'disabled title="UPGRADE needs rtltcp-manager 1.4.1 or newer: update rtltcp-manager (UPDATE key)"'
+      : canUp ? 'title="Install the updates on the server (a dialog shows the packages, the warnings and the estimated time first)"'
+      : `disabled title="${escHtml(ready ? (sys.upgradable ? "RECOVER first" : "Nothing to upgrade: CHECK first") : tip)}"`}>UPGRADE</button>` : "")
+    + (recover ? `<button class="key small" data-rtl-sys="recover" data-server="${srv}" title="Repair an upgrade that was cut off: dpkg --configure -a, then apt-get -f install">RECOVER</button>` : "")
+    + `<button class="key small" data-rtl-syskey data-server="${srv}" ${old || (sys && sys.enabled ? `title="${x.syskey ? "Change or remove" : "Enter"} the key of this server (sudo cat /etc/rtltcp/syskey on the server); kept only in data\\rtltcp_keys.json"`
+      : `disabled title="${escHtml(tip)}"`)}>KEY</button></span>`;
+}
+/** UPDATES › UPGRADE: the confirmation dialog with the packages, the warnings, the estimate and "stop the dongles". */
+function rtlUpgOpen(server) {
+  const x = ((rtl.data && rtl.data.servers) || []).find((s) => s.server === server);
+  const st = x && x.status, sys = st && st.sys;
+  if (!sys) return;
+  const f = $("rtlUpgForm"), n = sys.upgradable || 0, pk = sys.packages || [];
+  f.dataset.server = server;
+  $("rtlUpgTitle").textContent = `UPGRADE · ${server}`;
+  $("rtlUpgCount").textContent = `${n} package${n === 1 ? "" : "s"}${sys.download_mb != null ? ` · ${sys.download_mb} MB to download` : ""}`
+    + ` · checked ${sys.last_check ? new Date(sys.last_check * 1000).toLocaleString() : "?"}`;
+  $("rtlUpgList").innerHTML = pk.map((p) => `<span>${escHtml(p)}</span>`).join("") + (n > pk.length ? `<span>… ${n - pk.length} more</span>` : "");
+  const users = [...new Set(Object.values(x.vfos || {}).flat())].sort();
+  const thr = st.throttled && (st.throttled.flags || []).filter((f_) => !f_.includes("since boot"));
+  const warn = [
+    users.length ? `VFO ${users.join(", ")} ${users.length > 1 ? "use" : "uses"} this server's dongles and may lose the signal.` : "",
+    "Do not switch the server or its power off until it ends: dpkg would be left half done (RECOVER).",
+    "It does not restart the server: when a restart is needed, the card shows REBOOT NEEDED (RESTART key).",
+    thr && thr.length ? `The server reports ${thr.join(", ")} now: a weak power supply can break the upgrade.` : "",
+    st.disk_free != null && st.disk_free < 1 << 30 ? `Only ${(st.disk_free / 2 ** 20).toFixed(0)} MB free on its SD card (300 MB needed).` : "",
+    "rtltcp-manager cannot be updated or restarted from RADIMCOM while it runs.",
+  ].filter(Boolean);
+  $("rtlUpgWarn").innerHTML = warn.map((w) => `<li>${escHtml(w)}</li>`).join("");
+  const [lo, hi] = rtlUpgEstimate(st);
+  $("rtlUpgEst").textContent = `≈ ${lo}–${hi} min`;
+  $("rtlUpgEst").title = `An estimate: (${RTL_UPG_FIX[rtlBoard(st)].join("–")} min + ${n} packages × ${RTL_UPG_PER[rtlBoard(st)].join("–")} min for this board)`
+    + (sys.update_s ? `, slowed down by a slow last apt-get update of this server (${sys.update_s} s)` : "") + ". The card shows the real time afterwards.";
+  f.elements.stop.checked = x.stop_pref != null ? !!x.stop_pref : rtlBoard(st) === "old";
+  $("rtlUpgMsg").textContent = "";
+  $("rtlUpgDlg").hidden = false;
+}
+$("rtlUpgForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = $("rtlUpgForm"), server = f.dataset.server;
+  try {
+    await rtlPost("/api/rtltcp/sys/upgrade", { server, stop_dongles: f.elements.stop.checked });
+    localStorage.setItem(rtlEstKey(server), $("rtlUpgEst").textContent.replace("≈ ", "").replace(" min", ""));
+    $("rtlUpgDlg").hidden = true;
+    $("rtlInfo").textContent = `${server}: upgrade started`;
+    rtl.at = 0;
+  } catch (err) {
+    $("rtlUpgMsg").textContent = err.message;
+    $("rtlUpgMsg").title = err.message;
+  }
+});
+$("rtlUpgCancel").addEventListener("click", () => { $("rtlUpgDlg").hidden = true; });
+$("rtlUpgDlg").addEventListener("keydown", (e) => { if (e.key === "Escape") $("rtlUpgDlg").hidden = true; });
+/** UPDATES › KEY: a small dialog; the key goes once to RADIMCOM (data\rtltcp_keys.json), never back to the page. */
+function rtlKeyOpen(server) {
+  const f = $("rtlKeyForm");
+  f.dataset.server = server;
+  $("rtlKeyTitle").textContent = `UPDATES KEY · ${server}`;
+  f.elements.key.value = "";
+  $("rtlKeyMsg").textContent = "";
+  $("rtlKeyDlg").hidden = false;
+  f.elements.key.focus();
+}
+async function rtlKeySave(key) {
+  const f = $("rtlKeyForm");
+  try {
+    await rtlPost("/api/rtltcp/sys/key", { server: f.dataset.server, key });
+    $("rtlKeyDlg").hidden = true;
+    $("rtlInfo").textContent = `${f.dataset.server}: key ${key ? "saved" : "removed"}`;
+    rtl.at = 0;
+  } catch (err) {
+    $("rtlKeyMsg").textContent = err.message;
+    $("rtlKeyMsg").title = err.message;
+  }
+}
+/** POWER: switch a Pi on / off through its socket in Home Assistant (MQTT); the state follows ping, polled while the dialog is open. */
+let rtlPwrTimer = 0;
+async function rtlPwrRefresh() {
+  const f = $("rtlPwrForm");
+  try {
+    const r = await fetch(`/api/pimqtt/power?server=${encodeURIComponent(f.dataset.server)}`);
+    const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    if (!f.dataset.loaded) {
+      f.dataset.loaded = "1";
+      for (const k of ["topic", "on", "off", "delay_s"]) f.elements[k].value = j.cfg[k];
+    }
+    const t = $("rtlPwrState");
+    t.textContent = j.up ? "ANSWERS PING" : "NO PING";
+    t.className = `rtl-tag ${j.up ? "ok" : "warn"}`;
+    $("rtlPwrMsg").textContent = (j.job && j.job.msg) || (j.mqtt === "connected" ? "" : "MQTT is not connected (SETTINGS › MQTT)");
+    $("rtlPwrMsg").title = $("rtlPwrMsg").textContent;
+  } catch (err) {
+    $("rtlPwrMsg").textContent = err.message;
+  }
+}
+async function rtlPwrPost(body) {      // the launcher (this page's own server) holds the MQTT connection, not a VFO
+  const r = await fetch("/api/pimqtt/power", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { unreachable: j.unreachable });
+  return j;
+}
+function rtlPwrOpen(server) {
+  const f = $("rtlPwrForm");
+  f.dataset.server = server;
+  delete f.dataset.loaded;
+  $("rtlPwrTitle").textContent = `POWER · ${server}`;
+  $("rtlPwrMsg").textContent = "";
+  $("rtlPwrDlg").hidden = false;
+  rtlPwrRefresh();
+  clearInterval(rtlPwrTimer);
+  rtlPwrTimer = setInterval(rtlPwrRefresh, 3000);
+}
+function rtlPwrClose() { $("rtlPwrDlg").hidden = true; clearInterval(rtlPwrTimer); }
+async function rtlPwrDo(action) {
+  const f = $("rtlPwrForm"), server = f.dataset.server;
+  const body = { server, action, topic: f.elements.topic.value.trim(), on: f.elements.on.value, off: f.elements.off.value,
+    delay_s: parseInt(f.elements.delay_s.value, 10) || 0 };
+  if (action === "off" && !confirm(`SHUT DOWN ${server} and switch its socket off?\n\nThe Pi gets the poweroff command; the socket is switched off `
+    + `${body.delay_s} s after it stops answering ping. The VFOs on its dongles stop receiving.`)) return;
+  try {
+    if (action !== "save") await rtlPwrPost({ ...body, action: "save" });
+    try { await rtlPwrPost(body); } catch (err) {
+      // a Pi that does not answer gets its power cut only when the user says so
+      if (!err.unreachable || !confirm(`${server} does not answer.\n\nCut its power anyway? A Pi that is still running can damage its SD card.`)) throw err;
+      await rtlPwrPost({ ...body, force: true });
+    }
+    rtlPwrRefresh();
+  } catch (err) {
+    $("rtlPwrMsg").textContent = err.message;
+  }
+}
+$("rtlPwrForm").addEventListener("submit", (e) => { e.preventDefault(); rtlPwrDo("save"); });
+$("rtlPwrOn").addEventListener("click", () => rtlPwrDo("on"));
+$("rtlPwrOff").addEventListener("click", () => rtlPwrDo("off"));
+$("rtlPwrCancel").addEventListener("click", rtlPwrClose);
+$("rtlPwrDlg").addEventListener("keydown", (e) => { if (e.key === "Escape") rtlPwrClose(); });
+$("rtlKeyForm").addEventListener("submit", (e) => { e.preventDefault(); rtlKeySave($("rtlKeyForm").elements.key.value.trim()); });
+$("rtlKeyRemove").addEventListener("click", () => { if (confirm("Remove the saved key of this server?")) rtlKeySave(""); });
+$("rtlKeyCancel").addEventListener("click", () => { $("rtlKeyDlg").hidden = true; });
+$("rtlKeyDlg").addEventListener("keydown", (e) => { if (e.key === "Escape") $("rtlKeyDlg").hidden = true; });
+/** CHECK and CHECK ALL: start the check on the servers; the cards follow it (RUNNING, then the result). */
+async function rtlSysCheck(servers) {
+  const out = [];
+  for (const server of servers) {
+    try { await rtlPost("/api/rtltcp/sys/check", { server }); out.push(`${server}: check started`); }
+    catch (err) { out.push(`${server}: ${err.message}`); }
+  }
+  $("rtlInfo").textContent = out.join(" · ") || "no server is ready for a check (UPDATES: enabled, set up, key)";
+  rtl.at = 0;
+}
+$("rtlCheckAll").addEventListener("click", () => rtlSysCheck(((rtl.data && rtl.data.servers) || [])
+  .filter((x) => { const s = x.status && x.status.sys; return s && s.enabled && s.helper && x.syskey && s.state !== "running"; })
+  .map((x) => x.server)));
+function rtlProfShort(p) {
+  return [p.name, p.note, p.ppm ? `ppm ${p.ppm}` : "", p.antenna && (p.antenna.name || (p.antenna.type || "").replace(/_/g, " "))]
+    .filter(Boolean).join(" · ") || "profile";
+}
+/** All values, for a tooltip; takeover = the sentence of SDR SOURCES. */
+function rtlProfTip(p, takeover) {
+  const up = p.upconv && p.upconv !== "off" && p.lo_offset_hz > 0 ? `on, LO ${rtlMHz(p.lo_offset_hz)} MHz` : "off";
+  return (takeover ? "Profile of this dongle on its server: a VFO that gets it as a new source takes over ppm, upconverter, "
+    + "sample rate and antenna (a VFO that keeps its source keeps its own settings).\n" : "")
+    + [p.name ? `Name: ${p.name}` : "", `ppm: ${p.ppm || 0}`, `Upconverter: ${up}`,
+      `Sample rate: ${p.bandwidth_hz ? (p.bandwidth_hz / 1e6).toFixed(3) + " MS/s" : "not set"}`,
+      `Antenna: ${rtlProfAnt(p.antenna) || "not set"}${p.antenna && p.antenna.type && p.antenna.name ? ` (${p.antenna.type.replace(/_/g, " ")})` : ""}`,
+      rtlProfBoot(p.boot), p.note ? `Note: ${p.note}` : "",
+      p.updated ? `Saved: ${new Date(p.updated * 1000).toLocaleString()}` : ""].filter(Boolean).join("\n");
+}
+/** The boot state of a profile (manager 1.9+), "" when it leaves it to the keys. */
+function rtlProfBoot(b) {
+  if (!b || (!b.server && b.enabled == null)) return "";
+  return `After boot: ${b.server ? `${RTL_MODE_NAMES[b.server] || b.server}, ` : ""}`
+    + (b.enabled == null ? "last state" : b.enabled ? "ON" : "OFF");
+}
+// ----- REMOTE DONGLES: the ADS-B decoder of a dongle on its server (rtltcp-manager 2.3+, dump1090-mutability) -----
+// The profile chooses it (start_decoders ["adsb"], gain, run after boot); the dongle row starts / stops it (POST /server
+// "adsb" / "rtl_tcp"); while it runs, a small window under the row shows its statistics and the last aircraft (from
+// status.json, which the page reads every 3 s anyway: nothing extra). INSTALL ADS-B: the root helper (apt install readsb).
+const RTL_ADSB_GAINS = [49.6, 44.5, 40.2, 36.4, 32.8, 28.0, 22.9, 16.6, -10];
+const RTL_MODE_NAMES = { rtl_tcp: "rtl_tcp", spyserver: "SPY Server", adsb: "ADS-B", rtl433: "ISM", sonde: "SONDE", ais: "AIS" };
+const rtlAdsbHide = new Set();          // serial@server whose small window is folded
+const rtlV23 = (st) => rtlHas(st, "decoders");
+const rtlV26 = (st) => rtlHas(st, "ism");   // the ISM decoder (rtl_433)
+const rtlIsmHide = new Set();           // serial@server whose small window of the ISM decoder is folded
+const rtlIsmView = new Map();           // serial@server -> "dev" (the devices heard) instead of the last messages
+const RTL_DECODERS = { adsb: { name: "ADS-B", inst: "adsb_installed", ver: rtlV23 }, rtl433: { name: "ISM", inst: "rtl433_installed", ver: rtlV26 } };
+function rtlProfDecFill(x, p, cur) {
+  const f = $("rtlProfForm"), st = (x && x.status) || {}, ok = rtlV23(st);
+  const g = (p.adsb && p.adsb.gain != null) ? +p.adsb.gain : 49.6;
+  const gains = RTL_ADSB_GAINS.includes(g) ? RTL_ADSB_GAINS : [...RTL_ADSB_GAINS, g].sort((a, b) => b - a);
+  f.elements.adsb_gain.innerHTML = gains.map((v) => `<option value="${v}">${v < 0 ? "AGC" : `${v.toFixed(1)} dB${v === 49.6 ? " (max)" : ""}`}</option>`).join("");
+  f.elements.adsb_gain.value = String(g);
+  const sd = p.start_decoders || [], im = p.ism || {};
+  const ig = im.gain != null ? +im.gain : -10;
+  const igains = RTL_ADSB_GAINS.includes(ig) ? RTL_ADSB_GAINS : [...RTL_ADSB_GAINS, ig].sort((a, b) => b - a);
+  f.elements.ism_gain.innerHTML = igains.map((v) => `<option value="${v}">${v < 0 ? "AGC" : `${v.toFixed(1)} dB`}</option>`).join("");
+  f.elements.ism_gain.value = String(ig);
+  f.elements.ism_preset.value = ["433.92", "433.42", "434.42", "868.3", "868.95"].includes(im.preset) ? im.preset : "433.92";
+  f.elements.ism_snr.value = ["6", "9", "12"].includes(String(im.min_snr)) ? String(im.min_snr) : "0";
+  f.elements.ism_raw.checked = !!im.raw;
+  f.elements.ism_rate.value = im.rate === 1024000 ? "1024000" : "250000";
+  // one choice: the decoder of the profile, else its server, else what serves the dongle now
+  const boot = p.boot || {}, spy = st.spyserver !== false;        // older managers: unknown, SPY Server offered
+  const anySpy = spy || !!st.spy_own;                              // RADIMCOM's own one does not need Airspy's
+  // SONDE / AIS have no settings here: a dongle that runs one keeps it (saving must not switch it)
+  const kept = ["sonde", "ais"].includes(cur) ? cur : null;
+  let mode = kept || ["adsb", "rtl433"].find((k) => sd.includes(k)) || boot.server || cur || "rtl_tcp";
+  if (!RTL_MODE_NAMES[mode] || (mode === "spyserver" && !anySpy && boot.server !== "spyserver")) mode = "rtl_tcp";
+  for (const o of f.elements.mode.options) {
+    const dec = RTL_DECODERS[o.value], usable = !dec || dec.ver(st) || o.value === mode;
+    o.disabled = !usable;
+    o.title = usable ? "" : RTL_NEEDS;
+    o.hidden = (o.value === "spyserver" && !anySpy && mode !== "spyserver") || (["sonde", "ais"].includes(o.value) && o.value !== mode);
+  }
+  f.elements.mode.value = mode;
+  const sp = p.spy || {};                       // SPY Server of this dongle (manager 1.4.4+); not saved yet = as served now
+  f.elements.spy_port.value = sp.port || "";
+  f.elements.spy_max.value = sp.max_clients || "";
+  f.elements.spy_bw.value = sp.max_bw ? String(sp.max_bw / 1e3) : "";
+  f.elements.spy_control.checked = sp.control !== false;
+  f.elements.spy_list.checked = !!sp.list;
+  f.elements.spy_fmin.value = rtlMHz(sp.fmin_hz);
+  f.elements.spy_fmax.value = rtlMHz(sp.fmax_hz);
+  f.elements.spy_ant.value = sp.antenna || "";
+  f.elements.spy_desc.value = sp.description || "";
+  f.elements.spy_engine.value = sp.engine === "radimcom" ? "radimcom" : "airspy";
+  f.elements.spy_center.value = rtlMHz(sp.center_hz);
+  f.elements.spy_gain.checked = !!sp.gain;
+  for (const el of f.querySelectorAll('[name^="spy_"]')) el.disabled = !rtlHas(st, "spycfg");
+  const own = f.elements.spy_engine.options[1];
+  own.disabled = !(rtlHas(st, "spyown") && st.spy_own) && sp.engine !== "radimcom";
+  own.title = own.disabled ? "Needs rtltcp-manager 1.4.5, python3-scipy and a Pi with 4 cores" : "";
+  f.elements.mode.title = RTL_DECODERS[mode] ? "A decoder on the server takes the whole dongle and sends only its results" : "The dongle is served to the VFOs";
+  f.elements.start.checked = true;
+  f.elements.boot.value = boot.enabled == null ? "" : boot.enabled ? "on" : "off";
+  f.elements.boot.disabled = !rtlHas(st, "boot");
+  f.elements.boot.title = f.elements.boot.disabled ? RTL_NEEDS : "";
+  rtlProfDecWarn();
+}
+function rtlProfDecWarn() {
+  const f = $("rtlProfForm"), el = $("rtlProfDecWarn");
+  const x = rtlProfCtx && ((rtl.data && rtl.data.servers) || []).find((s) => s.server === rtlProfCtx.server);
+  const st = (x && x.status) || {}, kind = f.elements.mode.value, info = RTL_DECODERS[kind], on = !!info;
+  const ownSpy = f.elements.spy_engine.value === "radimcom";
+  for (const el of f.querySelectorAll("[data-mode]")) el.hidden = !el.dataset.mode.split(" ").includes(kind);
+  for (const el of f.querySelectorAll("[data-own]")) el.hidden = !ownSpy || (!!el.dataset.mode && kind !== "spyserver");
+  const inst = $("rtlProfDecInstall");
+  inst.hidden = !info || !info.ver(st) || !!st[info.inst];
+  inst.textContent = info ? `INSTALL ${info.name}` : "INSTALL";
+  const w = [];
+  if (on) {
+    if (!st[info.inst]) w.push(`The ${info.name} decoder is not installed on this server: INSTALL ${info.name} (it needs the KEY of the Updates row).`);
+    w.push(`While it runs, the decoder has the whole dongle: no VFO can use it (start / stop: the ${info.name} key of the dongle row).`);
+    if (kind === "adsb" && rtlBoard(st) === "old") w.push("Pi 1 / Zero: the decoder takes about 60–80 % of its single CPU core; the other dongle of this Pi may lose samples.");
+    if (kind === "rtl433") {
+      w.push("rtl_433 reads one narrow channel; a Pi can run it on every dongle, nothing else is needed on the network.");
+      if (rtlBoard(st) === "old") w.push(`Pi 1 / Zero: about 15–25 % of its CPU core at 250 kS/s${f.elements.ism_rate.value === "1024000" ? "; 1.024 MS/s takes ~3x more" : ""} (estimate).`);
+    }
+    if (st.mem_total && st.mem_total < 256e6 && kind === "adsb") w.push(`Only ${Math.round(st.mem_total / 1e6)} MB RAM: not recommended on this Pi.`);
+  }
+  el.innerHTML = w.map(escHtml).join("<br>");
+  el.hidden = !w.length;
+  rtlProfRateWarn();                                 // only rtl_tcp / SPY Server
+  rtlProfSpyInfo(st);
+}
+/** SPY SERVER: the address a client types, and the note when the manager of the server is too old for these settings. */
+function rtlProfSpyInfo(st) {
+  if (!rtlProfCtx) return;
+  const d = ((st || {}).dongles || []).find((q) => q.serial === rtlProfCtx.serial) || {};
+  const port = +$("rtlProfForm").elements.spy_port.value
+    || (d.server === "spyserver" ? d.port : d.port ? d.port + 4321 : 0);
+  const addr = port ? `sdr://${rtlProfCtx.server.split(":")[0]}:${port}` : "–";
+  $("rtlProfSpyAddr").textContent = addr;
+  $("rtlProfSpyAddr").title = addr;
+  const w = $("rtlProfSpyWarn"), old = !rtlHas(st, "spycfg");
+  w.textContent = old ? "These settings need rtltcp-manager 1.4.4: close this window and press UPDATE on the server." : "";
+  w.hidden = !old || $("rtlProfForm").elements.mode.value !== "spyserver";
+  const c = $("rtlProfSpyCost"), f = $("rtlProfForm");
+  c.textContent = f.elements.spy_engine.value === "radimcom"
+    ? "RADIMCOM SpyServer: ~115 MB RAM per dongle and 40–70 % of one core per client (Airspy's: ~9 MB, 25–45 %)." : "";
+  c.hidden = !c.textContent || f.elements.mode.value !== "spyserver";
+}
+$("rtlProfDecInstall").addEventListener("click", async () => {
+  if (!rtlProfCtx) return;
+  const server = rtlProfCtx.server, x = ((rtl.data && rtl.data.servers) || []).find((s) => s.server === server);
+  const st = (x && x.status) || {}, sys = st.sys || {};
+  if (!sys.enabled || !sys.helper || !x.syskey) {
+    $("rtlProfMsg").textContent = "Set up the Updates of this server first (enable_sysupdate.sh on, KEY)";
+    return;
+  }
+  const kind = $("rtlProfForm").elements.mode.value, ism = kind === "rtl433";
+  if (!RTL_DECODERS[kind]) return;
+  const est = { old: "about 5–15 min", mid: "about 1–4 min", fast: "about 1–2 min" }[rtlBoard(st)];
+  if (!confirm(ism ? `INSTALL the ISM decoder (rtl_433) on ${server}?\n\n`
+    + `apt-get install rtl-433 (the Raspberry Pi OS package, 25.02; no recommended packages): ${est}, a few MB on the SD card. `
+    + "It has no service of its own: it runs only when you give it a dongle here. The dongles keep running meanwhile; "
+    + "other system jobs (CHECK, UPGRADE) wait until it ends. Progress: the Updates row of the server card."
+    : `INSTALL the ADS-B decoder (dump1090-mutability) on ${server}?\n\n`
+    + `apt-get install dump1090-mutability (the Raspberry Pi OS package with RTL-SDR input, without lighttpd: no web page or map): ${est}, a few MB on the SD card. `
+    + "Its own service stays masked: it runs only when you give it a dongle here. The dongles keep running meanwhile; "
+    + "other system jobs (CHECK, UPGRADE) wait until it ends. Progress: the Updates row of the server card.")) return;
+  try {
+    await rtlPost(`/api/rtltcp/sys/install-${kind}`, { server });
+    $("rtlInfo").textContent = `${server}: installing the ${RTL_DECODERS[kind].name} decoder…`;
+    rtl.at = 0;
+    rtlProfClose();
+  } catch (err) { $("rtlProfMsg").textContent = err.message; }
+});
+/** The ADS-B key of a dongle row: start (the profile chose ADS-B, readsb installed) or stop the decoder. */
+function rtlDecBtn(d, x, st) {
+  const e = escHtml, srv = e(x.server), ser = e(d.serial || "");
+  if (!d.serial || !rtlV23(st)) return "";
+  if (RTL_DECODERS[d.server]) { const n = RTL_DECODERS[d.server].name; return ` <button class="key small" data-rtl-switch="${ser}" data-to="rtl_tcp" data-from="${e(d.server)}" data-server="${srv}"
+    title="Stop the ${n} decoder: the dongle is served by rtl_tcp again">■ ${n}</button>`; }
+  const kind = ["adsb", "rtl433"].find((k) => ((d.profile || {}).start_decoders || []).includes(k));
+  if (!kind || !RTL_DECODERS[kind].ver(st)) return "";
+  const n = RTL_DECODERS[kind].name, busy = ((x.vfos || {})[d.serial] || []).join(", ");
+  return st[RTL_DECODERS[kind].inst] ? ` <button class="key small" data-rtl-switch="${ser}" data-to="${kind}" data-busy="${e(busy)}" data-server="${srv}"
+    title="Give this dongle to the ${n} decoder (${kind === "adsb" ? "dump1090, 1090 MHz" : "rtl_433"})">▶ ${n}</button>`
+    : ` <button class="key small" disabled title="The ${n} decoder is not installed on this server: EDIT › SERVER / DECODER › INSTALL ${n}">▶ ${n}</button>`;
+}
+/** The clients of RADIMCOM's own SpyServer of a dongle (manager 1.4.5+): the same columns as SETTINGS › SPYSERVER. */
+function rtlSpyRow(d, x) {
+  const e = escHtml, a = d.spy || {}, cl = a.clients || [];
+  const head = [a.listening ? "LISTENING" : "NOT LISTENING", a.center_hz ? `${(a.center_hz / 1e6).toFixed(3)} MHz` : "",
+    a.fs ? `${+(a.fs / 1e6).toFixed(3)} MS/s` : "", `${cl.length} client${cl.length === 1 ? "" : "s"}`,
+    a.fft_cpu ? `spectrum CPU ${a.fft_cpu} %` : "", a.error || ""].filter(Boolean).join(" · ");
+  const rows = cl.map((c) => `<tr><td title="${e(`${c.addr}${c.control ? " · controls the dongle" : ""}`)}">${e(c.name)} · ${e(c.addr)}${c.control ? " ★" : ""}</td>`
+    + `<td class="r">${c.streaming ? +(c.rate / 1e3).toFixed(1) : "–"}</td>`
+    + `<td class="r">${((c.iq_hz != null ? c.iq_hz : a.center_hz) / 1e6).toFixed(3)}</td>`
+    + `<td class="r">${(+c.mbps).toFixed(1)}</td><td class="r">${c.cpu} %</td><td class="r">${c.dropped}</td></tr>`).join("");
+  return `<tr class="rtl-adsb-tr"><td colspan="11"><div class="sdg-b rtl-adsb${a.listening ? " lit" : " warn"}">
+    <div class="rtl-adsb-h"><b>SPY · ${e(d.serial)}</b><span class="rtl-adsb-s" title="${e(head)}">${e(head)}</span></div>
+    <div class="rtl-adsb-l"><table class="rtl-ism-t"><colgroup><col><col style="width:9%"><col style="width:11%"><col style="width:9%"><col style="width:8%"><col style="width:8%"></colgroup>
+    <thead><tr><th>Client</th><th class="r">kS/s</th><th class="r">MHz</th><th class="r">Mbit/s</th><th class="r">CPU</th><th class="r">Lost</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="6" class="muted">no client</td></tr>'}</tbody></table></div></div></td></tr>`;
+}
+/** The small window of a running ADS-B decoder: state, rate, aircraft, signal, the last aircraft heard, the log. */
+function rtlAdsbRow(d, x) {
+  const e = escHtml, a = d.adsb || {}, key = `${d.serial}@${x.server}`, hide = rtlAdsbHide.has(key);
+  const num = (v, n = 0) => (v == null ? "–" : (+v).toFixed(n));
+  const head = [a.state ? a.state.toUpperCase() : "–", a.rate != null ? `${a.rate} msg/s` : "",
+    a.messages != null ? `${(+a.messages).toLocaleString("en-US")} messages` : "",
+    a.aircraft != null ? `${a.aircraft} aircraft (${a.with_pos || 0} with a position)` : "",
+    a.signal != null ? `signal ${a.signal} / noise ${num(a.noise, 1)} dBFS` : "",
+    a.gain != null ? `gain ${+a.gain < 0 ? "AGC" : `${a.gain} dB`}` : "", a.cpu_pct != null ? `CPU ${a.cpu_pct} %` : "", a.dropped ? `${a.dropped.toLocaleString("en-US")} samples dropped` : "",
+    `SBS :${a.sbs_port || 30003} · Beast :${a.beast_port || 30005}`].filter(Boolean).join(" · ");
+  const log = (a.log || []).slice(-1)[0] || "";
+  const rows = (a.recent || []).map((r) => `<tr><td class="mono">${e(r[0])}</td><td class="mono">${e(r[1] || "")}</td>`
+    + `<td class="r">${r[2] == null ? "" : e(String(r[2]))}</td><td class="r">${r[3] == null ? "" : num(r[3])}</td>`
+    + `<td class="r">${r[4] == null ? "" : num(r[4], 3)}</td><td class="r">${r[5] == null ? "" : num(r[5], 3)}</td>`
+    + `<td class="r">${r[6] == null ? "" : num(r[6], 1)}</td><td class="r">${num(r[7])} s</td></tr>`).join("");
+  return `<tr class="rtl-adsb-tr"><td colspan="11"><div class="sdg-b rtl-adsb${a.state === "running" ? " lit" : " warn"}">
+    <div class="rtl-adsb-h"><b>ADS-B · ${e(d.serial)}</b><span class="rtl-adsb-s" title="${e(head)}">${e(head)}</span>
+    <button class="key small" data-rtl-adsb-fold="${e(key)}" title="${hide ? "Show" : "Hide"} the aircraft list">${hide ? "▸" : "▾"}</button></div>
+    ${hide ? "" : `<div class="rtl-adsb-l"><table><thead><tr><th>ICAO</th><th>Flight</th><th class="r">Alt ft</th><th class="r">GS kt</th>
+    <th class="r">Lat</th><th class="r">Lon</th><th class="r">RSSI</th><th class="r">Seen</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="8" class="muted">no aircraft heard yet</td></tr>'}</tbody></table></div>`}
+    ${log ? `<div class="rtl-adsb-log muted" title="${e((a.log || []).join("\n"))}">${e(log)}</div>` : ""}</div></td></tr>`;
+}
+/** A row of manager 1.4.1 / 1.4.2 (t, m, id, v) in the format of 1.4.3+ (last, model, dev_id, fields, text), so that a server
+ * that has not been updated yet still shows its messages; 1.4.3 rows pass unchanged. */
+function rtlIsmRowOld(r) {
+  if (r.model != null || r.last != null) return r;
+  const v = r.v || {};
+  return { ...r, last: r.t, model: r.m, dev_id: r.id, fields: v, n: 1,
+    text: Object.entries(v).filter(([k]) => !["rssi", "snr", "noise", "freq", "mod", "protocol", "mic"].includes(k)).slice(0, 8).map(([k, x]) => `${k}=${x}`).join(" · "),
+    rssi: v.rssi != null ? v.rssi : r.rssi };
+}
+/** The small window of a running ISM decoder (rtl_433): state, rate, devices, level, and the last messages or the devices heard. */
+function rtlIsmRow(d, x) {
+  const e = escHtml, a = d.ism || {}, key = `${d.serial}@${x.server}`, hide = rtlIsmHide.has(key), dev = rtlIsmView.get(key) === "dev";
+  const head = [a.state ? a.state.toUpperCase() : "–", `${a.preset || "433.92"} MHz · ${a.rate ? a.rate / 1000 : 250} kS/s`,
+    a.per_min != null ? `${a.per_min} msg/min` : "", a.messages != null ? `${(+a.messages).toLocaleString("en-US")} messages` : "",
+    a.min_snr ? `SNR ≥ ${a.min_snr} dB${a.filtered ? ` (${a.filtered.toLocaleString("en-US")} dropped)` : ""}` : "",
+    a.raw ? `RAW ${a.raw_packages || 0}` : "",
+    a.devices != null ? `${a.devices} devices (${a.models || 0} models)` : "",
+    a.rssi != null ? `RSSI ${a.rssi}${a.snr != null ? ` / SNR ${a.snr}` : ""}${a.noise != null ? ` / noise ${a.noise}` : ""} dB` : "",
+    a.gain != null ? `gain ${+a.gain < 0 ? "AGC" : `${a.gain} dB`}` : "", a.cpu_pct != null ? `CPU ${a.cpu_pct} %` : ""].filter(Boolean).join(" · ");
+  // the start-up lines of rtl_433 are no news: the small log line shows the last other one (a warning, an error), never a row
+  const quiet = /^(Allocating \d+ zero-copy|Found .* tuner|Exact sample rate|\[R82XX\] PLL not locked|Use "-F log"|Registered )/;
+  const log = (a.log || []).filter((l) => !quiet.test(l)).slice(-1)[0] || "";
+  const hms = (t) => new Date(t * 1000).toLocaleTimeString("en-GB");
+  const age = (t) => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`; };
+  // one row per device message: a repeat counts in it (×N), a packet read by two decoders of rtl_433 is "A / B" (as in ism.py)
+  const sum = (v) => Object.entries(v || {}).slice(0, 8).map(([k, val]) => `${k} ${val}`).join(" · ");
+  const full = (m, id, v) => JSON.stringify({ model: m, id, ...(v || {}) });
+  const rows = dev
+    ? (a.devs || []).map((r) => `<tr><td title="${e(r.m)}">${e(r.m)}</td><td class="mono">${e(r.id)}${r.ch ? ` ch ${e(r.ch)}` : ""}</td><td class="r">${r.c}</td><td class="r">${age(r.t)}</td>`
+      + `<td class="rtl-ism-v" title="${e(full(r.m, r.id, r.f || r.v))}">${e(sum(r.f || r.v))}</td></tr>`).join("")
+    : (a.recent || []).map(rtlIsmRowOld).map((r) => `<tr><td class="mono">${hms(r.last)}</td><td title="${e(r.model)}">${e(r.model)}</td><td class="mono">${e(r.dev_id)}${r.channel ? ` ch ${e(r.channel)}` : ""}</td>`
+      + `<td class="rtl-ism-v" title="${e(r.raw ? `${r.text}\n${r.view || ""}\n${r.flex || ""}` : full(r.model, r.dev_id, r.fields))}">${e(r.text)}</td>`
+      + `<td class="r">${r.n > 1 ? `×${r.n}` : ""}</td><td class="r">${r.rssi != null ? (+r.rssi).toFixed(1) : ""}</td></tr>`).join("");
+  const cols = dev ? ["22%", "12%", "7%", "9%", ""] : ["9%", "22%", "12%", "", "6%", "7%"];
+  const heads = dev ? ["Model", "ID", "Count", "Last", "Last values"] : ["Time", "Model", "ID", "Values", "×", "RSSI"];
+  return `<tr class="rtl-adsb-tr"><td colspan="11"><div class="sdg-b rtl-adsb${a.state === "running" ? " lit" : " warn"}">
+    <div class="rtl-adsb-h"><b>ISM · ${e(d.serial)}</b><span class="rtl-adsb-s" title="${e(head)}">${e(head)}</span>
+    <span class="rtl-adsb-views"><button class="key small${dev ? "" : " on"}" data-rtl-ism-view="${e(key)}" data-v="msg" title="The last messages">MESSAGES</button>
+    <button class="key small${dev ? " on" : ""}" data-rtl-ism-view="${e(key)}" data-v="dev" title="The devices heard (model + id), the last values of each">DEVICES</button></span>
+    <button class="key small" data-rtl-ism-fold="${e(key)}" title="${hide ? "Show" : "Hide"} the list">${hide ? "▸" : "▾"}</button></div>
+    ${hide ? "" : `<div class="rtl-adsb-l"><table class="rtl-ism-t"><colgroup>${cols.map((c) => `<col${c ? ` style="width:${c}"` : ""}>`).join("")}</colgroup>
+    <thead><tr>${heads.map((h, i) => `<th${(dev ? [2, 3] : [4, 5]).includes(i) ? ' class="r"' : ""}>${h}</th>`).join("")}</tr></thead>
+    <tbody>${rows || `<tr><td colspan="6" class="muted">${a.state === "running" ? "nothing heard yet" : "not running"}</td></tr>`}</tbody></table></div>`}
+    ${log ? `<div class="rtl-adsb-log muted" title="${e((a.log || []).join("\n"))}">${e(log)}</div>` : ""}</div></td></tr>`;
+}
+document.addEventListener("click", (ev) => {
+  const mb = ev.target.closest("[data-rtl-more]");
+  if (mb) { const k = mb.dataset.rtlMore; if (rtlMore.has(k)) rtlMore.delete(k); else rtlMore.add(k); rtl.html = ""; renderRtl(); return; }
+  const fb = ev.target.closest("[data-rtl-ism-fold]"), vb = ev.target.closest("[data-rtl-ism-view]");
+  if (fb || vb) {
+    if (fb) { const k = fb.dataset.rtlIsmFold; if (rtlIsmHide.has(k)) rtlIsmHide.delete(k); else rtlIsmHide.add(k); }
+    else rtlIsmView.set(vb.dataset.rtlIsmView, vb.dataset.v);
+    rtl.html = "";
+    renderRtl();
+    return;
+  }
+  const b = ev.target.closest("[data-rtl-adsb-fold]");
+  if (!b) return;
+  const k = b.dataset.rtlAdsbFold;
+  if (rtlAdsbHide.has(k)) rtlAdsbHide.delete(k); else rtlAdsbHide.add(k);
+  rtl.html = "";
+  renderRtl();
+});
+let rtlProfCtx = null;
+function rtlProfOpen(server, serial) {
+  const x = ((rtl.data && rtl.data.servers) || []).find((s) => s.server === server);
+  const d = (((x && x.status) || {}).dongles || []).find((q) => q.serial === serial) || {};
+  const p = d.profile || {}, a = p.antenna || {}, f = $("rtlProfForm");
+  rtlProfCtx = { server, serial };
+  $("rtlProfTitle").textContent = `DONGLE PROFILE · ${serial} @ ${server}`;
+  $("rtlProfTitle").title = $("rtlProfTitle").textContent;
+  if (!f.elements.ant_type.options.length) {
+    f.elements.ant_type.innerHTML = RTL_ANT_TYPES.map((t) => `<option value="${t}">${t ? t.replace(/_/g, " ") : "–"}</option>`).join("");
+  }
+  f.elements.name.value = p.name || "";
+  f.elements.note.value = p.note || "";
+  f.elements.ppm.value = p.ppm || 0;
+  f.elements.up.checked = !!(p.upconv && p.upconv !== "off" && p.lo_offset_hz > 0);
+  f.elements.lo.value = p.lo_offset_hz ? rtlMHz(p.lo_offset_hz) : "100";
+  f.elements.bw.innerHTML = rtlRateOptions();
+  f.elements.bw.value = RTL_SAMPLE_RATES.includes(p.bandwidth_hz) ? String(p.bandwidth_hz) : "";   // an odd old value: default
+  rtlProfDecFill(x, p, d.server);
+  f.elements.ant_name.value = a.name || "";
+  f.elements.ant_type.value = a.type || "";
+  f.elements.f_min.value = rtlMHz(a.f_min_hz);
+  f.elements.f_max.value = rtlMHz(a.f_max_hz);
+  f.elements.gain.value = a.gain_dbi == null ? "" : a.gain_dbi;
+  $("rtlProfMsg").textContent = "";
+  $("rtlProfDlg").hidden = false;
+  f.elements.name.focus();
+}
+/** Start after save: the dongle runs the chosen server / decoder now. A decoder (and SPY Server, when its settings
+ *  changed) reads them when it starts, so one that already runs is restarted; rtl_tcp is left running. */
+async function rtlProfStart(server, serial, mode, st, d, spyNew) {
+  if (d.server !== mode) await rtlPost("/api/rtltcp/server", { server, serial, to: mode });
+  if (d.stopped) await rtlPost("/api/rtltcp/run", { server, serial, action: "start" });
+  else if (d.server === mode && (RTL_DECODERS[mode] || spyNew)) {
+    if (d.running) await rtlPost("/api/rtltcp/restart", { server, serial });
+    else if (rtlHas(st, "run")) await rtlPost("/api/rtltcp/run", { server, serial, action: "start" });
+  }
+}
+function rtlProfKeys() {              // start_decoders of the profile being edited, as saved on the server
+  const x = ((rtl.data && rtl.data.servers) || []).find((s) => rtlProfCtx && s.server === rtlProfCtx.server);
+  const d = (((x && x.status) || {}).dongles || []).find((q) => q.serial === rtlProfCtx.serial) || {};
+  return (d.profile || {}).start_decoders || [];
+}
+function rtlProfClose() { $("rtlProfDlg").hidden = true; rtlProfCtx = null; }
+$("rtlProfCancel").addEventListener("click", rtlProfClose);
+$("rtlProfDlg").addEventListener("mousedown", (e) => { if (e.target === $("rtlProfDlg")) rtlProfClose(); });
+$("rtlProfDlg").addEventListener("keydown", (e) => { if (e.key === "Escape") rtlProfClose(); });
+$("rtlProfForm").addEventListener("change", (e) => {
+  if (e.target.name === "bw") rtlProfRateWarn();
+  if (e.target.name === "mode") rtlProfDecWarn();
+  if (e.target.name === "spy_engine") rtlProfDecWarn();
+  if (e.target.name === "spy_port") {
+    const x = ((rtl.data && rtl.data.servers) || []).find((s) => rtlProfCtx && s.server === rtlProfCtx.server);
+    rtlProfSpyInfo((x && x.status) || {});
+  }
+});
+$("rtlProfForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!rtlProfCtx) return;
+  const f = e.target, num = (v) => (String(v).trim() === "" ? null : +String(v).replace(",", "."));
+  const hz = (v) => { const n = num(v); return n == null ? null : n * 1e6; };
+  const be = f.elements.boot.value, mode = f.elements.mode.value;
+  const profile = {
+    name: f.elements.name.value.trim(), note: f.elements.note.value.trim(),
+    // one choice: the server / decoder applied after a boot; a decoder also gets its ▶ key in the dongle row
+    boot: { server: mode, enabled: be === "" ? null : be === "on" },
+    start_decoders: RTL_DECODERS[mode] ? [mode] : ["sonde", "ais"].includes(mode) ? rtlProfKeys() : [],
+    adsb: { gain: +f.elements.adsb_gain.value },
+    ism: { preset: f.elements.ism_preset.value, rate: +f.elements.ism_rate.value, gain: +f.elements.ism_gain.value,
+      min_snr: +f.elements.ism_snr.value, raw: f.elements.ism_raw.checked },
+    ppm: num(f.elements.ppm.value) || 0,
+    upconv: f.elements.up.checked ? "auto" : "off", lo_offset_hz: f.elements.up.checked ? hz(f.elements.lo.value) || 0 : 0,
+    bandwidth_hz: +f.elements.bw.value || 0,
+    antenna: { name: f.elements.ant_name.value.trim(), type: f.elements.ant_type.value, f_min_hz: hz(f.elements.f_min.value),
+      f_max_hz: hz(f.elements.f_max.value), gain_dbi: num(f.elements.gain.value) },
+  };
+  const spyNums = [];
+  if (!f.elements.spy_port.disabled) {
+    const bw = num(f.elements.spy_bw.value);
+    profile.spy = { port: num(f.elements.spy_port.value) || 0, max_clients: num(f.elements.spy_max.value),
+      max_bw: bw == null ? 0 : Math.round(bw * 1e3), control: f.elements.spy_control.checked, list: f.elements.spy_list.checked,
+      fmin_hz: hz(f.elements.spy_fmin.value), fmax_hz: hz(f.elements.spy_fmax.value),
+      antenna: f.elements.spy_ant.value.trim(), description: f.elements.spy_desc.value.trim(),
+      engine: f.elements.spy_engine.value, gain: f.elements.spy_gain.checked, center_hz: hz(f.elements.spy_center.value) };
+    spyNums.push(profile.spy.port, profile.spy.max_clients, profile.spy.max_bw, profile.spy.fmin_hz, profile.spy.fmax_hz,
+      profile.spy.center_hz);
+  }
+  if ([...spyNums, profile.ppm, profile.lo_offset_hz, profile.bandwidth_hz, profile.antenna.f_min_hz, profile.antenna.f_max_hz,
+    profile.antenna.gain_dbi].some((v) => v != null && !Number.isFinite(v))) {
+    $("rtlProfMsg").textContent = "a number is not valid";
+    return;
+  }
+  const start = f.elements.start.checked;
+  const x = ((rtl.data && rtl.data.servers) || []).find((s) => s.server === rtlProfCtx.server);
+  const st = (x && x.status) || {}, d = (st.dongles || []).find((q) => q.serial === rtlProfCtx.serial) || {};
+  const busy = (((x && x.vfos) || {})[rtlProfCtx.serial] || []).join(", ");
+  // a running SPY Server reads its settings when it starts: restart it only when they changed
+  const spyKeys = ["port", "max_clients", "max_bw", "control", "list", "fmin_hz", "fmax_hz", "antenna", "description",
+    "engine", "gain", "center_hz"];
+  const old = (d.profile || {}).spy || { port: 0, max_clients: null, max_bw: 0, control: true, list: false,
+    fmin_hz: null, fmax_hz: null, antenna: "", description: "", engine: "airspy", gain: false, center_hz: null };
+  const spyNew = mode === "spyserver" && !!profile.spy && spyKeys.some((k) => (profile.spy[k] ?? null) !== (old[k] ?? null));
+  if (start && spyNew && busy && d.server === mode && d.running && !confirm(`VFO ${busy} uses dongle ${rtlProfCtx.serial}: `
+    + "its SPY Server restarts with the new settings (a few seconds without signal). SAVE and start?")) return;
+  // a running dongle of a VFO that changes its server: as the keys of the dongle row, ask first
+  if (start && busy && d.server && d.server !== mode && !confirm(`VFO ${busy} uses dongle ${rtlProfCtx.serial}: starting `
+    + `${RTL_MODE_NAMES[mode]} takes its signal away${RTL_DECODERS[mode] ? " (no VFO can use the dongle while the decoder runs)" : " for a few seconds"}. SAVE and start?`)) return;
+  $("rtlProfSave").disabled = true;
+  try {
+    const { server, serial } = rtlProfCtx;
+    await rtlPost("/api/rtltcp/profile", { server, serial, profile });
+    let done = "saved";
+    if (start) {
+      try {
+        await rtlProfStart(server, serial, mode, st, d, spyNew);
+        done = "saved and started";
+      } catch (err) { throw new Error(`saved, not started: ${err.message}`); }
+      finally { rtl.at = 0; }
+    }
+    $("rtlInfo").textContent = `${server}: profile of ${serial} ${done}`;
+    rtl.at = 0;
+    rtlProfClose();
+  } catch (err) {
+    $("rtlProfMsg").textContent = err.message;
+    $("rtlProfMsg").title = err.message;
+  } finally {
+    $("rtlProfSave").disabled = false;
+  }
+});
+
+/** Every server gets its own soft hue (from its address), so the cards of the Pis are told apart at a glance. */
+const rtlHue = (key) => { let h = 0; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h * 47) % 360; };
 /** A dongle a decoder of the server has (ADS-B, ISM, SONDE, AIS): its name, what it listens on and how much it decoded. */
 function rtlDecUse(d) {
   const mhz = (hz) => (hz / 1e6).toFixed(3), num = (v, what) => (v == null ? "" : `${(+v).toLocaleString("en-US")} ${what}`);
@@ -21445,7 +22153,8 @@ function rtlCard(x, latest) {
   if (!st) {
     const body = x.plain ? `plain rtl_tcp on port ${x.plain.port}, tuner ${esc(x.plain.tuner)} (no rtltcp-manager: no details)`
       : esc(x.error || "no answer");
-    return `<div class="rtl-card ${x.plain ? "" : "err"}"><div class="rtl-head"><b>${esc(x.server)}</b>${foundTag}${ping}<span class="grow"></span></div>
+    return `<div class="rtl-card ${x.plain ? "" : "err"}" data-host="${esc(rtlHostKey(x.server))}" style="--rtl-h:${rtlHue(rtlHostKey(x.server))}"><div class="rtl-head"><b>${esc(x.server)}</b>${foundTag}${ping}<span class="grow"></span>
+        <button class="key small" data-rtl-pwr="${esc(x.server)}" title="Switch this Pi on / off through its socket (MQTT → Home Assistant)">POWER</button></div>
       <div class="muted small">${body}</div></div>`;
   }
   const ln = st.link || {};
@@ -21472,29 +22181,50 @@ function rtlCard(x, latest) {
   const part = !newer && st.community && st.community.available === false;
   const ver = `rtltcp-manager ${esc(st.version || "?")}` + (newer || part ? ` <span class="rtl-tag warn">${part ? "UPDATE ONCE MORE" : `${esc(latest)} AVAILABLE`}</span>
       ${st.update ? `<button class="key small" data-rtl-update data-server="${esc(x.server)}">UPDATE</button>`
-        : '<span class="muted">(UPDATE=0 on the server)</span>'}` : ' <span class="rtl-tag ok">UP TO DATE</span>');
+        : '<span class="muted">(UPDATE=0 on the server)</span>'}` : latest ? ' <span class="rtl-tag ok">UP TO DATE</span>' : "");
   const vfos = x.vfos || {}, vst = x.vfo_state || {};
+  const hk = rtlHostKey(x.server), more = rtlMore.has(hk);
+  const dHead = `<tr><th>Dongle</th><th>Port</th><th>Type</th><th>State</th><th>Used by</th>
+      <th>Tuned</th><th title="sent by the server / needed at the sample rate">Data</th>
+      <th title="share of the samples arriving at RADIMCOM">Arrive</th><th>Client</th>
+      <th title="Profile of the dongle, kept on the server: a VFO that gets it as a new source takes it over (SDR SOURCES)">Profile</th><th></th></tr>`;
   const rows = (st.dongles || []).map((d) => {
     const users = (d.clients || []).join(", ");
     const names = vfos[d.serial] || [];
     const v = names.length ? "VFO " + names.join(", ") : "";
     const own = vst[names[0]] || {};          // the owner VFO (the first) sets frequency and sample rate
     const tune = own.center_hz ? `${(own.center_hz / 1e6).toFixed(3)} MHz · ${(own.sample_rate / 1e6).toFixed(3)} MS/s` : "";
-    const need = own.sample_rate ? own.sample_rate * 16 / 1e6 : null;     // 8 bit I + Q
+    const spy = d.server === "spyserver";
+    // 8 bit I + Q; spyserver sends decimated rates as 16 bit
+    const need = own.sample_rate ? own.sample_rate * (spy && own.sample_rate < 2000000 ? 32 : 16) / 1e6 : null;
     const ratio = own.net_ratio;
     const samples = ratio == null ? "" : `<span class="rtl-tag ${ratio < 0.97 ? "warn" : "ok"}" title="share of the samples arriving at RADIMCOM">${(ratio * 100).toFixed(ratio < 0.995 ? 1 : 0)} %</span>`;
     const rateTxt = d.tx_mbps == null ? "" : `${d.tx_mbps.toFixed(1)}${need ? ` / ${need.toFixed(1)}` : ""} Mb/s`;
     const use = rtlDecUse(d), dec = !!use;   // the dongle runs a decoder of the server (ADS-B, ISM, SONDE, AIS): no VFO
     const state = d.error ? `<span class="rtl-tag warn">${esc(d.error)}</span>`
-      : dec ? `<span class="rtl-tag ${d.running ? "ok" : "warn"}" title="The ${use.name} decoder has this dongle: no VFO can use it${d.running ? "" : " · it is starting or exited"}">${use.name}</span>`
+      : dec ? `<span class="rtl-tag ${d.running ? "ok" : "warn"}" title="The ${use.name} decoder has this dongle: no VFO can use it${d.running ? "" : " · it is starting or exited (see its log below)"}">${use.name}</span>`
+      : d.paused ? '<span class="rtl-tag warn" title="Stopped for the system upgrade: served again when it ends">PAUSED</span>'
       : d.running ? (users ? '<span class="rtl-tag ok">IN USE</span>' : '<span class="rtl-tag">FREE</span>')
       : '<span class="rtl-tag bad">STOPPED</span>';
-    const btn = d.running ? `<button class="key small" data-rtl-restart="${esc(d.serial)}" data-server="${esc(x.server)}"
-      title="Restart the rtl_tcp of this dongle; its VFO reconnects in a few seconds">RESTART</button>` : "";
-    return `<tr><td class="mono">${esc(d.serial || "?")}</td><td class="mono">${d.port || "–"}</td><td>${esc(d.product || "")}</td>
+    // START / STOP by the state (rtltcp-manager 1.6+), RESTART while it runs, then the server switch
+    const runBtn = !d.serial || d.paused || !rtlHas(st, "run") ? ""
+      : d.stopped ? `<button class="key small" data-rtl-run="start" data-serial="${esc(d.serial)}" data-server="${esc(x.server)}"
+      title="Serve this dongle again (${spy ? "spyserver" : "rtl_tcp"})">START</button> `
+      : `<button class="key small" data-rtl-run="stop" data-serial="${esc(d.serial)}" data-server="${esc(x.server)}"
+      title="Stop serving this dongle: it stays free for other programs on the server, also after a reboot, until START">STOP</button> `;
+    const btn = runBtn + (d.running ? `<button class="key small" data-rtl-restart="${esc(d.serial)}" data-server="${esc(x.server)}"
+      title="Restart the ${spy ? "spyserver" : "rtl_tcp"} of this dongle; its VFO reconnects in a few seconds">RESTART</button>` : "")
+      + rtlDecBtn(d, x, st);
+    const proto = dec ? '<span class="rtl-tag ok" title="BaseStation (SBS-1) lines of the ADS-B decoder (SETTINGS › ADS-B RECEIVERS); Beast on 30005">SBS</span>'
+      : `<span class="rtl-tag${spy ? " ok" : ""}" title="${spy ? "Airspy SPY Server (SDR# protocol)" : "rtl_tcp"}">${spy ? "SPY" : "TCP"}</span>`;
+    const prof = !d.serial ? "<td></td>" : `<td class="rtl-prof"><button class="key small" data-rtl-prof="${esc(d.serial)}"
+      data-server="${esc(x.server)}" ${st.profiles ? `title="Edit the profile of this dongle (kept on the server): name, ppm, upconverter, sample rate, antenna, server / decoder, after boot, note"`
+        : 'disabled title="Profiles need rtltcp-manager 1.4.1 or newer: update rtltcp-manager (UPDATE key)"'}>EDIT</button>${d.profile
+      ? ` <span title="${esc(rtlProfTip(d.profile))}">${esc(rtlProfShort(d.profile))}</span>` : st.profiles ? ' <span class="muted">–</span>' : ""}</td>`;
+    return `<div class="rtl-dsec"><table class="rtl-dongles">${dHead}<tr data-dongle="${esc((d.serial || "") + "@" + rtlHostKey(x.server))}"><td class="mono">${esc(d.serial || "?")}</td><td class="mono">${d.port || "–"} ${d.port ? proto : ""}</td><td>${esc(d.product || "")}</td>
       <td>${state}</td><td>${esc(dec ? `${use.name} decoder` : v)}</td><td class="muted">${esc(dec ? use.tune : tune)}</td><td class="mono">${esc(dec ? use.data : rateTxt)}</td><td>${samples}</td>
-      <td class="mono">${esc(users)}</td><td class="r">${btn}</td></tr>`;
-  }).join("") || '<tr><td colspan="10" class="muted">no dongle connected</td></tr>';
+      <td class="mono">${esc(users)}</td>${prof}<td class="r">${btn}</td></tr>` + (d.server === "adsb" ? rtlAdsbRow(d, x) : d.server === "rtl433" ? rtlIsmRow(d, x) : d.spy ? rtlSpyRow(d, x) : "") + "</table></div>";
+  }).join("") || '<div class="muted small">no dongle connected</div>';
   // warnings: red while under-voltage lasts, amber when it happened since the last start; temperature
   const uvNow = thr && thr.flags.includes("under-voltage"), uvBoot = thr && thr.flags.includes("under-voltage since boot");
   const warn = uvNow ? `<div class="rtl-warn"><b>UNDER-VOLTAGE NOW</b> – the supply gives less than 4.63 V, the CPU is slowed down
@@ -21522,14 +22252,15 @@ function rtlCard(x, latest) {
     + (hist.some((h) => h.signal != null) ? rtlChart("WIFI SIGNAL", "dBm",
       [{ name: "", color: "var(--amber)", pts: hist.map((h) => ({ t: h.t - (off || 0), v: h.signal })) }], span, { dec: 0 }) : "");
   const ifs = (st.interfaces || []).map((i) => `${esc(i.kind)} ${esc(i.addr)}`).join(" · ");
-  return `<div class="rtl-card ${uvNow ? "err" : ""}">
+  return `<div class="rtl-card ${uvNow ? "err" : ""}" data-host="${esc(hk)}" style="--rtl-h:${rtlHue(hk)}">
     <div class="rtl-head"><b>${esc(st.host)}</b><span class="mono">${esc(x.host)}</span>${foundTag}
       <span class="rtl-tag ${kindCls}" title="${esc(ln.dev || "")}: the way the server reaches this PC">${esc(ln.kind || "?")}</span>${ping}
+      ${newer ? `<span class="rtl-tag warn" title="rtltcp-manager ${esc(latest)} is available (MORE INFO › Software)">UPDATE</span>` : ""}
       <span class="grow"></span>
-      <span class="rtl-btns">${st.power ? `<button class="key small" data-rtl-power="reboot" data-server="${esc(x.server)}">RESTART SERVER</button>
-        <button class="key small danger" data-rtl-power="poweroff" data-server="${esc(x.server)}">SHUTDOWN</button>`
-        : '<span class="muted small">power control off on the server (POWER=0)</span>'}</span></div>
+      <button class="key small" data-rtl-pwr="${esc(x.server)}" title="Switch this Pi on / off through its socket (MQTT → Home Assistant)">POWER</button>
+      <button class="key small${more ? " on" : ""}" data-rtl-more="${esc(hk)}" title="Computer, link, time, software, history graphs, power keys">${more ? "LESS INFO" : "MORE INFO"}</button></div>
     ${warn}${hot}${clockWarn}
+    ${more ? `<div class="rtl-more">
     <div class="rtl-body">
       <div class="rtl-grid">
         <span>Link</span><span>${esc(ln.dev || "?")} ${esc(ln.addr || "")}${wifi}${rate}</span>
@@ -21539,26 +22270,49 @@ function rtlCard(x, latest) {
         <span>RAM</span><span>${rtlBar(mem, memTxt, 80, 92)}</span>
         <span>Disk</span><span>${rtlBar(diskPct, diskTxt, 85, 95)}</span>
         <span>Power</span><span>${power}</span>
+        <span>MQTT</span><span>${rtlMqttCell(st, x)}</span>
+        <span>Community</span><span>${rtlCommunityCell(st, x)}</span>
         <span>Time</span><span>${timeTag}</span>
         <span>Software</span><span>${ver}</span>
-        <span>Community</span><span>${rtlCommunityCell(st, x)}</span>
+        <span>Updates</span>${rtlSysRow(x, st)}
       </div>
       <div class="rtl-charts">${charts}</div>
     </div>
-    <div class="rtl-tablewrap"><table class="rtl-dongles"><tr><th>Dongle</th><th>Port</th><th>Type</th><th>State</th><th>Used by</th>
-      <th>Tuned</th><th title="sent by the server / needed at the sample rate">Data</th>
-      <th title="share of the samples arriving at RADIMCOM">Arrive</th><th>Client</th><th></th></tr>${rows}</table></div>
+    <div class="rtl-btns">${st.power ? `<button class="key small" data-rtl-power="reboot" data-server="${esc(x.server)}">RESTART SERVER</button>
+        <button class="key small danger" data-rtl-power="poweroff" data-server="${esc(x.server)}">SHUTDOWN</button>`
+        : '<span class="muted small">power control off on the server (POWER=0)</span>'}</div></div>` : ""}
+    <div class="rtl-tablewrap">${rows}</div>
   </div>`;
 }
-const rtlVer = (v) => String(v || "").split(".").map((n) => +n || 0).reduce((a, n) => a * 1000 + n, 0);
+// Manager version number: the old scheme has two parts (1.9, 2.5); since the branch 1.4beta4 it is the RADIMCOM branch + a patch
+// counter (1.4.1, 1.4.2 …). A two-part version is padded in front (2.5 → 0.2.5), so every 1.4.N is newer than any old one and
+// 1.4.10 is newer than 1.4.9. Features of a manager are asked by name (RTL_CAPS): the number is the first manager that has it.
+const rtlVer = (v) => {
+  const p = String(v || "").split(".").map((n) => parseInt(n, 10) || 0);
+  while (p.length < 3) p.unshift(0);
+  return p.slice(-3).reduce((a, n) => a * 1000 + Math.min(n, 999), 0);
+};
+const RTL_CAPS = { run: "1.6", profiles: "1.8", boot: "1.9", sys: "2.0", upgrade: "2.1", decoders: "2.3", ism: "1.4.1", spycfg: "1.4.4", spyown: "1.4.5" };
+const rtlHas = (st, cap) => !!(st && st.version && rtlVer(st.version) >= rtlVer(RTL_CAPS[cap]));
+const RTL_NEEDS = "Needs rtltcp-manager 1.4.1 or newer: update rtltcp-manager (UPDATE key)";
 function renderRtl() {
   const d = rtl.data;
   if (!d) return;
   const list = d.servers || [];
   const html = d.error ? `<span class="muted">${rtlEsc(d.error)}</span>`
     : list.length ? list.map((x) => rtlCard(x, d.latest_manager)).join("")
-    : '<span class="muted">No rtl_tcp server. Add one in SDR setup (Network dongles) and give it to a VFO.</span>';
+    : '<span class="muted">No remote dongle server (rtl_tcp / spyserver) in the LAN or in the SDR sources. Add one in SDR SOURCES and give it to a VFO.</span>';
   if (html !== rtl.html) { $("rtlServers").innerHTML = html; rtl.html = html; }
+  const sc = d.scan || {};
+  const nFound = list.filter((x) => x.found).length;
+  $("rtlScan").disabled = !!sc.running;
+  const ls = d.listen || {};
+  const heard = ls.error ? ls.error : `${ls.count || 0} server${ls.count === 1 ? "" : "s"} heard by broadcast (UDP ${ls.port || 1232})`;
+  const scan = sc.running ? `scanning the LAN ${(sc.nets || []).join(", ")} …`
+    : sc.at ? `manual scan of ${(sc.nets || []).join(", ")}: ${sc.count} found in ${sc.took} s` + (sc.error ? ` (${sc.error})` : "") : "";
+  const info = [heard, scan, nFound ? `${nFound} not in SDR SOURCES` : ""].filter(Boolean).join(" · ");
+  $("rtlScanInfo").textContent = info;
+  $("rtlScanInfo").title = info;
   $("rtlInfo").textContent = list.length ? `${list.length} server${list.length > 1 ? "s" : ""} · refreshed every 3 s` : "";
 }
 async function rtlPost(path, body) {
@@ -21567,6 +22321,151 @@ async function rtlPost(path, body) {
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 }
+// SCAN LAN: a dialog with every network of this PC (ticks remembered in data\rtltcp_scan.json), SCAN / CANCEL / Esc
+const rtlScanDlg = $("rtlScanDlg");
+const rtlKind = { lan: "LAN", virtual: "VIRTUAL", other: "ADAPTER", configured: "VFOS.JSON" };
+const rtlSrvKind = (s) => /^[a-z]+:\/\//i.test(s) ? "SPYSERVER" : s.includes(":") ? "rtl_tcp" : "MANAGER";
+let rtlScanCtx = null;   // {url, servers (SDR SOURCES: the page's list) | null, go(nets, serversOff)}
+function rtlScanClose() { rtlScanDlg.hidden = true; rtlScanCtx = null; }
+/** Opens the dialog: ctx.url lists the networks (and the unticked saved servers); ctx.servers = show the SAVED SERVERS
+ *  section (SDR SOURCES ⟳); SCAN calls ctx.go(ticked networks, unticked servers). */
+async function rtlScanOpen(ctx) {
+  rtlScanCtx = ctx;
+  rtlScanDlg.hidden = false;
+  const sources = !!ctx.servers;
+  $("rtlScanTitle").textContent = sources ? "REFRESH THE SOURCES" : "SCAN LAN · NETWORKS";
+  $("rtlScanSrvSec").hidden = !sources;
+  $("rtlScanUsbNote").hidden = !sources;
+  const box = $("rtlScanNets");
+  box.innerHTML = '<span class="muted">loading…</span>';
+  $("rtlScanSrv").innerHTML = "";
+  try {
+    const r = await fetch(ctx.url);
+    const j = await r.json();
+    if (sources) {
+      const off = new Set(j.servers_off || []);
+      $("rtlScanSrv").innerHTML = ctx.servers.length ? ctx.servers.map((s) => {
+        const on = !off.has(s);
+        return `<label class="sdg-b rtlsd-net rtlsd-srv${on ? " lit" : ""}" title="${rtlEsc(s)}">
+          <input type="checkbox" value="${rtlEsc(s)}"${on ? " checked" : ""}>
+          <span class="v">${rtlEsc(s)}</span><span class="tag">${rtlSrvKind(s)}</span></label>`;
+      }).join("") : '<span class="muted">No saved server (servers found in the LAN need none; + SERVER adds one).</span>';
+    }
+    const nets = j.networks || [];
+    box.innerHTML = nets.length ? nets.map((n) => {
+      const tip = rtlEsc(`${n.net} · ${n.addr || "-"} · ${n.name || ""}`);
+      return `<label class="sdg-b rtlsd-net${n.checked ? " lit" : ""}" title="${tip}">
+        <input type="checkbox" value="${rtlEsc(n.net)}"${n.checked ? " checked" : ""}>
+        <span class="v">${rtlEsc(n.net)}</span><span>${rtlEsc(n.addr || "")}</span><span>${rtlEsc(n.name || "")}</span>
+        <span class="tag ${rtlEsc(n.kind)}">${rtlKind[n.kind] || ""}</span></label>`;
+    }).join("") : '<span class="muted">No private IPv4 network found on this PC.</span>';
+  } catch (e) { box.innerHTML = `<span class="muted">${rtlEsc(String(e.message || e))}</span>`; }
+  $("rtlScanGo").focus();
+}
+$("rtlScan").addEventListener("click", () => rtlScanOpen({
+  url: vbase + "/api/rtltcp/networks", servers: null,
+  go: async (nets) => {
+    try { await rtlPost("/api/rtltcp/scan", { nets }); } catch (e) { $("rtlScanInfo").textContent = String(e.message || e); return; }
+    rtl.at = 0;
+    rtl.data = Object.assign(rtl.data || { servers: [] }, { scan: { running: true, nets } });
+    renderRtl();
+  },
+}));
+rtlScanDlg.addEventListener("change", (e) => {
+  const l = e.target.closest(".rtlsd-net");
+  if (l) l.classList.toggle("lit", e.target.checked);
+});
+$("rtlScanCancel").addEventListener("click", rtlScanClose);
+rtlScanDlg.addEventListener("click", (e) => { if (e.target === rtlScanDlg) rtlScanClose(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !rtlScanDlg.hidden) { e.stopPropagation(); rtlScanClose(); } }, true);
+$("rtlScanGo").addEventListener("click", () => {
+  const ctx = rtlScanCtx;
+  if (!ctx) return;
+  const nets = [...$("rtlScanNets").querySelectorAll("input:checked")].map((i) => i.value);
+  const serversOff = [...$("rtlScanSrv").querySelectorAll("input:not(:checked)")].map((i) => i.value);
+  rtlScanClose();
+  ctx.go(nets, serversOff);
+});
+$("rtlServers").addEventListener("click", async (e) => {
+  const pb = e.target.closest("[data-rtl-prof]");
+  if (pb) { rtlProfOpen(pb.dataset.server, pb.dataset.rtlProf); return; }
+  const pw = e.target.closest("[data-rtl-pwr]");
+  if (pw) { rtlPwrOpen(pw.dataset.rtlPwr); return; }
+  const kb = e.target.closest("[data-rtl-syskey]");
+  if (kb) { rtlKeyOpen(kb.dataset.server); return; }
+  const cb = e.target.closest("[data-rtl-sys]");
+  if (cb && cb.dataset.rtlSys === "upgrade") { rtlUpgOpen(cb.dataset.server); return; }
+  if (cb && cb.dataset.rtlSys === "recover") {
+    if (!confirm(`RECOVER on ${cb.dataset.server}?\n\nRuns dpkg --configure -a and apt-get -f install to finish an upgrade that was cut off. `
+      + "It can take long on a Pi 1; do not switch the server off.")) return;
+    cb.disabled = true;
+    rtlPost("/api/rtltcp/sys/recover", { server: cb.dataset.server }).then(() => { rtl.at = 0; })
+      .catch((err) => alert(`${cb.dataset.server}: ${err.message}`));
+    return;
+  }
+  if (cb) { cb.disabled = true; rtlSysCheck([cb.dataset.server]); return; }
+  const b = e.target.closest("[data-rtl-mqtt],[data-rtl-power],[data-rtl-restart],[data-rtl-update],[data-rtl-switch],[data-rtl-run]");
+  if (!b) return;
+  const server = b.dataset.server;
+  let path, body, msg;
+  if (b.dataset.rtlMqtt) {
+    const action = b.dataset.rtlMqtt;
+    [path, body, msg] = ["/api/rtltcp/mqtt", { server, action }, action === "off" ? "MQTT off" : "MQTT set to the broker of SETTINGS › MQTT"];
+  } else if (b.dataset.rtlPower) {
+    const action = b.dataset.rtlPower;
+    const tail = action === "reboot" ? "Its dongles are back in about a minute; the VFOs reconnect by themselves."
+      : "It stays off until its power is switched off and on again. The VFOs on its dongles stop receiving.";
+    if (!confirm(`${action === "reboot" ? "RESTART" : "SHUT DOWN"} the rtl_tcp server ${server}?\n\n${tail}`)) return;
+    [path, body, msg] = ["/api/rtltcp/power", { server, action }, action === "reboot" ? "restarting…" : "shutting down…"];
+  } else if (b.dataset.rtlSwitch) {
+    const serial = b.dataset.rtlSwitch, to = b.dataset.to;
+    const dk = RTL_DECODERS[to] ? to : b.dataset.from;        // only the decoder keys switch the server here
+      const nm = RTL_DECODERS[dk].name, on = to === dk;
+      if (!confirm(on ? `Give dongle ${serial} on ${server} to the ${nm} decoder?\n\n${b.dataset.busy
+        ? `VFO ${b.dataset.busy} uses it: it loses the signal (no VFO can use the dongle while the decoder runs). ` : ""}`
+        + (dk === "adsb" ? "The decoder tunes it to 1090 MHz and sends the aircraft to SETTINGS › ADS-B RECEIVERS (added there by itself)."
+          : "rtl_433 listens at the channel of the profile; the messages show in the small window under the dongle.")
+        : `Stop the ${nm} decoder on ${serial} @ ${server}?\n\nThe dongle is served by rtl_tcp again (free for a VFO).`)) return;
+      [path, body, msg] = ["/api/rtltcp/server", { server, serial, to }, on ? `${nm} decoder started on ${serial}` : `${nm} decoder of ${serial} stopped`];
+  } else if (b.dataset.rtlRun) {
+    const serial = b.dataset.serial, action = b.dataset.rtlRun;
+    if (action === "stop" && !confirm(`Stop serving dongle ${serial} on ${server}?\n\n`
+      + "Its VFO loses the signal and waits until you press START (the dongle stays stopped also after a reboot).")) return;
+    [path, body, msg] = ["/api/rtltcp/run", { server, serial, action }, `${serial} ${action === "stop" ? "stopped" : "started"}`];
+  } else if (b.dataset.rtlRestart) {
+    const serial = b.dataset.rtlRestart;
+    if (!confirm(`Restart rtl_tcp of dongle ${serial} on ${server}?\n\nIts VFO loses the signal for a few seconds and reconnects.`)) return;
+    [path, body, msg] = ["/api/rtltcp/restart", { server, serial }, `rtl_tcp of ${serial} restarted`];
+  } else {
+    if (!confirm(`Update rtltcp-manager on ${server} to ${rtl.data && rtl.data.latest_manager}?\n\n`
+      + "The service restarts: the VFOs on its dongles lose the signal for a few seconds and reconnect.")) return;
+    [path, body, msg] = ["/api/rtltcp/update", { server }, "updated, restarting…"];
+  }
+  b.disabled = true;
+  try {
+    await rtlPost(path, body);
+    $("rtlInfo").textContent = `${server}: ${msg}`;
+    rtl.at = 0;
+  } catch (err) {
+    alert(`${server}: ${err.message}`);
+  } finally {
+    b.disabled = false;
+  }
+});
+
+// MQTT of a server (rtltcp-manager 1.4.6+): it publishes its status and the ISM messages to the broker of SETTINGS › MQTT
+function rtlMqttCell(st, x) {
+  const esc = rtlEsc, m = st.mqtt;
+  if (!m) return '<span class="muted">needs rtltcp-manager 1.4.6 or newer (UPDATE key)</span>';
+  const s = m.state || {}, on = m.on && m.server;
+  const txt = !on ? "off" : s.status === "connected" ? `connected to ${esc(m.server)}:${m.port} · topics ${esc(m.prefix_used)}/…`
+    : s.status === "error" ? `error: ${esc(s.error)}` : esc(s.status || "?");
+  const sv = esc(x.server);
+  return `<span class="${on && s.status === "connected" ? "" : "muted"}">${txt}</span> <button class="key small" data-rtl-mqtt="station"
+    data-server="${sv}" title="Publish this server to the broker of SETTINGS › MQTT of this RADIMCOM">${on ? "RESET TO STATION BROKER" : "USE STATION BROKER"}</button>`
+    + (on ? ` <button class="key small" data-rtl-mqtt="off" data-server="${sv}">OFF</button>` : "");
+}
+
 // Community of a server (rtltcp-manager 1.5.2+, optional, off by default): it shares ADS-B / ISM / radiosonde data and its state with
 // the RADIMCOM community MQTT server; the settings are kept on this PC (rtltcp_community.py) and sent from here
 function rtlCommunityCell(st, x) {
@@ -21578,7 +22477,14 @@ function rtlCommunityCell(st, x) {
     : s.status === "error" ? `error: ${s.error}` : (s.status || "?");
   return `<span class="rtl-comm-txt ${on && s.status === "connected" ? "" : "muted"}" title="${esc(txt)}">${esc(txt)}</span>
     <button class="key small" data-rtl-comm="dialog" data-server="${sv}" title="Share what this server decodes with the RADIMCOM community (optional, off by default)">${on ? "SETTINGS" : "SET UP"}</button>`
-    + (on ? ` <button class="key small" data-rtl-comm="off" data-server="${sv}">OFF</button>` : "");
+    + (on ? ` <button class="key small" data-rtl-comm="off" data-server="${sv}">OFF</button>` : "")
+    + (!on && c.server ? ` <button class="key small" data-rtl-comm="on" data-server="${sv}" title="Switch the community of this server on again with the settings it has">ON</button>` : "")
+    + (rtlCommunityDiffers(c) ? ` <button class="key small" data-rtl-comm="station" data-server="${sv}" title="Connect this server with the community account of this RADIMCOM (SETTINGS › COMMUNITY). Its shared decoders and commands stay as they are.">USE RADIMCOM SETTINGS</button>` : "");
+}
+// RADIMCOM has a community account and the server has none, another one, or cannot log in with it
+function rtlCommunityDiffers(c) {
+  const s = rtl.data && rtl.data.community_station;
+  return !!s && (!c.server || (c.state || {}).status === "error" || ["server", "port", "tls", "user", "userid"].some((k) => c[k] !== s[k]));
 }
 const rtlCommunityPost = (server, action, settings) => rtlPost("/api/rtltcp/community", { server, action, settings });
 async function rtlCommunityDialog(server, st) {
@@ -21630,40 +22536,16 @@ $("rtlServers").addEventListener("click", (e) => {
   if (b.dataset.rtlComm === "dialog") {
     const x = ((rtl.data || {}).servers || []).find((q) => q.server === server);
     rtlCommunityDialog(server, x && x.status);
-  } else {
+  } else if (b.dataset.rtlComm === "station") {
+    const c = ((((rtl.data || {}).servers || []).find((q) => q.server === server) || {}).status || {}).community || {};
+    const dec = c.server ? c.decoders || [] : ["adsb", "ism", "sonde"];   // never set up: share all three, commands off
+    if (!confirm(`Connect ${server} to the community with the account of this RADIMCOM?\n\nShared: ${dec.join(", ").toUpperCase() || "state only"} · commands ${c.ctl_enabled ? "on" : "off"}`)) return;
     b.disabled = true;
-    rtlCommunityPost(server, "off").then(() => { rtl.at = 0; }).catch((err) => { alert(`${server}: ${err.message}`); b.disabled = false; });
-  }
-});
-$("rtlServers").addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-rtl-power],[data-rtl-restart],[data-rtl-update]");
-  if (!b) return;
-  const server = b.dataset.server;
-  let path, body, msg;
-  if (b.dataset.rtlPower) {
-    const action = b.dataset.rtlPower;
-    const tail = action === "reboot" ? "Its dongles are back in about a minute; the VFOs reconnect by themselves."
-      : "It stays off until its power is switched off and on again. The VFOs on its dongles stop receiving.";
-    if (!confirm(`${action === "reboot" ? "RESTART" : "SHUT DOWN"} the rtl_tcp server ${server}?\n\n${tail}`)) return;
-    [path, body, msg] = ["/api/rtltcp/power", { server, action }, action === "reboot" ? "restarting…" : "shutting down…"];
-  } else if (b.dataset.rtlRestart) {
-    const serial = b.dataset.rtlRestart;
-    if (!confirm(`Restart rtl_tcp of dongle ${serial} on ${server}?\n\nIts VFO loses the signal for a few seconds and reconnects.`)) return;
-    [path, body, msg] = ["/api/rtltcp/restart", { server, serial }, `rtl_tcp of ${serial} restarted`];
-  } else {
-    if (!confirm(`Update rtltcp-manager on ${server} to ${rtl.data && rtl.data.latest_manager}?\n\n`
-      + "The service restarts: the VFOs on its dongles lose the signal for a few seconds and reconnect.")) return;
-    [path, body, msg] = ["/api/rtltcp/update", { server }, "updated, restarting…"];
-  }
-  b.disabled = true;
-  try {
-    await rtlPost(path, body);
-    $("rtlInfo").textContent = `${server}: ${msg}`;
-    rtl.at = 0;
-  } catch (err) {
-    alert(`${server}: ${err.message}`);
-  } finally {
-    b.disabled = false;
+    rtlCommunityPost(server, "station", { decoders: dec, ctl_enabled: !!c.ctl_enabled })
+      .then(() => { rtl.at = 0; }).catch((err) => { alert(`${server}: ${err.message}`); b.disabled = false; });
+  } else if (b.dataset.rtlComm === "off" || b.dataset.rtlComm === "on") {
+    b.disabled = true;
+    rtlCommunityPost(server, b.dataset.rtlComm).then(() => { rtl.at = 0; }).catch((err) => { alert(`${server}: ${err.message}`); b.disabled = false; });
   }
 });
 
@@ -22472,7 +23354,7 @@ setInterval(() => clockLoad(false), 600000);
 const SRCS_NAMES = "ABCDEFGH";
 const SRCS_TYPE = { rtl: "RTL-SDR", rtltcp: "rtl_tcp", lime: "LimeSDR", airspy: "Airspy", spyserver: "SpyServer" };
 const SRCS_NET = ["rtltcp", "spyserver"];
-var srcs = { devs: [], cur: [], slots: [], base: "", max: 4, picked: "", pickedFrom: "pool", found: "", serversEdited: false,
+var srcs = { devs: [], cur: [], slots: [], base: "", max: 4, picked: "", pickedFrom: "pool", found: "", serversEdited: false, servers: [],
   known: new Set(), busy: false, loaded: false };
 
 const srcsKey = (d) => d.driver + "|" + d.serial;
@@ -22506,7 +23388,7 @@ function srcsStart() {
 
 async function srcsLoad(keep) {
   $("srcsPool").innerHTML = '<span class="srcs-spin"></span> <span class="muted">looking for the sources…</span>';
-  const q = srcs.serversEdited ? "?servers=" + encodeURIComponent($("srcsServers").value) : "";
+  const q = srcs.serversEdited ? "?servers=" + encodeURIComponent(srcs.servers.join(", ")) : "";
   let j;
   try { j = await srcsApi("/api/sources" + q); } catch (e) {
     $("srcsPool").innerHTML = "";
@@ -22518,7 +23400,7 @@ async function srcsLoad(keep) {
   srcs.max = j.max_vfos || 4;
   srcs.cur = j.current || [];
   srcs.cal = j.cal || {};
-  if (!srcs.serversEdited || q) $("srcsServers").value = (j.servers || []).join(", ");
+  if (!srcs.serversEdited || q) srcs.servers = (j.servers || []).slice();
   srcs.known = new Set(j.saved_servers || []);
   const warn = (j.server_errors || []).map(escHtml);
   if (!srcs.devs.length) warn.push("No source found. Check the USB connection and the driver (RTL-SDR and Airspy: WinUSB with Zadig, LimeSDR: FTDI D3XX; see DRIVERS.txt), or add a network server.");
@@ -22559,21 +23441,80 @@ function srcsChip(k, where) {
   }
   // as in the former SDR setup: the USB name and index; and the tuner and the VFO that has it open now
   const usb = net ? escHtml(d.name) : `${escHtml(d.name || SRCS_TYPE[d.driver])}${d.index != null ? " · #" + d.index : ""}`;
+  const st = srcsState(d);
   const more = [d.tuner ? `tuner <i>${escHtml(d.tuner)}</i>` : "", d.busy ? `<em>in use by VFO ${escHtml(d.busy)}</em>` : ""].filter(Boolean).join(" · ");
-  return `<div class="srcs-chip ${net ? "net" : ""} ${srcs.picked === k ? "picked" : ""} ${srcs.found === k ? "found" : ""}" draggable="true"
-      data-key="${escHtml(k)}" data-from="${where}" title="Drag onto a VFO (or click it, then click a VFO)">
-    <b><i class="srcs-tag ${d.driver}">${SRCS_TYPE[d.driver] || d.driver}</i>${net ? " network" : " USB"}</b>
+  return `<div class="srcs-chip ${net ? "net st-" + st : ""} ${srcs.picked === k ? "picked" : ""} ${srcs.found === k ? "found" : ""}" draggable="true"
+      data-key="${escHtml(k)}" data-from="${where}" title="${SRCS_ST_TIP[st] || ""}Drag onto a VFO (or click it, then click a VFO)${net ? ". Double-click: show it in REMOTE DONGLES" : ""}">
+    <b>${net ? `<i class="srcs-dot ${st}"></i>` : ""}<i class="srcs-tag ${d.driver}" title="${net ? "network source" : "USB"}">${SRCS_TYPE[d.driver] || d.driver}</i>${net ? "" : " USB"}${
+      st === "stop" ? ' <i class="srcs-st err">STOPPED</i>' : st === "off" ? ` <i class="srcs-st err" title="${escHtml(d.error || "")}">OFFLINE</i>` : ""}${d.found
+      ? ' <i class="srcs-st off" title="FOUND IN LAN (rtltcp-manager broadcast or SCAN LAN in REMOTE DONGLES); its server is not saved in the server list. A VFO that gets this dongle keeps its address.">LAN</i>' : ""}</b>
     ${d.owner || d.country
       ? `<span class="ser" title="${escHtml(d.serial)}${d.antenna ? `\n${escHtml(d.antenna)}` : ""}">${srcsDirFlag(d)} ${escHtml(d.owner || "?")}${d.country ? ` · ${escHtml(d.country)}` : ""}</span>`
       : `<span class="ser">${escHtml(d.serial) || "(no serial)"}</span>`}
-    <span class="sub" title="${escHtml(d.name)}">${usb}</span>${more ? `<span class="sub">${more}</span>` : ""}
-    ${where !== "pool" ? `<span class="x" data-x="${where}" title="Back to the sources">✕</span>`
-      : d.driver === "spyserver" ? `<span class="x" data-drop-server="${escHtml(d.serial)}" title="Remove this SpyServer from the list (no connection to it)">✕</span>` : ""}</div>`;
+    <span class="sub" title="${escHtml(d.name)}">${usb}</span>${more ? `<span class="sub">${more}</span>` : ""}${d.profile
+      ? `<span class="sub srcs-prof" title="${escHtml(rtlProfTip(d.profile, true))}">${escHtml(rtlProfShort(d.profile))}</span>` : ""}
+    <span class="srcs-acts">${where !== "pool" ? `<span class="x key small srcs-ic" data-x="${where}" title="Back to the sources">✕</span>`
+      : net && !d.found && !d.busy && !d.offline ? `<span class="x key small srcs-ic" data-drop-server="${escHtml(d.driver === "spyserver" || !d.serial.includes("@") ? d.serial : d.serial.split("@")[1])}" title="Remove this server from the list of network servers (saved with APPLY)">✕</span>` : ""}${srcsActs(d, st)}</span></div>`;
+}
+
+// state of a network source: run (normal, green dot), stop (its server stopped on the rtltcp-manager: grey dashed,
+// STOPPED), off (its saved server does not answer: grey, OFFLINE); icons START / STOP / switch type on the right
+const SRCS_ST_TIP = { run: "", stop: "The rtl_tcp of this dongle is stopped on the server (STOP in REMOTE DONGLES); it is free for other programs on the server. APPLY starts it first.\n",
+  off: "The server of this dongle does not answer (switched off or not reachable); the dongle is known from the VFO settings.\n" };
+const srcsState = (d) => d.offline ? "off" : d.stopped ? "stop" : "run";
+const SRCS_IC = {
+  start: '<svg viewBox="0 0 10 10"><path d="M2.5 1.5 8.5 5 2.5 8.5Z"/></svg>',
+  stop: '<svg viewBox="0 0 10 10"><rect x="2" y="2" width="6" height="6"/></svg>',
+  switch: '<svg viewBox="0 0 10 10"><path d="M1 3h6.5M5.5 1 7.5 3 5.5 5M9 7H2.5M4.5 5 2.5 7 4.5 9" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
+};
+function srcsActs(d, st) {
+  if (!d.manager || st === "off" || !String(d.serial).includes("@")) return "";
+  const ser = escHtml(d.serial), to = d.driver === "spyserver" ? "rtl_tcp" : "spyserver";
+  return (st === "stop"
+    ? `<button class="key small srcs-ic" data-act="start" data-ser="${ser}" title="START: serve this dongle again on its server">${SRCS_IC.start}</button>`
+    : `<button class="key small srcs-ic" data-act="stop" data-ser="${ser}" data-busy="${escHtml(d.busy || "")}" title="STOP: stop serving this dongle on its server (free for other programs there)">${SRCS_IC.stop}</button>`)
+    + (to === "spyserver" && d.spy_ok === false     // manager 1.9 says no spyserver on that server
+      ? `<button class="key small srcs-ic" data-act="switch" disabled title="spyserver is not installed on this server">${SRCS_IC.switch}</button>`
+      : `<button class="key small srcs-ic" data-act="switch" data-to="${to}" data-ser="${ser}" title="Serve this dongle by ${to === "spyserver" ? "SPY Server" : "rtl_tcp"} (→ ${to.toUpperCase()})">${SRCS_IC.switch}</button>`);
+}
+async function srcsAct(b) {
+  const [ser, host] = b.dataset.ser.split("@");
+  const act = b.dataset.act, to = b.dataset.to;
+  if (act === "stop" && !confirm(`Stop serving dongle ${ser} on ${host}?\n\n`
+    + (b.dataset.busy ? `VFO ${b.dataset.busy} uses it: it loses the signal and waits until you press START` : "It stays free for other programs on the server until START")
+    + " (the dongle stays stopped also after a reboot).")) return;
+  if (act === "switch" && !confirm(`Serve dongle ${ser} on ${host} by ${to === "spyserver" ? "SPY Server" : "rtl_tcp"}?\n\n`
+    + "Its VFO loses the signal for a few seconds and reconnects with the other protocol."
+    + (to === "spyserver" ? " SPY Server gives only the dongle's rate and its halves (e.g. 2.048 and 1.024 MS/s); "
+      + "no bias-tee, no RTL AGC, VDL2 / DAB / ISM need rtl_tcp." : ""))) return;
+  b.disabled = true;
+  let msg, cls = "";
+  try {
+    await srcsApi("/api/sources/dongle", { serial: b.dataset.ser, action: act, to });
+    // the manager acts at its next scan (every 3 s): wait (max 10 s) until it reports the new state, then read the pool
+    const done = (s) => act === "start" ? s.running : act === "stop" ? s.stopped : s.server === to;
+    let ok = false;
+    for (let i = 0; i < 20 && !ok; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      try { ok = done(await srcsApi("/api/sources/dongle?serial=" + encodeURIComponent(b.dataset.ser))); } catch (e) { /* next try */ }
+    }
+    const what = act === "switch" ? "now served by " + to : act === "stop" ? "stopped" : "started";
+    msg = `${escHtml(ser)} on ${escHtml(host)}: ${ok ? what : what + " (asked; the server has not confirmed it within 10 s)"}`;
+    if (!ok) cls = "warn";
+  } catch (err) {
+    msg = `${escHtml(ser)} on ${escHtml(host)}: ${escHtml(err.message)}`;
+    cls = "err";
+  }
+  await srcsLoad(true);
+  if (!$("srcsMsg").textContent) srcsBox("srcsMsg", cls, msg);       // the server warnings of the reload stay first
+  else $("srcsMsg").insertAdjacentHTML("beforeend", `<div class="srcs-msg ${cls}">${msg}</div>`);
 }
 
 function srcsDraw() {
   const used = srcs.slots.map((s) => s.dev).filter(srcsIsDev);
-  const free = srcs.devs.filter((d) => !used.includes(srcsKey(d)));
+  const order = { run: 0, stop: 1, off: 2 };
+  const free = srcs.devs.filter((d) => !used.includes(srcsKey(d)))
+    .sort((a, b) => order[srcsState(a)] - order[srcsState(b)]);
   $("srcsPool").innerHTML = free.length ? free.map((d) => srcsChip(srcsKey(d), "pool")).join("")
     : `<span class="muted">${srcs.devs.length ? "All sources are on a VFO. Drag one back here to take it off." : "No source."}</span>`;
   const base = JSON.parse(srcs.base || "[]");
@@ -22613,7 +23554,8 @@ function srcsDraw() {
   $("srcsApply").disabled = srcs.busy || !dirty;
   $("srcsRevert").disabled = srcs.busy || !dirty;
   const run = srcs.cur.filter((v) => v.running).length;
-  $("srcsInfo").textContent = `${srcs.cur.length} VFO · ${run} running · ${srcs.devs.length} sources found`;
+  $("srcsInfo").textContent = `${srcs.cur.length} VFO · ${run} running · ${srcs.devs.length} sources found` + (srcs.scanTxt ? ` · ${srcs.scanTxt}` : "");
+  $("srcsInfo").title = $("srcsInfo").textContent;
 }
 
 // ---- moving the sources
@@ -22624,6 +23566,12 @@ function srcsRelease(i) {                     // the source of slot i goes back;
 // the ppm / upconverter of a source go with it: from the VFO it comes from, else as it was last used (dongle_cal.json)
 const srcsCalOf = (s) => ({ ppm: s.ppm, up: s.up, lo: s.lo });
 function srcsCal(k) {
+  // a dongle profile on its rtltcp-manager (1.8+) first: a new source starts from it (sample rate and antenna: APPLY)
+  const p = (srcs.devs.find((x) => srcsKey(x) === k) || {}).profile;
+  if (p) {
+    const up = p.upconv && p.upconv !== "off" && p.lo_offset_hz > 0;
+    return { ppm: p.ppm || 0, up, lo: up ? String(+(p.lo_offset_hz / 1e6).toFixed(6)) : "100" };
+  }
   const c = (srcs.cal || {})[k];
   if (!c) return { ppm: 0, up: false, lo: "100" };
   const up = c.lo_mhz != null;
@@ -22674,12 +23622,13 @@ function srcsPlace(k, to, from) {
     srcsPlace(m.key, +z.dataset.drop, m.from);
   });
   panel.addEventListener("click", async (e) => {
+    const ic = e.target.closest(".srcs-chip button.srcs-ic");
+    if (ic) { e.stopPropagation(); srcsAct(ic); return; }
     const drop = e.target.closest(".srcs-chip .x[data-drop-server]");
     if (drop) {
-      // a SpyServer not on a VFO: out of the servers list, so it is not connected again
+      // a network server not on a VFO: out of the servers list, so it is not connected again (saved with APPLY)
       const hp = drop.dataset.dropServer;
-      $("srcsServers").value = $("srcsServers").value.split(/[,;\s]+/).filter(Boolean)
-        .filter((a) => a.replace(/^[a-z]+:\/\//i, "") !== hp).join(", ");
+      srcs.servers = srcs.servers.filter((a) => a.replace(/^[a-z_]+:\/\//i, "") !== hp);
       srcs.serversEdited = true;
       srcsBox("srcsMsg", "", "");
       srcsLoad(true);
@@ -22688,7 +23637,21 @@ function srcsPlace(k, to, from) {
     const x = e.target.closest(".srcs-chip .x, .srcs-shared .x");
     if (x) { srcsRelease(+x.dataset.x); srcsDraw(); return; }
     const c = e.target.closest(".srcs-chip[draggable]");
-    if (c) { srcs.picked = srcs.picked === c.dataset.key ? "" : c.dataset.key; srcs.pickedFrom = c.dataset.from; srcsDraw(); return; }
+    if (c) {
+      // a double-click on a network block (two clicks on it within 400 ms; the block is drawn again after the first,
+      // so the browser's dblclick does not come): the pick goes back to what it was, REMOTE DONGLES shows the dongle
+      const k = c.dataset.key, last = srcs.lastClick, now = Date.now();
+      if (c.classList.contains("net") && last && last.k === k && now - last.t < 400) {
+        srcs.lastClick = null;
+        srcs.picked = last.picked; srcs.pickedFrom = last.from;
+        window.getSelection()?.removeAllRanges();
+        srcsDraw();
+        srcsShowRemote(k);
+        return;
+      }
+      srcs.lastClick = { k, t: now, picked: srcs.picked, from: srcs.pickedFrom };
+      srcs.picked = srcs.picked === k ? "" : k; srcs.pickedFrom = c.dataset.from; srcsDraw(); return;
+    }
     const d = e.target.closest(".srcs-drop");
     if (d && srcs.picked) { srcsPlace(srcs.picked, +d.dataset.drop, srcs.pickedFrom); return; }
     const b = e.target.closest("[data-ident]");
@@ -22739,11 +23702,54 @@ async function srcsIdentify(i, b) {
 
 // network servers: the server tells the kind by its protocol (rtltcp.server_kind) and returns the list with sdr:// at the
 // SpyServers; a host alone = rtltcp-manager
-function srcsNetKindApply() {}
-$("srcsServers").addEventListener("input", () => { srcs.serversEdited = true; });
-$("srcsServers").addEventListener("keydown", (e) => { if (e.key === "Enter") { srcsNetKindApply(); srcsLoad(true); } });
-$("srcsFind").onclick = () => { srcs.serversEdited = true; srcsNetKindApply(); srcsLoad(true); };
-$("srcsRefresh").onclick = () => srcsLoad(true);
+// + SERVER: one address into the list (servers found in the LAN need none); saved with APPLY like a DIRECTORY pick
+function srcsAddClose() { $("srcsAdd").hidden = true; $("srcsAddKey").classList.remove("on"); }
+$("srcsAddKey").onclick = () => {
+  const open = $("srcsAdd").hidden;
+  if (!open) { srcsAddClose(); return; }
+  $("srcsAdd").hidden = false;
+  $("srcsAddKey").classList.add("on");
+  $("srcsAddAddr").value = "";
+  $("srcsAddAddr").focus();
+};
+function srcsAddGo() {
+  const adds = $("srcsAddAddr").value.split(/[,;\s]+/).filter(Boolean);
+  if (!adds.length) return;
+  for (const a of adds) if (!srcs.servers.includes(a)) srcs.servers.push(a);
+  srcs.serversEdited = true;
+  srcsAddClose();
+  srcsBox("srcsMsg", "", "");
+  srcsLoad(true);
+}
+$("srcsAddGo").onclick = srcsAddGo;
+$("srcsAddCancel").onclick = srcsAddClose;
+$("srcsAddAddr").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") srcsAddGo();
+  else if (e.key === "Escape") { e.stopPropagation(); srcsAddClose(); }
+});
+// ⟳: the dialog of SCAN LAN with the saved servers on top; SCAN = USB again (always), the ticked servers, a scan of the
+// ticked networks (in the launcher, /api/sources/scan), then the pool is read again
+$("srcsRefresh").onclick = () => rtlScanOpen({
+  url: "/api/sources/networks", servers: srcs.servers.slice(),
+  go: async (nets, serversOff) => {
+    let sc;
+    try { sc = (await srcsApi("/api/sources/scan", { nets, servers_off: serversOff })).scan || {}; } catch (e) {
+      srcsBox("srcsMsg", "err", escHtml(e.message || "the launcher does not answer"));
+      return;
+    }
+    if (nets.length) {
+      $("srcsInfo").textContent = `scanning the LAN ${nets.join(", ")} …`;
+      $("srcsInfo").title = $("srcsInfo").textContent;
+      $("srcsPool").innerHTML = `<span class="srcs-spin"></span> <span class="muted">scanning ${nets.length} network${nets.length > 1 ? "s" : ""} for rtl_tcp servers (about 15 s each)…</span>`;
+      for (let i = 0; i < 600 && sc.running; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        try { sc = (await srcsApi("/api/sources/scan")).scan || {}; } catch (e) { break; }
+      }
+      srcs.scanTxt = sc.at ? `LAN scan: ${sc.count} server${sc.count === 1 ? "" : "s"} in ${sc.took} s` + (sc.error ? ` (${sc.error})` : "") : "";
+    }
+    srcsLoad(true);
+  },
+});
 $("srcsRevert").onclick = () => {
   srcs.serversEdited = false;
   srcsBox("srcsSaveMsg", "", "");
@@ -22772,7 +23778,7 @@ $("srcsApply").onclick = async () => {
   srcsDraw();
   srcsBox("srcsSaveMsg", "info", '<span class="srcs-spin"></span> applying…');
   try {
-    const j = await srcsApi("/api/sources/apply", { vfos: list, servers: $("srcsServers").value });
+    const j = await srcsApi("/api/sources/apply", { vfos: list, servers: srcs.servers.join(", ") });
     srcs.serversEdited = false;
     srcsBox("srcsSaveMsg", "ok", (j.restart.length ? `Restarting VFO ${j.restart.join(", ")}` : "Nothing to restart")
       + (j.kept.length ? ` · VFO ${j.kept.join(", ")} kept running` : "")
@@ -22949,7 +23955,7 @@ function srcsDirRender() {
   const q = $("srcsDirQ").value.trim().toLowerCase(), dev = $("srcsDirDev").value, cc = $("srcsDirCc").value;
   const band = $("srcsDirBand").value.split("-").map(Number);
   const free = $("srcsDirFree").checked, ctl = $("srcsDirCtl").checked;
-  const mine = new Set($("srcsServers").value.split(/[,;\s]+/).filter(Boolean));
+  const mine = new Set(srcs.servers);
   const all = list.filter((s) => s.online
       && (!dev || s.device === dev)
       && (!cc || s.cc === cc)
@@ -23046,11 +24052,11 @@ function srcsDirPick(addr) {
   // only one SpyServer from the directory at a time: the others go out of the list (no more connections to them),
   // except those a VFO uses now; rtl_tcp servers stay
   const used = srcsSpyInUse();
-  const now = $("srcsServers").value.split(/[,;\s]+/).filter(Boolean)
+  const now = srcs.servers.slice()
     .filter((a) => !srcsIsSpyAddr(a) || used.has(a.replace(/^[a-z]+:\/\//i, "")));
   if (!now.includes(tr.dataset.addr)) now.push(tr.dataset.addr);
   srcsBox("srcsMsg", "", "");
-  $("srcsServers").value = now.join(", ");
+  srcs.servers = now;
   srcs.serversEdited = true;
   srcsLoad(true);
   srcsDirRender();

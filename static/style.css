@@ -3681,7 +3681,7 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
 
 /* ===== SETTINGS › RADIMCOM: the whole receiver as a scheme (like the AGC+ diagram), one lane per VFO ===== */
 .set-panel.sdg-panel { display: block; }
-/* SETTINGS > RTL_TCP SERVER: one card per server, under each other, the whole width */
+/* SETTINGS > REMOTE DONGLES: one card per server, under each other, the whole width */
 .set-panel.rtl-panel { display: block; }
 .rtl-servers { display: flex; flex-direction: column; gap: 12px; }
 .rtl-card { border: 1px solid var(--line2); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -4552,6 +4552,7 @@ body.map-only #comStatus, #comPane:fullscreen #comStatus { display: flex; }
 .map-opts.open .map-opts-head > a.map-opts-btn { flex: 1; justify-content: flex-start; padding: 0 10px 0 8px; }
 /* settings: line and order of the label / list items */
 .map-opts-lbl td select { padding: 0 1px; }
+.map-opts-t td select { max-width: 86px; }   /* four columns (Selected, Local, Remote decoders, Sharing) fit the window */
 /* the lists: an object = one or two lines, the objects shaded in turn */
 .com-lt tbody.com-ml { cursor: pointer; box-shadow: inset 3px 0 0 var(--sc); }
 .com-lt tbody.com-ml:hover { background: rgba(255, 255, 255, .09); }
@@ -4745,6 +4746,126 @@ body.map-only #comStatus, #comPane:fullscreen #comStatus { display: flex; }
 .com-find input[type=text] { width: 16em; }
 .com-find label button { width: auto; display: inline-block; padding: 1px 10px; border: 1px solid #3a4a60; border-radius: 4px; background: #18202b; }
 .com-find-err { padding: 2px 10px 4px; color: #ff6b5e; }
+/* vector maps (vectormaps.js): the section of the map settings and the tooltips */
+.vm-find { width: 140px; height: 20px; box-sizing: border-box; font: inherit; color: #dfe4ea; background: #141b26; border: 1px solid #3a4a60; border-radius: 3px; padding: 1px 4px; }
+.vm-btn { font: 11px/1 system-ui, sans-serif; color: #dfe4ea; background: #1c2533; border: 1px solid #3a4a60; border-radius: 3px; padding: 3px 8px; cursor: pointer; }
+.vm-btn:disabled { opacity: .5; cursor: default; }
+.vm-maps td.vm-stale { color: #ffb020; font-size: 11px; }
+.vm-kind { margin: 2px 0; }
+.vm-kind > summary { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.vm-kind > summary input { margin: 0; }
+.vm-cats { padding-left: 18px; }
+.vm-cat > summary { cursor: pointer; display: flex; align-items: center; gap: 6px; margin: 1px 0; }
+.vm-cat > summary input { margin: 0; }
+.vm-objs { max-height: 260px; overflow-y: auto; padding-left: 18px; margin-bottom: 3px; }
+.vm-objs, .vm-ctry { scrollbar-width: thin; scrollbar-color: #3a4a60 transparent; }
+.vm-objs::-webkit-scrollbar, .vm-ctry::-webkit-scrollbar { width: 5px; }
+.vm-objs::-webkit-scrollbar-thumb, .vm-ctry::-webkit-scrollbar-thumb { background: #3a4a60; border-radius: 3px; }
+.vm-objs label { margin: 0; overflow: hidden; text-overflow: ellipsis; }
+.vm-cats label { margin: 1px 0; }
+.vm-kind > label { padding-left: 22px; }
+.vm-sw { display: inline-block; width: 14px; height: 9px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 25%, transparent); border-radius: 2px; flex: none; }
+.vm-sw.pt { width: 20px; height: 20px; border: 0; background: none; border-radius: 3px; }
+.vm-tip .muted { color: #8fa3bd; }
+.vm-lbl { background: none; border: none; }
+.vm-lbl span { display: block; transform: translate(-50%, -50%); white-space: nowrap; text-align: center; font: 600 10px/1.15 system-ui, sans-serif; color: var(--c); text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000; }
+.vm-lbl.pt span { transform: translate(-50%, 10px); }
+.vm-lbl small { display: block; font-weight: 400; font-size: 9px; color: #cfd6df; }
+.vm-pop .leaflet-popup-content-wrapper, .vm-pop .leaflet-popup-tip { background: rgba(20, 24, 30, .92); color: #fff; }
+.vm-pop .leaflet-popup-content { margin: 8px 10px; font: 12px/1.4 system-ui, sans-serif; }
+.vm-card .muted { color: #8fa3bd; }
+.vm-card-act { margin-top: 6px; }
+.vm-sw[data-vmswatch] { cursor: pointer; }
+.vm-sw[data-vmswatch]:hover { outline: 1px solid #dfe4ea; }
+.vm-sty { position: relative; margin: 2px 0 4px 22px; padding: 4px 22px 4px 6px; border: 1px solid #2a3546; border-radius: 4px; background: rgba(20, 27, 38, .6); }
+.vm-sty-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 2px 0; }
+.vm-sty-row select { max-width: 130px; }
+.vm-sty-row > span { width: 46px; color: #8fa3bd; font-size: 11px; }
+.vm-sty-x { position: absolute; top: 2px; right: 3px; padding: 0 4px; border: none; background: none; color: #8fa3bd; font-size: 13px; line-height: 1; cursor: pointer; }
+.vm-sty-x:hover { color: #fff; }
+.vm-tabs { display: flex; gap: 2px; margin: 0 0 6px; border-bottom: 1px solid #2a3546; }
+.vm-tab { padding: 3px 10px; border: 1px solid transparent; border-bottom: none; border-radius: 4px 4px 0 0; background: none; color: #8fa3bd; font-size: 12px; cursor: pointer; margin-bottom: -1px; }
+.vm-tab:hover { color: #dfe4ea; }
+.vm-tab.on { border-color: #2a3546; background: rgba(20, 27, 38, .9); color: #fff; }
+.vm-kind > summary, .vm-cat > summary { list-style: none; }
+.vm-kind > summary::-webkit-details-marker, .vm-cat > summary::-webkit-details-marker { display: none; }
+.vm-kind > summary::before, .vm-cat > summary::before { content: "▶"; width: 16px; flex: none; font-size: 12px; line-height: 1; text-align: center; color: #8fa3bd; transition: transform .15s; }
+.vm-kind[open] > summary::before, .vm-cat[open] > summary::before { transform: rotate(90deg); }
+.vm-kind > summary:hover::before, .vm-cat > summary:hover::before { color: #fff; }
+details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
+.vm-ctry { max-height: 260px; overflow-y: auto; margin: 2px 0 4px; border: 1px solid #2a3546; border-radius: 3px; }
+.vm-ctry .vm-maps { width: 100%; }
+.vm-ctry tr th { font-weight: 400; color: #8fa3bd; }
+.vm-ctry tr.vm-have { background: rgba(108, 184, 255, .14); }
+.vm-ctry tr.vm-have th { color: #fff; font-weight: 600; box-shadow: inset 3px 0 #6cb8ff; }
+.vm-ctry .vm-cn { padding-left: 22px; }
+.vm-ctry td:last-child { text-align: right; white-space: nowrap; }
+.vm-get { padding: 0 5px; border: 1px solid transparent; border-radius: 3px; background: none; color: #6cb8ff; cursor: pointer; font-size: 12px; }
+.vm-get:hover { border-color: #3a4a60; color: #fff; }
+.vm-get:disabled { opacity: .4; cursor: default; }
+.vm-ctry th, .vm-ctry td { padding: 1px 4px; }
+.vm-get.vm-dl { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 18px; padding: 0; border: 1px solid #2f6fb0; background: #1d4f82; color: #fff; }
+.vm-get.vm-dl:hover { background: #2f6fb0; border-color: #6cb8ff; }
+.vm-ctry tr.vm-have + tr:not(.vm-have) th, .vm-ctry tr.vm-have + tr:not(.vm-have) td { border-top: 1px solid #3a4a60; }
+.vm-ctry td { white-space: nowrap; }
+.vm-srcbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 4px; }
+.vm-srcbar label { margin: 0; }
+.vm-tab.off { opacity: .55; text-decoration: line-through; }
+.vm-tabs { flex-wrap: wrap; }
+.vm-tab { white-space: nowrap; padding: 3px 7px; }
+.vm-srcbar { flex-wrap: wrap; justify-content: flex-start; }
+.vm-grp { margin-left: 2px; }
+.vm-grp > summary { font-size: 11px; }
+.vm-grp-objs { padding-left: 22px; }
+.vm-grp-objs label { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-syms { display: flex; flex-wrap: wrap; gap: 2px; flex: 1 1 0; min-width: 0; }
+.vm-symopt { display: inline-flex; margin: 0; padding: 1px; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
+.vm-symopt input { display: none; }
+.vm-symopt img { width: 22px; height: 22px; display: block; }
+.vm-symopt:hover { border-color: #3a4a60; }
+.vm-symopt.on { border-color: #6cb8ff; background: rgba(108, 184, 255, .15); }
+.vm-sty-t { border-collapse: collapse; }
+.vm-sty-t th { width: 46px; padding: 3px 4px 3px 0; color: #8fa3bd; font-size: 11px; font-weight: 400; text-align: left; vertical-align: top; padding-top: 6px; }
+.vm-sty-t td { padding: 2px 3px; vertical-align: top; }
+.vm-sty-t select { width: auto; max-width: 110px; }
+.vm-sty-act { display: flex; flex-wrap: wrap; gap: 4px; }
+.vm-sty-wd { display: flex; flex-direction: column; gap: 2px; }
+.vm-note { color: #ffd479; font-style: italic; }
+.vm-fua-on { color: #ff5a5a; }
+.vm-fua-plan { color: #ffb020; }
+.vm-note-f label { display: block; margin: 2px 0; }
+.vm-note-f input, .vm-note-f textarea { display: block; width: 260px; box-sizing: border-box; font: inherit; }
+.vm-sty-t td { white-space: nowrap; }
+.vm-sty-h td { padding: 0 3px; color: #8fa3bd; font-size: 10px; }
+.vm-sty-cp { display: flex; flex-direction: column; gap: 2px; width: 58px; }
+.vm-sty-cp input[type=color] { width: 100%; }
+.leaflet-container .leaflet-control-attribution.vm-attr { cursor: pointer; }   /* the map sources folded into a ©, a click opens them (vectormaps.js) */
+.leaflet-container .leaflet-control-attribution.vm-attr:not(.open) { font-size: 0; padding: 0 6px; background: rgba(10, 13, 18, .7); border-radius: 4px; }
+.leaflet-container .leaflet-control-attribution.vm-attr:not(.open)::before { content: "©"; font-size: 12px; line-height: 18px; color: #9fb3c8; }
+.leaflet-container .leaflet-control-attribution.vm-attr.open { max-width: min(640px, 90%); }
+
+/* Zoom levels: a bargraph of the zooms 1-18 per layer (segments like the meters of the display), ends dragged */
+.vm-zoom td { vertical-align: middle; }
+.vm-zoom th { white-space: nowrap; }
+.vm-zoom .vm-zk { padding-right: 6px; white-space: nowrap; color: #8b95a1; font-size: .9em; }
+.vm-zoom .vm-zk label { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.vm-zoom tr.vm-zr1 > * { padding-top: 5px; border-top: 1px solid #1f2834; }
+.vm-zoom tr.vm-zr2 > td { padding-bottom: 5px; }
+.vm-zbw.off .vm-zb { opacity: .35; }
+.vm-kind > summary .vm-kn { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-kz { display: flex; flex-direction: column; gap: 1px; flex: none; }
+.vm-kz .vm-zb { height: 11px; }
+.vm-kz .vm-zb i { height: 7px; }
+.vm-kz .vm-zb i.cur { height: 11px; }
+.vm-kz b { width: 30px; font: 600 10px system-ui, sans-serif; color: #8b95a1; text-align: right; }
+.vm-kz .vm-zv { min-width: 30px; font-size: 10px; }
+.vm-kzdef { flex: none; }
+.vm-zbw { display: flex; align-items: center; gap: 6px; }
+.vm-zb { --c: #6cb8ff; display: flex; align-items: flex-end; gap: 2px; height: 15px; padding: 0 1px; cursor: ew-resize; touch-action: none; user-select: none; }
+.vm-zb i { display: block; width: 5px; height: 9px; border-radius: 1px; background: #2a3442; }
+.vm-zb i.on { background: var(--c); box-shadow: 0 0 3px color-mix(in srgb, var(--c) 60%, transparent); }
+.vm-zb i.cur { height: 15px; outline: 1px solid #f2fff4; outline-offset: -1px; }
+.vm-zv { min-width: 34px; font: 700 .85em ui-monospace, Consolas, monospace; color: #8b95a1; }
 .srcs-dir-tbl td.ping { min-width: 74px; }
 .srcs-dir-tbl td.ping i { display: inline-block; height: 6px; margin-right: 5px; border-radius: 2px; vertical-align: 1px; background: currentColor; }
 .srcs-dir-tbl td.ping.good { color: var(--green); } .srcs-dir-tbl td.ping.mid { color: var(--amber); }
@@ -6268,35 +6389,93 @@ body.map-only .hl-mapbox.map-only-box { flex-direction: column; gap: 4px; }
 /* PO row (txmeter.js txpRow): the ADC row while the FT-897 transmits, the bar = PO meter, red with HIGH SWR */
 .vfo-foot.txp .vfo-lbl { color: var(--red, #ff4b3e); text-shadow: 0 0 6px rgba(255, 75, 62, .8); }
 .vfo-foot.txp .vfo-adcv { text-overflow: ellipsis; }
-/* DECODERS › CW › CW TX (experimental, static/cwtx.js): one block between the head and the station table */
-.cwtx { flex: none; gap: 4px; padding: 5px 8px; margin-bottom: 6px; }
-.cwtx > b { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
-.cwtx-exp { color: var(--amber); letter-spacing: .04em; font-weight: 600; }
-.cwtx-info { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; color: var(--text);
-  font-weight: 600; letter-spacing: 0; }
-.cwtx-info.err { color: var(--red); }
-.cwtx-row { display: flex; align-items: center; gap: 5px 6px; min-width: 0; }
-.cwtx-row > .key { flex: none; min-width: 0; padding: 3px 8px; font-size: 11px; }
-.cwtx-row > .wf-opt { flex: none; white-space: nowrap; }
-#cwTxWpm { width: 46px; }
-.cwtx-text { flex: 1 1 0; min-width: 120px; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace;
-  text-transform: uppercase; }
-.cwtx-prog { height: 18px; overflow: hidden; white-space: pre; text-overflow: ellipsis; color: var(--dim);
-  font: 600 13px/18px ui-monospace, "Cascadia Mono", Consolas, monospace; }
-.cwtx-prog .sent { color: #ffb547; }
-/* a small form dialog over the page (the form of an ADS-B receiver) */
+
+/* SETTINGS › REMOTE DONGLES › SCAN LAN dialog: one STATION-style block per network, ticked = lit */
 .rtlsd { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding-top: clamp(12px, 8vh, 72px);
+  background: rgba(0, 0, 0, .45); }
 .rtlsd[hidden] { display: none; }
 .rtlsd-box { width: 600px; max-width: 92vw; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 6px; background: #10151c;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .6); font: 12px system-ui, sans-serif; color: var(--text); box-sizing: border-box; }
+/* A tall dialog (profile, upgrade): at most as high as the stage; head and keys stay, the body scrolls (narrow bar, no horizontal one).
+   The dialogs are outside the scaled stage, so the window height (vh) counts. */
+.rtlsd-box.rtlsd-fit { display: flex; flex-direction: column; max-height: calc(100vh - clamp(12px, 8vh, 72px) - 14px); }
+.rtlsd-fit > .rtlsd-head, .rtlsd-fit > .rtlsd-keys { flex: none; }
+.rtlsd-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding-right: 4px; }
+.rtlsd-body::-webkit-scrollbar { width: 5px; }
+.rtlsd-body::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
 .rtlsd-head { margin-bottom: 8px; color: var(--orange); letter-spacing: .05em; }
+.rtlsd-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.rtlsd-list::-webkit-scrollbar { width: 5px; }
+.rtlsd-list::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
+.rtlsd-net { display: grid; grid-template-columns: auto 120px 105px minmax(0, 1fr) 64px; align-items: center; gap: 8px; cursor: pointer; }
+.rtlsd-net > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rtlsd-net .tag { justify-self: end; font: 700 9px system-ui, sans-serif; letter-spacing: .06em; padding: 0 4px; border-radius: 3px;
+  border: 1px solid var(--line2); color: var(--muted); }
+.rtlsd-net .tag.lan { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .rtlsd-keys { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+/* SDR SOURCES: the FOUND IN LAN tag of a dongle on a server found in the LAN (not in the server list) */
+.srcs-chip .rtl-tag { font: 700 9px system-ui, sans-serif; letter-spacing: .06em; padding: 0 4px; margin-left: 4px; }
+/* SDR SOURCES › + SERVER: one address field with ADD / CANCEL under the top row */
+.srcs-add { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.srcs-add[hidden] { display: none; }
+.srcs-add input { flex: 0 1 340px; min-width: 0; }
+/* the ⟳ dialog of SDR SOURCES: the saved servers above the networks */
+.rtlsd .sdg-sec { display: block; margin: 6px 0 4px; }
+.rtlsd-srvlist { max-height: 24vh; margin-bottom: 4px; }
+.rtlsd-net.rtlsd-srv { grid-template-columns: auto minmax(0, 1fr) 76px; }
+#srcsInfo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* SDR SOURCES: the state of a network source (green dot = running, STOPPED / OFFLINE grey) and its icon keys, one
+   column on the right of the block (✕, START / STOP, switch rtl_tcp <-> SpyServer) */
+/* the state LED: a small recessed window as the LED of the head keys, dark = stopped / offline, lit green = served */
+.srcs-dot { display: inline-block; width: 8px; height: 3px; margin-right: 5px; border-radius: 1px; vertical-align: 2px;
+  background: #050607; box-shadow: inset 0 1px 0 #000, 0 1px 0 rgba(255, 255, 255, .08); }
+.srcs-dot.run { background: var(--green); box-shadow: 0 0 5px color-mix(in srgb, var(--green) 70%, transparent); }
+.srcs-dot.stop { background: color-mix(in srgb, var(--red) 55%, #050607); }
+.srcs-chip.st-stop, .srcs-chip.st-off { border-color: var(--line2); background: rgba(255, 255, 255, .015); }
+.srcs-chip.st-stop .ser, .srcs-chip.st-off .ser { color: var(--muted); }
+.srcs-chip.st-off { border-style: dotted; }
+.srcs-chip .srcs-st { margin-left: 4px; }
+/* the keys of a block (✕, START / STOP, switch): small raised .key small, one column on the right */
+.srcs-chip .srcs-acts { position: absolute; top: 4px; right: 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.srcs-chip .srcs-acts .x { position: static; }
+.key.small.srcs-ic { display: grid; place-items: center; width: 16px; height: 15px; min-width: 0; padding: 0; font-size: 9px; line-height: 1; cursor: pointer; }
+.srcs-ic svg { width: 8px; height: 8px; fill: currentColor; }
+.key.small.srcs-ic[data-act="start"] { color: var(--green); }
+.key.small.srcs-ic[data-act="stop"] { color: var(--red); }
+.key.small.srcs-ic:hover { filter: brightness(1.2); }
+.key.small.srcs-ic:disabled { opacity: .4; cursor: wait; }
+.srcs-chip > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* REMOTE DONGLES: the row / card a double-click in SDR SOURCES points at flashes (as .blk-flash of SETTINGS) */
+.rtl-card.blk-flash { animation: blkFlash 2s ease-out; }
+.rtl-card tr.blk-flash td { animation: rtlRowFlash 2s ease-out; }
+@keyframes rtlRowFlash { 0%, 40% { background: color-mix(in srgb, var(--accent) 22%, transparent); } 100% { background: transparent; } }
+/* REMOTE DONGLES: the profile of a dongle (rtltcp-manager 1.8+): its cell in the table and the EDIT dialog */
+.rtl-dongles td.rtl-prof { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .rtlpf { width: 480px; }
+.rtlpf-grid { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 4px 8px; margin-bottom: 4px; }
 .rtlpf-grid > label { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rtlpf-grid > span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .rtlpf-grid input[type=number], .rtlpf-grid > span > input[type=text] { width: 86px; }
 .rtlpf-grid input.rtlpf-wide, .rtlpf-grid > input[type=text], .rtlpf-grid select { width: 100%; box-sizing: border-box; }
 .rtlpf-grid input[type=number] { justify-self: start; }
+.rtlpf-later { color: var(--dim); font-style: italic; margin: 2px 0 6px; }
 .rtlpf-msg { flex: 1; color: var(--red); align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* SDR SOURCES: the profile line of a network dongle */
+.srcs-chip .srcs-prof { color: var(--amber); }
+.srcs-pool { align-items: stretch; }       /* a block with a profile line is taller: the others in its row as tall */
+.rtlpf-one { grid-template-columns: minmax(0, 1fr); }
+.rtlpf-warn { color: var(--amber); margin: 0; font-size: 11px; line-height: 1.3; grid-column: 2; }
+.rtl-sys { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.rtl-sys-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+.rtlug .rtlug-count { margin: 2px 0 4px; }
+.rtlug-list { display: flex; flex-wrap: wrap; gap: 3px 10px; max-height: 76px; overflow-y: auto; padding: 4px 6px; margin-bottom: 6px;
+  border: 1px solid var(--border, #2c333c); border-radius: 3px; font-family: var(--mono, monospace); font-size: 11px; scrollbar-width: thin; }
+.rtlug-list::-webkit-scrollbar { width: 5px; }
+.rtlug-list::-webkit-scrollbar-thumb { background: #3a424d; border-radius: 3px; }
+.rtlug-warn { margin: 2px 0 6px; padding-left: 16px; color: var(--amber); font-size: 12px; line-height: 1.35; }
+.rtlug-est { color: var(--amber); }
+.rtlug-stop { display: flex; align-items: center; gap: 6px; text-align: left; }
+
 /* SETTINGS › ADS-B RECEIVERS: one row per receiver (fr24.js) */
 /* SETTINGS › ADS-B RECEIVERS: one STATION block per receiver, as wide as the panel, its values in one row
    (fr24.js fr24SetRender); a narrow panel puts them in two columns */
@@ -6327,3 +6506,64 @@ body.map-only .hl-mapbox.map-only-box { flex-direction: column; gap: 4px; }
 .fr24-dlg { width: 420px; }
 .fr24-rx .fr24-n { text-align: right; font-variant-numeric: tabular-nums; }
 .fr24-rx a { color: inherit; }
+
+/* REMOTE DONGLES: SERVER / DECODER in the profile, the small window of a running ADS-B decoder (app.js rtlAdsbRow) */
+.rtlpf-sec { margin: 6px 0; gap: 5px; }
+.rtlpf-sec > .rtlpf-grid { margin-bottom: 0; }
+.rtlpf-sw { gap: 14px !important; }
+.rtlpf-grid .rtlpf-sw label { color: var(--text); }
+.rtlpf-addr { font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rtlpf-grid > input:disabled, .rtlpf-grid > span input:disabled { opacity: .4; }
+.rtlpf-mode select { flex: 1 1 auto; min-width: 0; width: auto; }
+.rtlpf-mode .key { flex: none; }
+.rtlpf-start { display: flex; align-items: center; gap: 6px; margin-right: 6px; white-space: nowrap; cursor: pointer; }
+.rtl-adsb-tr > td { padding: 0 0 6px 0 !important; }
+.rtl-adsb { padding: 4px 8px; font-size: 11px; max-width: 100%; box-sizing: border-box; }
+.rtl-adsb-h { display: flex; gap: 8px; align-items: center; white-space: nowrap; min-width: 0; }
+.rtl-adsb-h b { flex: none; }
+.rtl-adsb-s { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.rtlpf-grid [hidden] { display: none; }
+.rtlpf-grid > label.rtlpf-chk { color: inherit; display: flex; align-items: center; gap: 6px; }
+.rtl-ism-t td.rtl-ism-v { overflow: hidden; text-overflow: ellipsis; }
+.rtl-adsb-views { display: inline-flex; gap: 3px; flex: none; }
+.rtl-adsb-views .key.on { color: var(--accent); }
+.rtl-adsb-l { max-height: 132px; overflow-y: auto; margin-top: 3px; scrollbar-width: thin; }
+.rtl-adsb-l::-webkit-scrollbar { width: 5px; }
+.rtl-adsb-l::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
+.rtl-adsb-l table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.rtl-adsb-l th, .rtl-adsb-l td { padding: 1px 6px 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: normal; }
+.rtl-adsb-l th { color: var(--muted); text-align: left; position: sticky; top: 0; background: var(--panel, #12161b); }
+.rtl-adsb-l .r { text-align: right; }
+.rtl-adsb-log { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* DECODERS › CW › CW TX (experimental, static/cwtx.js): one block between the head and the station table */
+.cwtx { flex: none; gap: 4px; padding: 5px 8px; margin-bottom: 6px; }
+.cwtx > b { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
+.cwtx-exp { color: var(--amber); letter-spacing: .04em; font-weight: 600; }
+.cwtx-info { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; color: var(--text);
+  font-weight: 600; letter-spacing: 0; }
+.cwtx-info.err { color: var(--red); }
+.cwtx-row { display: flex; align-items: center; gap: 5px 6px; min-width: 0; }
+.cwtx-row > .key { flex: none; min-width: 0; padding: 3px 8px; font-size: 11px; }
+.cwtx-row > .wf-opt { flex: none; white-space: nowrap; }
+#cwTxWpm { width: 46px; }
+.cwtx-text { flex: 1 1 0; min-width: 120px; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  text-transform: uppercase; }
+.cwtx-prog { height: 18px; overflow: hidden; white-space: pre; text-overflow: ellipsis; color: var(--dim);
+  font: 600 13px/18px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.cwtx-prog .sent { color: #ffb547; }
+
+.rtl-dsec { border: 1px solid var(--line2); border-radius: 6px; padding: 4px 8px; margin-top: 6px; overflow-x: auto; }
+.rtl-more { display: flex; flex-direction: column; gap: 8px; }
+.rtl-head .key.on { color: var(--accent); }
+.rtl-card { background: hsla(var(--rtl-h, 200), 60%, 50%, .07); border-left: 3px solid hsla(var(--rtl-h, 200), 60%, 55%, .55); }
+.rtl-card .rtl-dsec { background: hsla(var(--rtl-h, 200), 60%, 50%, .05); }
+
+/* GLOBAL narrow scrollbars (a third of the default width) for every panel, window and list; the more specific rules above
+   (.scroller hidden, the panes of MEMORIES / ROTOR / COMPOSITE ...) still win. Do not add a wide scrollbar anywhere. */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: #3a424d; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #56606d; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-corner { background: transparent; }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #3a424d transparent; } }
