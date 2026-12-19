@@ -92,6 +92,14 @@ Change log
 
 Ver. 1.5beta3
 (test beta, GitHub branch 1.5beta3; continues 1.5beta2)
+Changes
+- DECODERS > ISM has the look of the ISM page of the COMPOSITE DECODER (COD): blocks on top, a section for each type of
+  device with its cards side by side, each message on one line.
+- COD > ISM: a click on a device shows its charts (temperature, humidity, wind, signal, messages...) over 1 / 6 / 24 h,
+  joined from all sources.
+Fixes
+- ISM charts: a single message between two silences is drawn as a dot (it was missing).
+- ISM > TIMELINE: the interval of a device no longer runs into its bar.
 
 Ver. 1.5beta2
 (test beta, GitHub branch 1.5beta2; continues 1.5beta1)

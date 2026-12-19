@@ -19,6 +19,13 @@ and for its map), a **STATS** key, the list of objects or devices and **MESSAGES
 The same message heard by several sources is **one row**; its **Source** column lists all the sources (the sondes by
 frame, AIS by the message, ADS-B by the aircraft and the message type). The list columns can be dragged to any width.
 
+**ISM: the page of a device.** A click on a card opens its values, a table of the sources that hear it and the charts of the
+[ISM decoder](decoders/ism.md): every measured value, signal and messages over 1 / 6 / 24 h, with the common cursor and the zoom.
+The history of all sources is joined by the minute; a packet heard by two of them counts once. A VFO gives up to 24 h. For a Pi
+and the community the charts are made from their single messages, so they can be shorter. Measured with the page open: main
+thread of the browser 30.6 % of a core, 27.7 % with COD closed; the server gets one request per VFO that hears the device, when
+the page opens and after each new message of it.
+
 ## MAP
 
 The **MAP** of an ADS-B, RADIOSONDE or AIS page is the [COMPOSITE map](composite.md) with one kind of object: the same

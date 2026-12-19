@@ -4,6 +4,24 @@
 
 Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
 
+### Changes
+
+- **DECODERS › ISM has the look of the ISM page of the COMPOSITE DECODER (COD).** Blocks on top (DECODER, OVERVIEW, the
+  messages per minute of the last hour), one line with the device types, views, time range, HIDDEN and the filter, and in
+  DEVICES a section for each type with its cards side by side instead of a column per type. A message is one line, cut with …
+  (the whole text in its tooltip); ×N and ✎ stand in front of it. In a narrow panel the message table scrolls in its box.
+- **COD › ISM: charts of a device.** A click on a device shows the charts of DECODERS there too: every measured value, signal and
+  messages over 1 / 6 / 24 h, with the common cursor and the zoom. The history of all sources is joined, a packet heard by two
+  of them counts once. A VFO gives up to 24 h; for a Pi and the community the charts are made from their single messages, so they
+  can be shorter. The charts of a device of a Pi are not tested yet. Cost: with the device page open the main thread of the page
+  30.6 % of a core, 27.7 % with COD closed; on the server one small request per VFO that hears the device, when the page
+  opens and after each new message of it.
+
+### Fixes
+
+- **ISM charts: a single message between two silences was not drawn**; it is a dot now.
+- **ISM › TIMELINE: the interval of a device ran into its bar** (↻ 5.0 min).
+
 ## Ver. 1.5beta2
 
 Test beta (GitHub branch `1.5beta2`; continues 1.5beta1).

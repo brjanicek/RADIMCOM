@@ -1608,11 +1608,28 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       </div>
     </section>
 
-    <section class="card ft8 dsd ism" id="ismCard" data-dec="ism" hidden>
-      <div class="ft8-head">
-        <button id="ismKey" class="key small" data-dec-on="ism" title="ISM: 433 / 868 MHz devices such as weather sensors and remote controls (rtl_433). Sets the VFO to 2.048 MS/s and mutes its audio; turns ACARS, VDL2 and DAB off. RTL-SDR only.">ON</button>
-        <div class="bands" id="ismBands"></div>
-        <!-- the device types (chips: show / hide) right after the frequencies; the info text takes what is left (… when long) -->
+    <!-- the look of the ISM page of the COMPOSITE DECODER (cod_ism.css): blocks on top, one line of chips / views / filter, then the view -->
+    <section class="card ft8 dsd ism cod-ism" id="ismCard" data-dec="ism" hidden>
+      <div class="sdg-b k-dec"><b>DECODER</b>
+        <div class="ft8-head">
+          <button id="ismKey" class="key small" data-dec-on="ism" title="ISM: 433 / 868 MHz devices such as weather sensors and remote controls (rtl_433). Sets the VFO to 2.048 MS/s and mutes its audio; turns ACARS, VDL2 and DAB off. RTL-SDR only.">ON</button>
+          <div class="bands" id="ismBands"></div>
+          <button id="ismInfoKey" class="key small" title="Show / hide the description of the decoder">INFO</button>
+          <span id="ismInfo" class="muted"></span>
+          <label class="wf-opt log-opt" title="Write to the daily log data\logs\ism\YYYY\MM\DD\ism_YYYY-MM-DD.txt (UTC, shared by all VFOs; a repeated message once)"><input type="checkbox" data-log="ism">LOG</label>
+          <label class="wf-opt" title="RAW: also show packages of pulses no decoder of rtl_433 could read (grey rows): modulation guess, pulses, length and the demodulated bits, with a small picture of the pulses; ⧉ opens them at triq.org/pdv. Many of them are noise or unknown devices. Not written to the log."><input type="checkbox" id="ismRaw">RAW</label>
+          <button id="ismClear" class="key small" title="Clear the list, the devices and the statistics">CLR</button>
+        </div>
+      </div>
+      <p class="note" id="ismNote" hidden>Devices on 433 and 868 MHz: weather sensors, remote controls, tyre sensors and more, decoded by rtl_433.
+        The VFO runs at 2.048 MS/s and its audio is muted; RADIMCOM cuts narrow channels of 256 kHz out of it for rtl_433 (433.92, 433.42 and 434.42 MHz, or 868.30 and 868.95 MHz), which decodes about twice as many messages as the whole band at once. The buttons centre the VFO.
+        Gain stays the VFO's: a nearby sensor can overload the dongle at high gain. RTL-SDR only.
+        Names, pins and hidden devices are kept in data\ism_devices.json (all VFOs); NEW = a device never heard on this PC in the last 60 days (data\ism_known.json).</p>
+      <div class="cod-grid cod-ism-top">
+        <div class="sdg-b k-dec"><b>OVERVIEW</b><div class="cod-kv" id="ismKv"></div></div>
+        <div class="sdg-b k-dec"><b>MESSAGES PER MINUTE · LAST HOUR</b><span class="v" id="ismRateNow">0/min</span><canvas id="ismRate"></canvas></div>
+      </div>
+      <div class="ism-bar cod-ism-bar">
         <div class="ism-cats" id="ismCats"></div>
         <div class="bands" id="ismViews">
           <button class="key small on" data-view="msgs" title="All received messages, the latest activity on top">MESSAGES</button>
@@ -1620,47 +1637,33 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" data-view="tl" title="When each device sent: at 1 h a dot for each message, at 6 h / 24 h a block for each 5 minutes with messages (brighter = more)">TIMELINE</button>
           <button class="key small ism-devtab" id="ismDevTab" data-view="dev" title="The tab of one device: its values as charts over 1 h, 6 h or 24 h (a click on a card in DEVICES opens it, ✕ closes it). Drag over a chart to zoom all charts in, double click to zoom out." hidden></button>
         </div>
-        <!-- INFO and the message count after the views (1.1beta1) -->
-        <button id="ismInfoKey" class="key small" title="Show / hide the description of the decoder">INFO</button>
-        <span id="ismInfo" class="muted"></span>
         <div class="bands" id="ismRange" title="Time shown: the curves and activity on the cards (DEVICES), the timeline (TIMELINE) and the charts of a device tab" hidden>
           <button class="key small" data-h="1">1 h</button><button class="key small" data-h="6">6 h</button><button class="key small" data-h="24">24 h</button>
         </div>
-        <label class="wf-opt log-opt" title="Write to the daily log data\logs\ism\YYYY\MM\DD\ism_YYYY-MM-DD.txt (UTC, shared by all VFOs; a repeated message once)"><input type="checkbox" data-log="ism">LOG</label>
-        <label class="wf-opt" title="RAW: also show packages of pulses no decoder of rtl_433 could read (grey rows): modulation guess, pulses, length and the demodulated bits, with a small picture of the pulses; ⧉ opens them at triq.org/pdv. Many of them are noise or unknown devices. Not written to the log."><input type="checkbox" id="ismRaw">RAW</label>
         <label class="wf-opt" title="Also show the devices hidden with ⊘ on their card"><input type="checkbox" id="ismHidden">HIDDEN</label>
-        <button id="ismClear" class="key small" title="Clear the list, the devices and the statistics">CLR</button>
-      </div>
-      <div class="ism-bar">
         <input id="ismFilter" class="pkt-filter" type="search" placeholder="filter" title="Show only messages and devices containing this text (model, name, ID, values)">
-        <div class="ism-stats"><canvas id="ismRate"></canvas><span id="ismStatText"></span></div>
+        <span class="muted cod-ism-count" id="ismCount"></span>
       </div>
-      <p class="note" id="ismNote" hidden>Devices on 433 and 868 MHz: weather sensors, remote controls, tyre sensors and more, decoded by rtl_433.
-        The VFO runs at 2.048 MS/s and its audio is muted; RADIMCOM cuts narrow channels of 256 kHz out of it for rtl_433 (433.92, 433.42 and 434.42 MHz, or 868.30 and 868.95 MHz), which decodes about twice as many messages as the whole band at once. The buttons centre the VFO.
-        Gain stays the VFO's: a nearby sensor can overload the dongle at high gain. RTL-SDR only.
-        Names, pins and hidden devices are kept in data\ism_devices.json (all VFOs); NEW = a device never heard on this PC in the last 60 days (data\ism_known.json).</p>
+      <div class="cod-msgs" id="ismMsgBox"><div class="ft8-table">
+        <table class="ft8-tbl">
+          <colgroup><col class="c-utc"><col class="c-freq"><col class="c-dev"><col class="c-id"><col class="c-ch"><col class="c-level"><col></colgroup>
+          <thead><tr><th>UTC</th><th title="Frequency in MHz">Freq</th><th>Device</th><th title="Device ID sent in the message; some devices pick a new one when the battery is changed">ID</th><th title="Channel set on the device">Ch</th><th title="Signal level and signal to noise ratio; the tooltip has the modulation">RSSI / SNR</th><th>Data</th></tr></thead>
+          <tbody id="ismRows"></tbody>
+        </table>
+        <div id="ismEmpty" class="ft8-empty">No messages yet. Many sensors send only once a minute or less often.</div>
+      </div></div>
       <div class="ism-devs" id="ismDevBox" hidden>
-        <div class="ism-grid" id="ismDevGrid"></div>
+        <div class="ism-secs" id="ismDevGrid"></div>
         <div id="ismDevEmpty" class="ft8-empty">No devices yet. Many sensors send only once a minute or less often.</div>
-      </div>
-      <div class="ism-det" id="ismDetBox" hidden>
-        <div class="ism-det-top">
-          <div class="ism-det-head" id="ismDetHead"></div>
-        </div>
-        <div class="ism-det-charts" id="ismDetCharts"></div>
       </div>
       <div class="ism-tl" id="ismTlBox" hidden>
         <div class="ism-tl-axis" id="ismTlAxis"></div>
         <div id="ismTlRows"></div>
         <div id="ismTlEmpty" class="ft8-empty">No device heard in the last hour.</div>
       </div>
-      <div class="ft8-table" id="ismMsgBox">
-        <table>
-          <colgroup><col class="c-utc"><col class="c-freq"><col class="c-dev"><col class="c-id"><col class="c-ch"><col class="c-level"><col></colgroup>
-          <thead><tr><th>UTC</th><th title="Frequency in MHz">Freq</th><th>Device</th><th title="Device ID sent in the message; some devices pick a new one when the battery is changed">ID</th><th title="Channel set on the device">Ch</th><th title="Signal level and signal to noise ratio; the tooltip has the modulation">RSSI / SNR</th><th>Data</th></tr></thead>
-          <tbody id="ismRows"></tbody>
-        </table>
-        <div id="ismEmpty" class="ft8-empty">No messages yet. Many sensors send only once a minute or less often.</div>
+      <div class="ism-det" id="ismDetBox" hidden>
+        <div class="ism-det-top"><div class="ism-det-head" id="ismDetHead"></div></div>
+        <div class="ism-det-charts" id="ismDetCharts"></div>
       </div>
     </section>
 

@@ -4,13 +4,15 @@
 // with its sources listed. Views as the ISM card of DECODERS: MESSAGES (all messages of all sources, a SOURCE column), DEVICES
 // (a section per type, the cards side by side), TIMELINE, and the device page; type chips, filter, HIDDEN, 1 / 6 / 24 h, pin / name / hide (names are station-wide: data\ism_devices.json).
 // Loaded after cod.js and app.js; uses their globals ($, store, recall, vfos, vbase, satFetch, escHtml, ISM_CATS, ISM_CAT,
-// ISM_BIG, ismCat, ismCard, ismName, ismNames, ismIsPinned, ismIsHidden, ismSetName, ismAge, ismDur, ismInterval,
+// ismCat, ismCard, ismSections, ismDetHead, ismChartBox, ismChartsClear, renderIsmCharts, ismName, ismNames, ismIsPinned, ismIsHidden, ismSetName, ismAge, ismDur, ismInterval,
 // ismDistance, ismDistText, ismHm, ismRange).
 // Cost: nothing while the page is not shown. Shown: every 5 s one small request per VFO (/api/ism?devices=1: the devices
 // and names, no message rows) and every 10 s one for the remote servers (/api/rtltcp/servers, the same the REMOTE DONGLES
 // page asks); the cards are drawn again with each answer (a few hundred devices at most); a timer of 1 s for the ages.
 // The remote decoders send the last 20 devices heard, with the last values only (no curve): their cards show the
 // activity of the VFOs only where a VFO hears the device as well.
+// The device page draws the charts of DECODERS (uPlot) from the history of all sources: one request per VFO that hears the
+// device when it opens and after each new message of it, the charts drawn again then and once a minute.
 
 (() => {
   const POLL_MS = 5000, REMOTE_EVERY = 2, SAME_PKT_S = 1.5, MAX_ROWS = 500;
@@ -20,6 +22,7 @@
     catsOff: new Set(), srcOff: new Set(), hidden: false, filter: "", sel: "",
     src: new Map(),        // source id -> { id, label, kind, devs: [normalised device], on: decoder running, err }
     merged: [], tick: 0, timer: null, clock: null, box: null, busy: false, loaded: false,
+    charts: null, hist: new Map(), detJob: null, detSig: "",   // the device page: its chart box, "vfo:A|device key" -> { last, hist }
   };
   try { S.catsOff = new Set(JSON.parse(recall("codIsmCatsOff") || "[]")); } catch { /* an old value */ }
   try { S.srcOff = new Set(JSON.parse(recall("codIsmSrcOff") || "[]")); } catch { /* an old value */ }
@@ -55,12 +58,12 @@
         <thead><tr><th>UTC</th><th title="Frequency in MHz">Freq</th><th>Device</th><th title="Device ID sent in the message">ID</th><th title="Channel set on the device">Ch</th><th title="Signal level and signal to noise ratio; the tooltip has the modulation">RSSI / SNR</th><th title="The VFO or the remote decoder that heard the message">Source</th><th>Data</th></tr></thead>
         <tbody id="codIsmRows"></tbody></table>
       <div class="ft8-empty" id="codIsmMsgEmpty"></div></div></div>
-    <div class="ism-devs" id="codIsmDevBox"><div id="codIsmGrid"></div>
+    <div class="ism-devs" id="codIsmDevBox"><div class="ism-secs" id="codIsmGrid"></div>
       <div class="ft8-empty" id="codIsmEmpty"></div></div>
     <div class="ism-tl" id="codIsmTlBox" hidden><div class="ism-tl-axis" id="codIsmTlAxis"></div><div id="codIsmTlRows"></div>
       <div class="ft8-empty" id="codIsmTlEmpty"></div></div>
     <div class="ism-det" id="codIsmDetBox" hidden><div class="ism-det-top"><div class="ism-det-head" id="codIsmDetHead"></div></div>
-      <div id="codIsmDetBody"></div></div>
+      <div id="codIsmDetBody"></div><div class="ism-det-charts" id="codIsmDetCharts"></div></div>
   </div>`;
 
   // ---------- data ----------
@@ -112,7 +115,7 @@
       if (!m.model) continue;
       const key = `${m.model}|${m.dev_id}|${m.channel}`, now = x.rx;
       let d = a.devs.get(key);
-      if (!d) d = { key, model: m.model, dev_id: m.dev_id, channel: m.channel, first: now, last: 0, n: 0, fields: {}, times: [], series: [], act: [], new: false };
+      if (!d) d = { key, model: m.model, dev_id: m.dev_id, channel: m.channel, first: now, last: 0, n: 0, fields: {}, times: [], series: [], act: [], hist: [], new: false };
       a.devs.delete(key); a.devs.set(key, d);              // the most recently heard last
       if (a.devs.size > PI_DEVS_MAX) a.devs.delete(a.devs.keys().next().value);
       const repeat = now - d.last < SAME_PKT_S && m.text === d.text;       // one packet is sent several times
@@ -130,6 +133,10 @@
         else d.series.push([t, ...vals]);
         while (now - d.series[0][0] > 86400) d.series.shift();
       }
+      // the charts of the device page: the latest numbers of each minute and its message count, as ism.py keeps them
+      const min = Math.floor(now / 60) * 60, h = d.hist, n0 = h.length && h[h.length - 1][0] === min ? h.pop()[1] : 0;
+      h.push([min, n0 + 1, m.rssi ?? null, m.snr ?? null, Object.fromEntries(Object.entries(m.fields).filter(([, v]) => typeof v === "number"))]);
+      while (now - h[0][0] > 86400) h.shift();
       if (d.act.length && d.act[d.act.length - 1][0] === t) d.act[d.act.length - 1][1]++;
       else d.act.push([t, 1]);
       while (now - d.act[0][0] > 86400) d.act.shift();
@@ -301,10 +308,7 @@
 
   function renderDevs() {
     const l = list(), box = $q("codIsmGrid");
-    // a section for each type of device (title, count), its cards side by side in a wrapping grid
-    const secs = ISM_CATS.map(([k, icon, label]) => [k, icon, label, l.filter((x) => x.cat === k)]).filter((c) => c[3].length);
-    box.innerHTML = secs.map(([k, icon, label, xs]) => `<section class="cod-sec cat-${k}"><div class="ism-col-h">${icon} ${esc(label)} <b>${xs.length}</b></div>` +
-      `<div class="cod-sec-grid">${xs.map((x) => card(x.d)).join("")}</div></section>`).join("");
+    box.innerHTML = ismSections(l, card);
     const e = $q("codIsmEmpty");
     e.hidden = l.length > 0;
     e.textContent = S.merged.length ? "No device passes the filter." : S.src.size ? "No devices yet. Many sensors send only once a minute or less often." : "Waiting for the sources…";
@@ -366,36 +370,64 @@
     $q("codIsmTlEmpty").textContent = `No device heard in the last ${ismRange === 1 ? "hour" : ismRange + " hours"}.`;
   }
 
-  /** The page of one device: its values, and a row for each source that hears it. */
+  /** The page of one device: its values, a row for each source that hears it, and the charts of the device tab of DECODERS. */
   function renderDet() {
     const d = S.merged.find((x) => x.key === S.sel);
     if (!d) { setView("devs"); return; }
-    const cat = catOf(d), name = ismName(d.key, d.model), f = d.fields || {}, num = (v, n) => (typeof v === "number" ? v.toFixed(n) : esc(v));
-    const big = ISM_BIG.filter(([k]) => f[k] != null).map(([k, u, dec, cls]) => `<span class="v ${cls}">${num(f[k], dec)}<u>${u}</u></span>`).join("");
-    const pin = ismIsPinned(d.key), hid = ismIsHidden(d.key), iv = ismInterval(d.times), dist = ismDistance(d.snr, d.freq_hz);
-    $q("codIsmDetHead").innerHTML = `<div class="ism-det-id cat-${cat}"><span class="ism-det-ico">${ISM_CAT[cat].icon}</span>` +
-      `<div><b>${esc(name)}</b><small>${esc([d.model !== name ? d.model : "", d.dev_id && `ID ${d.dev_id}`, d.channel && `ch ${d.channel}`].filter(Boolean).join(" · "))}</small></div>` +
-      `<button class="ism-act${pin ? " on" : ""}" data-act="pin" title="${pin ? "Unpin" : "Pin on top"}">${pin ? "★" : "☆"}</button>` +
-      `<button class="ism-act" data-act="name" title="Give it a name (all VFOs)">✎</button>` +
-      `<button class="ism-act${hid ? " on" : ""}" data-act="hide" title="${hid ? "Show it again" : "Hide it"}">⊘</button></div>` +
-      (big ? `<div class="ism-big">${big}</div>` : "") +
-      `<dl class="ism-det-info"><dt>Last</dt><dd>${ismAge(d.last)}</dd><dt>First heard</dt><dd>${ismAge(d.first)}</dd>` +
-      `<dt>Messages</dt><dd>${d.n}</dd>${iv ? `<dt>Sends every</dt><dd>${ismDur(iv)}</dd>` : ""}` +
-      `<dt>Frequency</dt><dd>${fmtMHz(d.freq_hz, 3)} MHz</dd>${d.snr != null ? `<dt>Best SNR</dt><dd>${Number(d.snr).toFixed(1)} dB</dd>` : ""}` +
-      `${dist == null ? "" : `<dt>Distance</dt><dd>≈${ismDistText(dist)}</dd>`}</dl>`;
+    const cat = catOf(d);
+    $q("codIsmDetHead").innerHTML = ismDetHead(d.key, d);
     const rows = d.parts.map((p) => `<tr><td title="${esc(p.s.label)}"><span class="cod-src ${p.s.kind}">${esc(p.s.short)}</span> ${esc(p.s.label)}</td><td class="r">${ismAge(p.d.last)}</td><td class="r">${p.d.n}</td>` +
       `<td class="r">${p.d.rssi != null ? Number(p.d.rssi).toFixed(1) : "–"}</td><td class="r">${p.d.snr != null ? Number(p.d.snr).toFixed(1) : "–"}</td><td class="r">${ismAge(p.d.first)}</td></tr>`).join("");
-    const vals = Object.entries(f).map(([k, v]) => `<tr><td>${esc(k)}</td><td title="${esc(v)}">${esc(typeof v === "number" ? +v.toFixed(3) : v)}</td></tr>`).join("");
-    $q("codIsmDetBody").innerHTML = `<div class="cod-det-cols"><div class="sdg-b k-dec"><b>SOURCES · ${d.parts.length}</b><table class="cod-st"><thead><tr><th>Source</th><th class="r">Last</th><th class="r">Msgs</th><th class="r" title="dBFS">RSSI</th><th class="r" title="dB">SNR</th><th class="r">First</th></tr></thead><tbody>${rows}</tbody></table></div>` +
-      `<div class="sdg-b k-dec"><b>LAST VALUES · ${esc(d.parts[0].s.label)}</b><table class="cod-st cod-vals"><tbody>${vals || '<tr><td class="muted">no values</td></tr>'}</tbody></table></div></div>` +
-      (d.series.length ? `<div class="sdg-b k-dec cod-det-spark"><b>TEMPERATURE / HUMIDITY</b><div class="ism-spark-box">${ismSpark(d.series)}</div></div>` : "");
+    $q("codIsmDetBody").innerHTML = `<div class="sdg-b k-dec cod-det-srcs"><b>SOURCES · ${d.parts.length}</b><table class="cod-st"><thead><tr><th>Source</th><th class="r">Last</th><th class="r">Msgs</th><th class="r" title="dBFS">RSSI</th><th class="r" title="dB">SNR</th><th class="r">First</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     const t = $q("codIsmDevTab");
     t.hidden = false;
-    t.innerHTML = `${ISM_CAT[cat].icon} ${esc(name)} <span class="ism-tab-x" title="Close">✕</span>`;
+    t.innerHTML = `${ISM_CAT[cat].icon} ${esc(ismName(d.key, d.model))} <span class="ism-tab-x" title="Close">✕</span>`;
+    detCharts(d, cat);
+  }
+
+  /** The charts of the open device from the history of all its sources. A VFO is asked for it (/api/ism?dev=) when the page
+   *  opens and after a new message of the device only; a remote decoder and the community have it from their messages. */
+  async function detCharts(d, cat) {
+    const job = S.detJob = {};
+    const got = await Promise.all(d.parts.map(async ({ s, d: p }) => {
+      if (s.kind !== "vfo" || !s.id.startsWith("vfo:")) return p.hist || [];
+      const id = `${s.id}|${p.key}`, was = S.hist.get(id);
+      if (was && was.last === p.last) return was.hist;
+      const v = vfos.find((x) => "vfo:" + x.name === s.id);
+      try {
+        const r = await satFetch(`/api/ism?dev=${encodeURIComponent(p.key)}`, undefined, v ? v.base : vbase);
+        S.hist.set(id, { last: p.last, hist: r.hist || [] });
+      } catch { /* the VFO is gone: what it had before */ }
+      return (S.hist.get(id) || { hist: [] }).hist;
+    }));
+    if (job !== S.detJob || S.view !== "dev" || S.sel !== d.key) return;       // closed, another device or a newer poll
+    // the same minute from more sources is one point: one packet heard by two of them counts once, the strongest signal
+    const min = new Map(), most = (a, b) => (a == null ? b : b == null ? a : Math.max(a, b));
+    d.parts.forEach(({ s }, i) => {
+      for (const [t, n, rssi, snr, f] of got[i]) {
+        if (s.id === "cm" && (min.has(t) || min.has(t - 60) || min.has(t + 60)) && d.parts.length > 1) continue;   // heard here too
+        const o = min.get(t);
+        min.set(t, o ? [t, Math.max(o[1], n), most(o[2], rssi), most(o[3], snr), { ...f, ...o[4] }] : [t, n, rssi, snr, f]);
+      }
+    });
+    const hist = [...min.values()].sort((a, b) => a[0] - b[0]);
+    const sig = `${d.key}|${ismRange}|${cat}|${hist.length}|${d.parts.map((p) => p.d.last).join()}|${Math.floor(Date.now() / 60000)}`;
+    if (sig === S.detSig) return;                                             // nothing new: nothing is drawn
+    S.detSig = sig;
+    if (!hist.length) ismChartsClear(S.charts, '<div class="ft8-empty">No history yet: a remote decoder sends only the last values, the charts are made from its messages (MQTT).</div>');
+    else renderIsmCharts(S.charts, { key: d.key, hist }, ismInterval(d.times), cat);
+  }
+  /** The device page is left: its charts and history go. */
+  function detClear() {
+    S.detJob = null;
+    S.detSig = "";
+    S.hist.clear();
+    ismChartsClear(S.charts);
   }
 
   function setView(v) {
     if (v === "dev" && !S.sel) v = "devs";
+    detClear();
     S.view = v;
     if (v !== "dev") { S.sel = ""; $q("codIsmDevTab").hidden = true; store("codIsmView", v); }
     for (const b of $q("codIsmViews").children) b.classList.toggle("on", b.dataset.view === S.view);
@@ -439,6 +471,7 @@
       merge(); render();
     });
     $q("codIsmSrcSlot").append(S.block);
+    S.charts = ismChartBox($q("codIsmDetCharts"));
     $q("codIsmCats").addEventListener("click", (e) => {
       const b = e.target.closest("[data-cat]");
       if (!b) return;

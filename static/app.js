@@ -9666,11 +9666,12 @@ function ismRow(tr, m) {
     `<span class="ism-ico">${ISM_CAT[cat].icon}</span>${escHtml(name)}${name !== m.model ? ` <small>${escHtml(m.model)}</small>` : ""}</td>` +
     `<td class="id" title="${escHtml(m.dev_id)}">${escHtml(m.dev_id || "-")}</td><td>${escHtml(m.channel || "-")}</td>` +
     `<td title="${escHtml(m.mod)}">${ismBars(m.snr)} ${level}</td>` +
-    `<td class="data" title="${escHtml(m.raw ? `Not decoded${m.flex ? ` · rtl_433 flex decoder: ${m.flex}` : ""}` : m.mic ? `Check: ${m.mic}` : "")}">` +
-    `${m.mic ? `<span class="ism-mic" title="Message check passed: ${escHtml(m.mic)}">✓</span>` : ""}${pulses}${escHtml(m.text)}` +
-    `${m.view ? `<a class="pdv" href="${escHtml(m.view)}" target="_blank" rel="noopener" title="Show the pulses at triq.org/pdv">⧉</a>` : ""}` +
+    // one line, cut with … (the whole text in the tooltip), so ✎ and ×N stand in front of it
+    `<td class="data" title="${escHtml(m.text + (m.raw ? `\nNot decoded${m.flex ? ` · rtl_433 flex decoder: ${m.flex}` : ""}` : m.mic ? `\nCheck: ${m.mic}` : ""))}">` +
     `${m.raw ? `<button class="ism-mark" data-mark="${m.id}" title="${key ? "Rename this marked signal" : "Mark this signal with a name (e.g. your car key): its later packages (same modulation, ±30 kHz, about the same number of pulses) become a device in DEVICES and TIMELINE"}">✎</button>` : ""}` +
-    `${m.n > 1 ? `<span class="rep" title="Same message received ${m.n} times, each within ${m.raw ? "10 s" : "1 min"} of the previous one">×${m.n}</span>` : ""}</td>`;
+    `${m.mic ? `<span class="ism-mic" title="Message check passed: ${escHtml(m.mic)}">✓</span>` : ""}` +
+    `${m.n > 1 ? `<span class="rep" title="Same message received ${m.n} times, each within ${m.raw ? "10 s" : "1 min"} of the previous one">×${m.n}</span>` : ""}${pulses}${escHtml(m.text)}` +
+    `${m.view ? `<a class="pdv" href="${escHtml(m.view)}" target="_blank" rel="noopener" title="Show the pulses at triq.org/pdv">⧉</a>` : ""}</td>`;
 }
 
 /** live: a new message (the row flashes); false while the list loads. */
@@ -9725,9 +9726,9 @@ function renderIsmInfo(d) {
   el.classList.toggle("err", !!i.error);
   if (i.error) { el.textContent = el.title = `ISM: ${i.error}`; return; }   // whole in the tooltip (the line may cut it)
   el.textContent = !i.enabled ? "" : i.running === false ? "starting rtl_433…"
-    : `${i.count || 0} messages${i.raw_count ? ` · ${i.raw_count} raw` : ""}${i.dropped ? ` · ${i.dropped} blocks dropped` : ""}`;
+    : `running${i.raw_count ? ` · ${i.raw_count} raw` : ""}${i.dropped ? ` · ${i.dropped} blocks dropped` : ""}`;   // the messages are in OVERVIEW
   if (i.channels && i.channels.length) el.title = `rtl_433 channels: ${i.channels.map((f, k) => `${fmtMHz(f, 3)} MHz (${Math.round((i.channel_rates || [])[k] / 1000) || "?"} kS/s)`).join(", ")}`;
-  if (d.rate) ismStatsSoon();
+  if (d.rate || d.count != null) ismStatsSoon();
 }
 
 function renderIsm(s) {
@@ -9913,13 +9914,19 @@ function ismDevList() {
       || a.name.localeCompare(b.name) || String(a.d.dev_id).localeCompare(String(b.d.dev_id), undefined, { numeric: true }));
 }
 
+/** DEVICES, here and in the COMPOSITE DECODER: a section for each type of device (title, count) in the order of the chips,
+ *  its cards side by side in a wrapping grid, pinned ones first. */
+function ismSections(list, card) {
+  return ISM_CATS.map(([k, icon, label]) => [k, icon, label, list.filter((x) => x.cat === k)]).filter((c) => c[3].length)
+    .map(([k, icon, label, xs]) => `<section class="cod-sec cat-${k}"><div class="ism-col-h">${icon} ${escHtml(label)} <b>${xs.length}</b></div>` +
+      `<div class="cod-sec-grid">${xs.map((x) => card(x.d)).join("")}</div></section>`).join("");
+}
+
 function renderIsmDevs() {
   const list = ismDevList();
   const box = $("ismDevGrid");
-  // a column for each type of device (1.1beta1), in the order of the chips; pinned ones on top of their column
-  const cols = ISM_CATS.map(([k, icon, label]) => [k, icon, label, list.filter((x) => x.cat === k)]).filter((c) => c[3].length);
-  box.innerHTML = cols.map(([k, icon, label, xs]) => `<div class="ism-col cat-${k}"><div class="ism-col-h">${icon} ${escHtml(label)} <b>${xs.length}</b></div>` +
-    xs.map((x) => ismCard(x.d)).join("") + "</div>").join("");
+  box.innerHTML = ismSections(list, ismCard);
+  $("ismCount").textContent = list.length === ismDevs.size ? "" : `${list.length} of ${ismDevs.size}`;
   $("ismDevEmpty").hidden = list.length > 0;
   $("ismDevEmpty").textContent = ismDevs.size ? "No device passes the filter." : "No devices yet. Many sensors send only once a minute or less often.";
   for (const k of ismFlash) {
@@ -9965,6 +9972,8 @@ function ismRenderSoon() {
     if (ismView === "devs") renderIsmDevs();
     else if (ismView === "tl") renderIsmTimeline();
     else if (ismView === "dev") renderIsmDevTab();
+    else renderIsmMsgCount();
+    if (ismView === "tl" || ismView === "dev") $("ismCount").textContent = "";
     ismFlash.clear();
     renderIsmCats();
     ismStatsSoon();
@@ -9980,9 +9989,19 @@ function ismDevUpdate(d) {
   ismRenderSoon();
 }
 
+/** MESSAGES: how many rows pass the filters ("12 of 80"), and the text of an empty list. */
+function renderIsmMsgCount() {
+  if (ismView !== "msgs") return;
+  const rows = [...$("ismRows").rows], n = rows.filter((tr) => !tr.hidden).length;
+  $("ismCount").textContent = n === rows.length ? "" : `${n} of ${rows.length}`;
+  $("ismEmpty").hidden = n > 0;
+  $("ismEmpty").textContent = rows.length ? "No message passes the filter." : "No messages yet. Many sensors send only once a minute or less often.";
+}
+
 /** Messages and the views again after a change of the chips, filter, HIDDEN or names. */
 function ismApplyFilter() {
   for (const tr of $("ismRows").rows) tr.hidden = !ismPass(tr.dataset.cat, tr.dataset.key, tr.dataset.q || "");
+  renderIsmMsgCount();
   ismRenderSoon();
 }
 
@@ -10011,13 +10030,16 @@ function renderIsmStats() {
     ctx.fillStyle = getComputedStyle(cv).color;
     rate.forEach((v, i) => { const bh = (v / max) * (h - 2); if (v) ctx.fillRect(i * bw, h - bh, Math.max(1, bw - 1), bh); });
   }
-  const last = rate.length ? rate[rate.length - 1] : 0;
   cv.title = `Messages per minute, last hour (most ${Math.max(0, ...rate)}/min)`;
-  const by = {};
-  for (const d of ismDevs.values()) by[d.model] = (by[d.model] || 0) + d.n;
-  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  $("ismStatText").innerHTML = `<b>${last}</b>/min · <b>${ismDevs.size}</b> device${ismDevs.size === 1 ? "" : "s"}` +
-    (top.length ? ` · top: ${top.map(([m, c]) => `${escHtml(m)} <span class="muted">×${c}</span>`).join(", ")}` : "");
+  $("ismRateNow").textContent = `${rate.length ? rate[rate.length - 1] : 0}/min`;
+  const by = {}, now = Date.now() / 1000, devs = [...ismDevs.values()];
+  for (const d of devs) by[d.model] = (by[d.model] || 0) + d.n;
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m, c]) => `${m} ×${c}`).join(", ") || "–";
+  const heard = devs.length ? Math.max(...devs.map((d) => d.last)) : 0;
+  $("ismKv").innerHTML = `<span>Devices</span><span class="v">${devs.length}</span>` +
+    `<span>Heard now</span><span title="Heard in the last 15 minutes">${devs.filter((d) => now - d.last < 900).length}</span>` +
+    `<span>Messages</span><span>${(ismLast.count || 0).toLocaleString("en-US")}</span><span>Last</span><span class="ism-age" data-t="${heard}">${heard ? ismAge(heard) : "–"}</span>` +
+    `<span>Most heard</span><span class="cod-kv-wide" title="${escHtml(top)}">${escHtml(top)}</span>`;
 }
 
 /** The ages on the cards each second, the timeline every 5 s, only while the ISM card is shown. */
@@ -10025,7 +10047,7 @@ let ismTick = 0;
 setInterval(() => {
   if (!$("ismCard").offsetParent) return;
   ismTick++;
-  for (const el of document.querySelectorAll("#ismDevGrid .ism-age")) el.textContent = ismAge(Number(el.dataset.t));
+  for (const el of document.querySelectorAll('#ismCard .ism-age:not([data-t="0"])')) el.textContent = ismAge(Number(el.dataset.t));
   if (ismView === "tl" && ismTick % 5 === 0) renderIsmTimeline();
   if (ismView === "devs" && ismTick % 30 === 0) renderIsmDevs();     // stale / gone, NEW ends
   if (ismView === "dev" && ismTick % 60 === 0) ismDetLoad();        // the time window moves on
@@ -10118,7 +10140,7 @@ function ismOpenDev(key) {
   ismSel = key;
   store("ismSel", key);
   ismDet = null;
-  $("ismDetCharts").innerHTML = "";
+  ismChartsClear(ismDetCh);
   setIsmView("dev");
   ismDetLoad();
 }
@@ -10161,26 +10183,40 @@ const ismHm = (t) => new Date(t * 1000).toISOString().slice(11, 16);
 
 // Charts of the device tab: uPlot (static/uplot, loaded with the first device tab). All charts share the time axis:
 // one cursor for all, dragging over a chart zooms all of them in, a double click goes back to the whole 1 / 6 / 24 h.
-let ismPlots = [];            // {u, spec, stat (element)}
-let ismPlotSig = "";          // the charts shown (fields + range): the same ones only get new data, the zoom stays
-let ismZoom = null;           // [min, max] zoomed in, null = the whole time window
+// Two places show them, each with its own state from ismChartBox(): the device tab here and that of the COMPOSITE DECODER (cod_ism.js).
 let ismScaleBusy = false;     // set while the page itself moves the time axes
+/** A box of charts. plots: {u, spec, stat (element)}; sig: the charts shown (fields + range): the same ones only get new
+ *  data, the zoom stays; zoom: [min, max] zoomed in, null = the whole time window; want: the newest device asked for. */
+function ismChartBox(box) {
+  const c = { box, plots: [], sig: "", zoom: null, want: null };
+  new ResizeObserver(() => { const w = ismPlotWidth(c); for (const p of c.plots) if (p.u.width !== w) p.u.setSize({ width: w, height: 160 }); }).observe(box);
+  return c;
+}
+/** Takes the charts away; html = what the box shows instead. */
+function ismChartsClear(c, html = "") {
+  for (const p of c.plots) p.u.destroy();
+  c.plots = [];
+  c.sig = "";
+  c.want = null;
+  c.box.innerHTML = html;
+}
+const ismDetCh = ismChartBox($("ismDetCharts"));
 const ismUplot = () => Promise.all([satAsset("/static/uplot/uPlot.min.css"), satAsset("/static/uplot/uPlot.iife.min.js")]);
 const ismWin = () => { const t1 = Date.now() / 1000; return [t1 - ismRange * 3600, t1]; };
 
-function ismPlotWidth() {
-  const w = $("ismDetCharts").clientWidth;
+function ismPlotWidth(c) {
+  const w = c.box.clientWidth;
   return Math.max(260, (w >= 760 ? Math.floor((w - 10) / 2) : w) - 2);
 }
 
 /** All charts to one time range (except `from`, which is there already). */
-function ismSetX(min, max, from) {
+function ismSetX(c, min, max, from) {
   ismScaleBusy = true;
-  try { for (const p of ismPlots) if (p.u !== from) p.u.setScale("x", { min, max }); } finally { ismScaleBusy = false; }
+  try { for (const p of c.plots) if (p.u !== from) p.u.setScale("x", { min, max }); } finally { ismScaleBusy = false; }
 }
 
 /** Chart descriptions of a device from its history: fields, signal, messages per interval; data aligned for uPlot. */
-function ismChartSpecs(hist, iv, cat) {
+function ismChartSpecs(c, hist, iv, cat) {
   const all = new Set();
   for (const h of hist) for (const k of Object.keys(h[4])) all.add(k);
   // known measurements only, in their order; a device of the category Other gets no field charts at all
@@ -10211,7 +10247,7 @@ function ismChartSpecs(hist, iv, cat) {
   const barS = ismRange <= 1 ? 60 : ismRange <= 6 ? 300 : 900;   // messages per 1 / 5 / 15 min
   const cnt = new Map();
   for (const h of hist) { const b = Math.floor(h[0] / barS) * barS + barS / 2; cnt.set(b, (cnt.get(b) || 0) + h[1]); }
-  const acc = getComputedStyle($("ismCard")).getPropertyValue("--yellow").trim() || "#ffd84a";
+  const acc = getComputedStyle(c.box).getPropertyValue("--yellow").trim() || "#ffd84a";
   specs.push({ id: "msgs", title: `Messages per ${barS / 60} min`, unit: "", dec: 0, bars: true, x: [...cnt.keys()],
     series: [{ label: "messages", color: acc, data: [...cnt.values()] }] });
   return specs;
@@ -10227,7 +10263,7 @@ function ismStatText(s) {
   return `<b style="color:${s.series[0].color}">${f(last)}</b> ${escHtml(s.unit)} · min ${f(Math.min(...v))} · avg ${f(v.reduce((a, b) => a + b, 0) / v.length)} · max ${f(Math.max(...v))}`;
 }
 
-function ismPlotOpts(s) {
+function ismPlotOpts(c, s) {
   const axis = { stroke: "#8d97a5", grid: { stroke: "rgba(255,255,255,.07)", width: 1 }, ticks: { stroke: "rgba(255,255,255,.12)", width: 1, size: 4 },
     font: "10px ui-monospace, Consolas, monospace" };
   const fmt = (v) => (v == null ? "–" : `${v.toFixed(s.dec)}${s.unit && !s.bars ? ` ${s.unit}` : ""}`);
@@ -10235,11 +10271,11 @@ function ismPlotOpts(s) {
     : s.zero || s.bars ? { range: (u, mn, mx) => { const lo = Math.min(0, mn ?? 0), hi = Math.max(mx ?? 1, lo + 1); return [lo, hi + (hi - lo) * 0.08]; } }
       : {};
   return {
-    width: ismPlotWidth(), height: 160,
+    width: ismPlotWidth(c), height: 160,
     tzDate: (ts) => uPlot.tzDate(new Date(ts * 1e3), "Etc/UTC"),
     cursor: {
-      sync: { key: "ism" }, drag: { x: true, y: false },
-      bind: { dblclick: () => () => { ismZoom = null; const [a, b] = ismWin(); ismSetX(a, b, null); return null; } },
+      sync: { key: c.box.id }, drag: { x: true, y: false },
+      bind: { dblclick: () => () => { c.zoom = null; const [a, b] = ismWin(); ismSetX(c, a, b, null); return null; } },
     },
     scales: { x: { time: true }, y },
     axes: [{ ...axis, size: 24, values: (u, v) => v.map((t) => (t == null ? "" : ismHm(t))) }, { ...axis, size: 46, ...(s.dots ? { splits: () => [0, 90, 180, 270, 360], values: (u, v) => v.map((d) => ["N", "E", "S", "W", "N"][d / 90]) } : {}) }],
@@ -10248,7 +10284,13 @@ function ismPlotOpts(s) {
         label: x.label, stroke: x.color, width: 1.6, dash: x.dash ? [4, 3] : undefined, value: (u, v) => fmt(v),
         fill: i === 0 && !s.dots && x.color.startsWith("#") ? `${x.color}${s.bars ? "cc" : "1c"}` : undefined,
         paths: s.bars ? uPlot.paths.bars({ size: [0.85, 40] }) : s.dots ? () => null : undefined,
-        points: s.dots ? { show: true, size: 4, fill: x.color, stroke: x.color } : { show: false },
+        // a message alone between two silences makes no line: a dot
+        points: s.dots ? { show: true, size: 4, fill: x.color, stroke: x.color } : s.bars ? { show: false }
+          : { show: true, size: 5, fill: x.color, stroke: x.color, filter: (u, si) => {
+            const v = u.data[si], alone = [];
+            for (let k = 0; k < v.length; k++) if (v[k] != null && v[k - 1] == null && v[k + 1] == null) alone.push(k);
+            return alone;
+          } },
       }))],
     legend: { live: true },
     hooks: {
@@ -10260,39 +10302,33 @@ function ismPlotOpts(s) {
       setScale: [(u, key) => {
         if (key !== "x" || ismScaleBusy) return;            // the user dragged: all charts follow
         const { min, max } = u.scales.x, [a, b] = ismWin();
-        ismZoom = min - a > 60 || b - max > 60 ? [min, max] : null;
-        ismSetX(min, max, u);
+        c.zoom = min - a > 60 || b - max > 60 ? [min, max] : null;
+        ismSetX(c, min, max, u);
       }],
     },
   };
 }
 
-/** Charts of the open device: new charts when the fields or the range change, else only new data. */
-async function renderIsmCharts(d, iv) {
-  const box = $("ismDetCharts");
+/** Charts of a device ({key, hist}) in a chart box: new charts when the fields or the range change, else only new data. */
+async function renderIsmCharts(c, d, iv, cat) {
+  const box = c.box;
   const [t0, t1] = ismWin();
   const hist = (d.hist || []).filter((h) => h[0] >= t0 - 60);
-  if (!hist.length) {
-    for (const p of ismPlots) p.u.destroy();
-    ismPlots = [];
-    ismPlotSig = "";
-    box.innerHTML = `<div class="ft8-empty">No message in the last ${ismRange} h.</div>`;
-    return;
-  }
-  try { await ismUplot(); } catch (e) { box.innerHTML = `<div class="ft8-empty">${escHtml(e.message)}</div>`; return; }
-  if (ismDet !== d) return;                                  // another device or newer data in the meantime
-  const live = ismDevs.get(d.key) || d;
-  const specs = ismChartSpecs(hist, iv, ismCat(live.model, live.fields));
+  if (!hist.length) { ismChartsClear(c, `<div class="ft8-empty">No message in the last ${ismRange} h.</div>`); return; }
+  c.want = d;
+  try { await ismUplot(); } catch (e) { ismChartsClear(c, `<div class="ft8-empty">${escHtml(e.message)}</div>`); return; }
+  if (c.want !== d) return;                                  // another device or newer data in the meantime
+  const specs = ismChartSpecs(c, hist, iv, cat);
   const sig = `${d.key}|${ismRange}|${specs.map((s) => s.id).join(",")}`;
   const data = (s) => [s.x, ...s.series.map((x) => x.data)];
   ismScaleBusy = true;
   try {
-    if (sig === ismPlotSig && ismPlots.length === specs.length) {
-      specs.forEach((s, i) => { ismPlots[i].u.setData(data(s), true); ismPlots[i].stat.innerHTML = ismStatText(s); });
+    if (sig === c.sig && c.plots.length === specs.length) {
+      specs.forEach((s, i) => { c.plots[i].u.setData(data(s), true); c.plots[i].stat.innerHTML = ismStatText(s); });
     } else {
-      for (const p of ismPlots) p.u.destroy();
-      ismPlots = [];
-      ismZoom = null;
+      for (const p of c.plots) p.u.destroy();
+      c.plots = [];
+      c.zoom = null;
       box.innerHTML = "";
       for (const s of specs) {
         const el = document.createElement("div");
@@ -10301,36 +10337,28 @@ async function renderIsmCharts(d, iv) {
         box.append(el);
         const stat = el.querySelector(".ism-ch-stat");
         stat.innerHTML = ismStatText(s);
-        ismPlots.push({ u: new uPlot(ismPlotOpts(s), data(s), el), spec: s, stat });
+        c.plots.push({ u: new uPlot(ismPlotOpts(c, s), data(s), el), spec: s, stat });
       }
-      ismPlotSig = sig;
+      c.sig = sig;
     }
   } finally { ismScaleBusy = false; }
-  const [a, b] = ismZoom || [t0, t1];
-  ismSetX(a, b, null);
+  const [a, b] = c.zoom || [t0, t1];
+  ismSetX(c, a, b, null);
 }
 
-function renderIsmDet() {
-  renderIsmDevTab();
-  const head = $("ismDetHead"), charts = $("ismDetCharts");
-  const d = ismDet;
-  if (!d) {
-    head.innerHTML = `<div class="ft8-empty">${ismSel && ismDevs.size ? "This device is not in the list of the receiver any more (CLR, a restart, or 300 newer devices)." : "Loading…"}</div>`;
-    for (const p of ismPlots) p.u.destroy();
-    ismPlots = [];
-    ismPlotSig = "";
-    charts.innerHTML = "";
-    return;
-  }
-  const live = ismDevs.get(d.key) || d;
-  const f = live.fields || {}, cat = ismCat(live.model, f), name = ismName(d.key, live.model), iv = ismInterval(live.times);
-  const pin = ismIsPinned(d.key), hid = ismIsHidden(d.key);
-  const big = ISM_BIG.filter(([k]) => f[k] != null).map(([k, u, dec, cls]) => `<span class="v ${cls}">${Number(f[k]).toFixed(dec)}<u>${u}</u></span>`).join("");
+/** The head of a device tab: name, keys, big values and the list of the rest (here and in the COMPOSITE DECODER). */
+function ismDetHead(key, live) {
+  const f = live.fields || {}, cat = ismCat(live.model, f), name = ismName(key, live.model), iv = ismInterval(live.times);
+  const pin = ismIsPinned(key), hid = ismIsHidden(key), dist = ismDistance(live.snr, live.freq_hz);
+  const num = (v, dec) => (typeof v === "number" ? v.toFixed(dec) : escHtml(v));
+  const big = ISM_BIG.filter(([k]) => f[k] != null).map(([k, u, dec, cls]) => `<span class="v ${cls}">${num(f[k], dec)}<u>${u}</u></span>`).join("");
+  const level = [live.rssi != null && `${Number(live.rssi).toFixed(1)} dB`, live.snr != null && `SNR ${Number(live.snr).toFixed(1)} dB`,
+    dist != null && `≈${ismDistText(dist)}`].filter(Boolean).join(" · ");
   const info = [
     ["Model", `${escHtml(live.model)}${live.protocol ? ` <span class="muted">(rtl_433 protocol ${escHtml(live.protocol)})</span>` : ""}`],
     ["ID / channel", `${escHtml(live.dev_id || "–")} / ${escHtml(live.channel || "–")}`],
-    ["Frequency", `${fmtMHz(live.freq_hz, 3)} MHz · ${escHtml(live.mod || "")}`],
-    ["Signal", `${ismBars(live.snr)} ${live.rssi == null ? "–" : `${Number(live.rssi).toFixed(1)} dB · SNR ${Number(live.snr).toFixed(1)} dB`}`],
+    ["Frequency", `${fmtMHz(live.freq_hz, 3)} MHz${live.mod ? ` · ${escHtml(live.mod)}` : ""}`],
+    ["Signal", `${ismBars(live.snr)} ${level || "–"}`],
     ["Heard", `${ismAge(live.last)} · first ${ismAge(live.first)} · ×${live.n}${iv ? ` · ↻ ${ismDur(iv)}` : ""}`],
     ["Check", live.mic ? `<span class="ism-mic">✓</span>${escHtml(live.mic)}` : "–"],
     ["Battery", f.battery_ok == null ? "–" : `<span class="ism-batt ${f.battery_ok ? "ok" : "low"}"></span> ${f.battery_ok ? "OK" : "LOW"}`],
@@ -10340,14 +10368,27 @@ function renderIsmDet() {
       return other.length ? [["Values", other.map(([k, v]) => `${escHtml(k)}=<b>${escHtml(v)}</b>`).join(" · ")]] : [];
     })(),
   ];
-  head.innerHTML = `<div class="ism-det-id cat-${cat}"><span class="ism-det-ico">${ISM_CAT[cat].icon}</span><div><b>${escHtml(name)}</b>` +
+  return `<div class="ism-det-id cat-${cat}"><span class="ism-det-ico">${ISM_CAT[cat].icon}</span><div><b>${escHtml(name)}</b>` +
     `<small>${ISM_CAT[cat].label}${name !== live.model ? ` · ${escHtml(live.model)}` : ""}</small></div>` +
     `<button class="ism-act${pin ? " on" : ""}" data-act="pin" title="${pin ? "Unpin" : "Pin on top"}">${pin ? "★" : "☆"}</button>` +
     `<button class="ism-act" data-act="name" title="Give it a name (all VFOs)">✎</button>` +
     `<button class="ism-act${hid ? " on" : ""}" data-act="hide" title="${hid ? "Show it again" : "Hide it"}">⊘</button></div>` +
     (big ? `<div class="ism-big">${big}</div>` : "") +
     `<dl class="ism-det-info">${info.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
-  renderIsmCharts(d, iv);
+}
+
+function renderIsmDet() {
+  renderIsmDevTab();
+  const head = $("ismDetHead");
+  const d = ismDet;
+  if (!d) {
+    head.innerHTML = `<div class="ft8-empty">${ismSel && ismDevs.size ? "This device is not in the list of the receiver any more (CLR, a restart, or 300 newer devices)." : "Loading…"}</div>`;
+    ismChartsClear(ismDetCh);
+    return;
+  }
+  const live = ismDevs.get(d.key) || d;
+  head.innerHTML = ismDetHead(d.key, live);
+  renderIsmCharts(ismDetCh, d, ismInterval(live.times), ismCat(live.model, live.fields));
 }
 
 $("ismRange").addEventListener("click", (e) => {
@@ -10361,7 +10402,6 @@ $("ismRange").addEventListener("click", (e) => {
   else if (ismView === "tl") renderIsmTimeline();
 });
 $("ismDetHead").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b && ismSel) ismAct(ismSel, b.dataset.act); });
-new ResizeObserver(() => { const w = ismPlotWidth(); for (const p of ismPlots) if (p.u.width !== w) p.u.setSize({ width: w, height: 160 }); }).observe($("ismDetCharts"));
 
 $("ismViews").addEventListener("click", (e) => { const b = e.target.closest("button[data-view]"); if (b) setIsmView(b.dataset.view); });
 $("ismInfoKey").addEventListener("click", () => setIsmInfo($("ismNote").hidden));

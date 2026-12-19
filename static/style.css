@@ -1350,9 +1350,7 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .ism-chip.on { opacity: 1; color: var(--text, #e6e9ee); border-color: color-mix(in srgb, var(--yellow) 55%, transparent);
   background: color-mix(in srgb, var(--yellow) 12%, transparent); }
 .ism-chip b { font-variant-numeric: tabular-nums; color: var(--yellow); margin-left: 2px; }
-.ism-stats { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--muted); }
-.ism-stats b { color: var(--yellow); font-variant-numeric: tabular-nums; }
-#ismRate { width: 120px; height: 22px; color: var(--yellow); border-bottom: 1px solid var(--line2); }
+#ismRate { width: 100%; height: 26px; color: var(--yellow); border-bottom: 1px solid var(--line2); }
 .ism .ism-ico { display: inline-block; width: 1.4em; text-align: center; }
 .ism td.dev small { color: var(--muted); }
 .ism-mic { color: var(--green); font-weight: 700; margin-right: 5px; }
@@ -1365,38 +1363,14 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .ism-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 11px; vertical-align: -1px; }
 .ism-bars i { width: 3px; background: var(--line2); border-radius: 1px; }
 .ism-bars i.on { background: var(--green); }
-.dec-pane .ism-devs, .dec-pane .ism-tl { flex: 1 1 0; min-height: 150px; overflow: auto; }
 .ism-devs, .ism-tl { max-height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #000; padding: 8px; }
-/* every row as high as the highest card: all cards equally high */
-.ism-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); grid-auto-rows: 1fr; gap: 8px; align-items: stretch; }
-/* 1.1beta1: a column for each type of device, compact cards in the look of the STATION blocks (tinted border and
- * background in the colour of the type, the title of the column in small capitals) */
-#ismDevGrid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
-.ism-col { --cat: #8d97a5; flex: 0 0 228px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.ism-col.cat-weather { --cat: #ffb547; } .ism-col.cat-tpms { --cat: #6db3ff; } .ism-col.cat-remote { --cat: #b693ff; }
-.ism-col.cat-security { --cat: #4fd6c8; } .ism-col.cat-alarm { --cat: #ff6b5b; } .ism-col.cat-meter { --cat: #ffe066; }
 .ism-col-h { padding: 3px 8px; border: 1.5px solid color-mix(in srgb, var(--cat) 55%, transparent); border-radius: 6px;
   background: color-mix(in srgb, var(--cat) 10%, transparent); font: 700 10.5px system-ui, sans-serif; letter-spacing: .08em;
   text-transform: uppercase; color: var(--cat); }
 .ism-col-h b { float: right; font-variant-numeric: tabular-nums; }
-#ismDevGrid .ism-dev { gap: 3px; padding: 5px 8px 6px; border: 1.5px solid color-mix(in srgb, var(--cat) 40%, transparent); border-radius: 6px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--cat) 8%, transparent), rgba(255, 255, 255, .015) 70%); }
-#ismDevGrid .ism-dev.pin { border-color: color-mix(in srgb, var(--yellow) 70%, transparent); }
-#ismDevGrid .ism-dh .ism-ico { display: none; }   /* the column says the type */
-#ismDevGrid .ism-dn b { font-size: 12px; color: var(--cat); }
-#ismDevGrid .ism-dn small { font-size: 10.5px; }
-#ismDevGrid .ism-big { height: 24px; }
-#ismDevGrid .ism-big .v { font-size: 19px; }
-#ismDevGrid .ism-big .wind { font-size: 15px; }
-#ismDevGrid .ism-compass { width: 20px; height: 20px; }
-#ismDevGrid .ism-more { height: 14px; font-size: 10.5px; }
-#ismDevGrid .ism-spark-box { height: 38px; }
-#ismDevGrid .ism-spark, #ismDevGrid .ism-act-svg { height: 28px; }
-#ismDevGrid .ism-df { font-size: 10.5px; }
 .ism-dist { color: var(--text); font-variant-numeric: tabular-nums; cursor: help; }
-/* the device types in the head row (after the frequencies); the info text gets the rest of the line, cut with … */
-#ismCard .ft8-head #ismBands, #ismCard .ft8-head #ismViews { flex: 0 0 auto; }
-#ismCard .ft8-head .ism-cats { flex: 0 1 auto; }
+/* the info text gets the rest of the line, cut with … */
+#ismCard .ft8-head #ismBands { flex: 0 0 auto; }
 #ismCard .ft8-head #ismInfo { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ism-dev { --cat: #8d97a5; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px;
   border: 1px solid var(--line2); border-left: 3px solid var(--cat); border-radius: 8px;
@@ -1462,7 +1436,7 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .ism-batt.low { color: #ff6b5b; animation: ism-blink 1s steps(2) infinite; }
 .ism-batt.low::before { width: 3px; background: #ff6b5b; }
 @keyframes ism-blink { 50% { opacity: .3; } }
-.ism-tl-axis { position: relative; height: 16px; margin: 0 62px 4px 190px; border-bottom: 1px solid var(--line2); font-size: 10px; color: var(--muted); }
+.ism-tl-axis { position: relative; height: 16px; margin: 0 74px 4px 190px; border-bottom: 1px solid var(--line2); font-size: 10px; color: var(--muted); }
 .ism-tl-axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .ism-tl-axis span:first-child { transform: none; }
 .ism-tl-axis span:last-child { transform: translateX(-100%); }
@@ -1482,7 +1456,6 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .ism-devtab { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ism-tab-x { margin-left: 6px; opacity: .6; }
 .ism-tab-x:hover { opacity: 1; color: #ff6b5b; }
-.dec-pane .ism-det { flex: 1 1 0; min-height: 150px; overflow: auto; }
 .ism-det { position: relative; max-height: 640px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #000; padding: 10px; }
 .ism-det-top { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
 .ism-det-head { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; }
@@ -1524,7 +1497,7 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .ism-tl-track b { position: absolute; top: 50%; height: 10px; margin-top: -5px; min-width: 2px; border-radius: 2px;
   background: var(--cat); box-shadow: 0 0 4px color-mix(in srgb, var(--cat) 60%, transparent); }
 .ism-act-svg rect { fill: var(--cat); opacity: .8; }
-.ism-tl-int { flex: none; width: 62px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ism-tl-int { flex: none; width: 74px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* HFDL: channels decoded now, ground stations heard, the station / frequency table, messages */
 .hfdl-status { flex: none; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .hfdl-status summary { cursor: pointer; color: var(--muted); }
