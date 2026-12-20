@@ -42,6 +42,13 @@ Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
 - **Less work for the page:** frequencies and bandwidths are formatted about 35 times faster (2.1 % of the main thread before,
   0.1 % for the bandwidths now, the frequencies no longer among the 40 busiest functions). The level meter at MAIN / CUE
   is checked 30 times a second instead of 60 and reads a longer piece of the sound, so that short peaks and CLIP still show.
+- **ATUNE: an automatic antenna tuner learns a whole ham band by itself.** A right click on TUNE switches the key to ATUNE; a
+  click then sends the tuning carrier step by step over the band of the VFO (160 m to 6 m, e.g. 21 points on 80 m, 8 on 40 m), so
+  that a tuner in its Auto mode (made for the LDG AT-200Pro) tunes there and stores its settings. Before each carrier it
+  listens for 1 s and moves away from a busy channel; FT8, FT4, WSPR, JS8, beacons and the satellite segment of 10 m are left out.
+  The points with HIGH SWR, without a steady or with less power and the skipped ones are recommended for tuning by hand. The
+  radio gives no SWR value, so RADIMCOM cannot tell whether the tuner stored a point. Checked with a FT-897, an LDG AT-200 and a
+  dipole on 80, 40 and 20 m. Cost: 0.2 s of one core and 4 MB for a point (measured at 2 MS/s), nothing while it does not run.
 - **NEW RC layout: the window needs about 22 % of a core less.** Each change in the VFO window (~20 a second) also painted the
   logo and the glow of every dot of the clock again; the VFO window has its own layer now. The GPU process of the browser fell
   from 50 % to 28 % of a core (measured in Chrome on a GT 1030), the look is the same. OLD RC has no dot clock and stays as it was.

@@ -83,7 +83,7 @@
 - **TX with LimeSDR** (optional, off by default), see [Transmitting (LimeSDR)](configuration.md#transmitting-limesdr).
 - **Yaesu FT-897** (SETTINGS › FT-897): the radio follows a VFO over CAT; the **TX** keys **PTT** (or SPACE), **MIC**
   (the page's microphone, processed here, as DIG for USB / LSB and PKT for FM) and **TUNE** (a tone or a carrier for a
-  tuner); **FT8 transmitting** like WSJT-X (auto-sequence, AUTO ANS, nonstandard calls, WSJT-X SNR and waterfall with
+  tuner), **ATUNE** (the carrier over a whole ham band, so that a tuner with memories learns it); **FT8 transmitting** like WSJT-X (auto-sequence, AUTO ANS, nonstandard calls, WSJT-X SNR and waterfall with
   GAIN / ZERO and a zoom bubble, **HUNT** for the stations new for the log, the CQ DX rule, a QSO LOGGED bubble); PO /
   SWR and the modulation in the VFO window, a **HIGH SWR guard**; repeater shift on 2 m / 70 cm, CTCSS / DCS and the
   frequency correction made by RADIMCOM; the satellite uplink at PTT; **MIC CHECK** (20 s of speech set the whole

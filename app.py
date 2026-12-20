@@ -1423,6 +1423,12 @@ dvk.register(app, dvk.Dvk(data(), mic_tx), same_host)   # /api/dvk: DVK key, SET
 bw_test = bwtest.BwTest(data(bwtest.RESULT_FILE), rig_follow, mic_tx, bw_capture, VFO["name"] if VFO else "A",
                         {v["name"]: v.get("port") for v in ALL_VFOS})
 bwtest.register(app, bw_test, bw_capture, same_host)   # /api/bwtest, /api/bwtest/rx
+import atune  # noqa: E402
+atune.register(app, atune.Atune(   # /api/atune: ATUNE, the tuning carrier over the whole ham band (an automatic tuner learns it)
+    rig_follow, mic_tx, bw_capture, lambda hz: rotor_set_freq(hz), TX_BANDS, TX_EDGE_HZ,
+    busy_fn=lambda: ("FT8 TX is on (HALT it first)" if ft8_station.armed else "CW TX is on (DECODERS › CW)" if rig_follow.cw_tx
+                     else "BW TEST is running" if bw_test.thread is not None and bw_test.thread.is_alive()
+                     else "SCAN is running" if receiver.scan.on and not receiver.scan.paused else "")), same_host)
 import txaudio  # noqa: E402
 txaudio.register(app)   # /api/txfft: the AF FFT of the page while transmitting
 import txmon  # noqa: E402

@@ -320,7 +320,7 @@ a chained VFO first, then one of the same bank.
 - **TX** group (the Yaesu FT-897, see [Yaesu FT-897](ft897.md)): **PTT** (as tall as two keys; hold it or SPACE to
   transmit, grey with the reason where the VFO cannot), **MIC** (arms the page's microphone: the radio goes to DIG for
   USB / LSB, PKT for FM) and **TUNE** (keys the radio for a tuner, at most 30 s: a 1 kHz tone in USB / LSB, the carrier
-  in FM). While anything transmits the page plays no VFO (MUTE lit) and the VFO window shows the TX frequency in red.
+  in FM; right click: **ATUNE**, the carrier over the whole ham band for a [tuner with memories](ft897.md#atune-the-tuner-learns-a-whole-band)). While anything transmits the page plays no VFO (MUTE lit) and the VFO window shows the TX frequency in red.
 - **Volume** (top right, MONITOR): vertical MAIN (active VFO) and CUE faders with a dB scale between them (+3 … −∞ dB; 0 = no gain),
   stereo L/R level meter with the dB numbers (0 dB = −6 dBFS), a peak hold of 1 s and a round CLIP LED above each column (0 dBFS reached).
   Below them the speaker key is MUTE (green LED = sound on, red = muted). Under it are three recording keys for the active VFO, which work independently of each other and go on with the page closed:

@@ -172,7 +172,7 @@ Transmitting functions:
 - **FT8 transmitting like WSJT-X:** auto-sequence, auto answer and **HUNT** for the stations new for the log.
 - **CW TX (experimental):** typed text sent as Morse, 5–45 WPM.
 - **CONTEST log** with F-key messages, Cabrillo / EDI export; every QSO also in HAMLOG.
-- **TUNE** for the antenna tuner, and the **satellite uplink** at PTT.
+- **TUNE** for the antenna tuner, **ATUNE** to let a tuner with memories learn a whole band, and the **satellite uplink** at PTT.
 
 Transmitting is your responsibility; DVK, CW TX, the contest F-keys and MIC NR are not tried on the air yet.
 → [Yaesu FT-897](docs/ft897.md) · [HAMLOG](docs/hamlog.md)

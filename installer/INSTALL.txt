@@ -106,6 +106,8 @@ Changes
 - The spectrum moves more smoothly: its curve is drawn 30 times a second (16-18 before).
 - SPECTRUM SETTINGS > GLOW: the soft glow around the curve is an option now, off by default; tick it for the earlier look.
 - The page needs less CPU for frequencies, bandwidths and the level meter.
+- ATUNE (right click on TUNE): the FT-897 sends a tuning carrier step by step over the whole ham band, so that an automatic
+  tuner with memories (LDG AT-200Pro) learns it. Busy channels are avoided, the points to tune by hand are listed at the end.
 - NEW RC layout: the window needs about 22 % of a core less (the logo and the clock are no longer painted again with each
   change in the VFO window).
 - SETTINGS > DEBUG: GPU TEST shows which parts of the page load the graphics side of the window; the window's processes are
