@@ -736,6 +736,8 @@ receiver = Receiver(
     on_dsd=dsd.process,
     on_drm=drm_dec.process,
 )
+if CMTY_SRC:                                     # the VFO of a member: its owner sets the gain, AGC+ here would be blind
+    receiver.owner_gain, cfg["smart_agc"] = True, False
 receiver.on_wide = lambda db: hub.event("wide", {"db": round(db, 2)})   # SUN NOISE › Meter WIDE: the noise of the whole band
 receiver.on_voice = lambda audio, env, fs: atc_stt.feed(audio, env, fs, cfg["tune_hz"], cfg["mode"])   # ATC: before LPF / HPF
 receiver.want_rows = lambda: hub.wants("wf")   # no spectrum / waterfall rows built while no browser takes them
@@ -782,7 +784,8 @@ def on_raw(raw, fs, center_hz):
     dab.feed_raw(raw, fs, center_hz, receiver.lo)
     ism.feed_raw(raw, fs, center_hz)
     hfdl.feed_raw(raw, fs, center_hz)
-    ais.feed_raw(raw, fs, center_hz)
+    if ais.enabled:
+        ais.feed_raw(raw, fs, center_hz, receiver.raw_band())
     adsb.feed_raw(raw, fs, center_hz)
     cell_scan.feed_raw(raw, fs, center_hz)
     if sonde.enabled and sonde.multi:
@@ -803,6 +806,7 @@ def visible_view(fs, center_hz):
 
 
 receiver.on_raw = on_raw
+receiver.raw_bw = lambda: ais_mod.iq_width(cfg["tune_hz"]) if ais.enabled else 0   # SpyServer with Full IQ off: both AIS channels
 receiver.on_spurs = save_config_later
 vdl2.set_region(cfg.get("vdl2_region", "eu"))
 vdl2.set_enabled(cfg.get("vdl2", False))
@@ -1358,7 +1362,7 @@ def spy_hold():
         return "SCAN"
     if any(t.on for t in recorder.tracks.values()) or iq_recorder.on:
         return "REC"
-    if (cfg.get("mw") or {}).get("on"):
+    if receiver.mw.holds():
         return "MULTIWATCH"
     return f"VFO {', '.join(CHAINED)}" if CHAINED else ""     # they use this dongle too
 
@@ -1733,6 +1737,7 @@ def set_ais(on):
     on = bool(on) and not OWNER
     cfg["ais"] = on
     ais.set_enabled(on)
+    receiver.update({"raw_bw": True})        # a narrow I/Q of a SpyServer gets the width AIS needs, or its own back
 
 
 @app.route("/api/adsb", methods=["GET"])

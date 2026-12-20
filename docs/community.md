@@ -134,10 +134,10 @@ the samples of their dongle, your decoders and tuning (`community_vfo.py`, `stat
 
 | | Directly (port forwarded) | Over the relay (VIP listeners) |
 |---|---|---|
-| I/Q | the whole band | at most 80 kHz: NFM and narrower, no WFM, DAB, VDL2; the waterfall shows the whole band |
+| I/Q | the whole band | at most 160 kHz (over 80 kHz in 8 bits): NFM, both AIS channels, no WFM, DAB, VDL2; the waterfall shows the whole band |
 | Encrypted | no | yes, on both ways to the server |
 | Your public IP address | the listener sees it | nobody but the server sees it |
-| Data | no limit | 20 GB a month for a VIP, 80 GB for all (SSB 0.4, NFM 0.7 GB an hour) |
+| Data | no limit | 20 GB a month for a VIP, 80 GB for all (SSB 0.4, NFM 0.7, AIS about 1 GB an hour) |
 
 A member who listens directly sees your public IP address. A listener may tune the dongle and uses your upload: 1–1.5 Mbit/s for a narrow channel,
 up to 38 Mbit/s for the whole band. The FT-897, a transmission, a decoder that needs the dongle,

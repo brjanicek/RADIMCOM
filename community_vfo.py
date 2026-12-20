@@ -43,7 +43,7 @@ ASK_S = 10                          # how long the answer of the owner is waited
 KEEP_S, KEEP_BAD_S = 60, 15         # an answer is used again for so long (the VFO tries every 5 s)
 PORTS_S, PORTS_BAD_S, PORTS_ASK_S = 1800, 300, 300      # the port check: all right / not reachable / at most so old for an answer
 MAX_AGE_S = 300                     # a request older than this (also by a wrong clock) is dropped
-RELAY_BW = 80000                    # Hz of I/Q over the relay: NFM and narrower, at most ~2.7 Mbit/s with the spectrum
+RELAY_BW = 160000                   # Hz of I/Q over the relay, over 80 kHz in 8 bits (spyserver.py RELAY_16BIT): at most ~2.7 Mbit/s with the spectrum
 PER_MIN, ALL_PER_MIN = 6, 60        # requests answered: of one member, of all
 WHY = {"relay": "the relay of the community server does not answer, try later", "quota": "your relay data of this month is used up",
        "vip": "its port is not reachable and the relay of the community server is only for VIP members: ask the admin of the community",

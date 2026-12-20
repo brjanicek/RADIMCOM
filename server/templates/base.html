@@ -11,7 +11,7 @@
   <strong>RADIMCOM <span>COMMUNITY</span></strong>
   {% if admin %}
   <nav>
-    {% for name, label in [('requests', 'REQUESTS'), ('users', 'USERS'), ('broker', 'BROKER'), ('mqtt', 'MQTT'), ('announce', 'ANNOUNCE'), ('audit', 'AUDIT'), ('admins', 'ADMINS')] %}
+    {% for name, label in [('requests', 'REQUESTS'), ('users', 'USERS'), ('broker', 'BROKER'), ('relays', 'RELAY'), ('mqtt', 'MQTT'), ('announce', 'ANNOUNCE'), ('audit', 'AUDIT'), ('admins', 'ADMINS')] %}
     <a href="{{ url_for('admin.' ~ name) }}"{% if tab == name or (tab == 'user' and name == 'users') %} class="on"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>

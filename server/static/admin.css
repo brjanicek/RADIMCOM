@@ -37,7 +37,7 @@ details[open] { flex-basis: 100%; } .pop { display: flex; flex-wrap: wrap; gap: 
 .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .bar span, .none { color: var(--muted); }
 .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; } .checks label { display: inline-flex; align-items: center; gap: 4px; width: auto; color: var(--text); }
 .scroll { overflow-x: auto; }
-table { width: 100%; table-layout: fixed; border-collapse: collapse; } .users { min-width: 860px; } .topics { min-width: 760px; } .audit { min-width: 640px; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; } .users { min-width: 860px; } .topics { min-width: 760px; } .relays { min-width: 820px; } .audit { min-width: 640px; }
 th { text-align: left; color: var(--muted); font-size: 10px; letter-spacing: .06em; }
 th, td { padding: 4px 8px 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--line); }
 .w-time { width: 128px; } .w-id { width: 180px; } .w-who { width: 150px; } .w-act { width: 150px; } .w-st { width: 90px; } .w-on { width: 80px; } .w-ip { width: 130px; } .w-n { width: 80px; } .w-last { width: 170px; }

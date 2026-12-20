@@ -143,12 +143,16 @@ def register(app, core, watch, debug, relay):
 
     @page("/broker", "broker.html")
     def broker():
-        return {"sys": watch.sys, "relay": relay.state(), "all": DECODERS, "on": core.decoders()}
+        return {"sys": watch.sys, "all": DECODERS, "on": core.decoders()}
 
     @bp.post("/broker/decoders")
     def decoders():
         core.set_decoders(request.form.getlist("decoder"), g.admin)
         return redirect(url_for("admin.broker"))
+
+    @page("/relay", "relay.html")
+    def relays():
+        return {"relay": relay.state()}
 
     @page("/mqtt", "mqtt.html")
     def mqtt():

@@ -46,6 +46,7 @@ MSG_UINT8_FFT = 301
 # 0.5–0.6 for the full rate or 0.8 of it); a byte is linear in dB, range / 255 dB a step; a positive DB_OFFSET raises the
 # values (+40 moved the noise from 147 to 218). The absolute level is matched to the own FFT of the narrow I/Q (sdr.py).
 FFT_PIXELS = 2048            # = WF_BINS of sdr.py, the width of the waterfall line in the browser
+RELAY_16BIT = 80000          # S/s: over the relay of the community server a wider I/Q comes in 8 bits (_apply_format)
 FFT_DB_RANGE = 150
 FFT_DB_OFFSET = -40          # the noise near byte 80, strong signals ~100 dB above it under 255
 
@@ -286,7 +287,8 @@ class SpyServerSdr:
         self.dec = None            # decimation asked now (IQ_DIGITAL_GAIN depends on it)
         self.gain_idx = None       # gain index set by us (Airspy R2 / Mini: IQ_DIGITAL_GAIN depends on it)
         self.forced = i["forced_format"] in (FORMAT_UINT8, FORMAT_INT16, FORMAT_FLOAT)   # the server allows only one
-        self.fmt = i["forced_format"] if self.forced else FORMAT_INT16
+        self.fmt = self.want_fmt = i["forced_format"] if self.forced else FORMAT_INT16
+        self.relay = addr.startswith("relay:")
         self.c.setting(SET_STREAMING_MODE, STREAM_IQ)
         self.mode = STREAM_IQ
         self.c.setting(SET_IQ_FORMAT, self.fmt)
@@ -322,7 +324,12 @@ class SpyServerSdr:
         """SAMPLE BIT DEPTH (as in SDR++): 8 = UINT8 (half the data, 48 dB), else INT16; a server that forces one keeps it."""
         if self.forced:
             return
-        fmt = FORMAT_UINT8 if int(bits or 16) == 8 else FORMAT_INT16
+        self.want_fmt = FORMAT_UINT8 if int(bits or 16) == 8 else FORMAT_INT16
+        self._apply_format()
+
+    def _apply_format(self):
+        """The bit depth asked for; a wide I/Q over the relay of the community goes in 8 bits (no more data than a narrow one in 16)."""
+        fmt = FORMAT_UINT8 if self.relay and not self.forced and (self.net_rate or 0) > RELAY_16BIT else self.want_fmt
         if fmt != self.fmt:
             self.fmt = fmt
             self.c.setting(SET_IQ_FORMAT, fmt)
@@ -388,6 +395,7 @@ class SpyServerSdr:
         self.dec = d
         self.c.setting(SET_IQ_DIGITAL_GAIN, self._digital_gain())
         self.net_rate = r
+        self._apply_format()
         self._next_up = up0 << (d - d0)    # the VFO rate stays: the narrower band upsampled to it (self.up set there)
         self.iq_hz = None
         if self.freq is not None:

@@ -20,6 +20,7 @@ import community_relay  # noqa: E402
 import community_tunnel as tunnel  # noqa: E402
 import community_vfo  # noqa: E402
 import spyserver  # noqa: E402
+import spyshare  # noqa: E402
 from community_core import Refused, sha  # noqa: E402
 from tests import test_community_server as server, test_spyshare as spy  # noqa: E402
 
@@ -107,6 +108,24 @@ class Tunnel(Relayed):
         self.assertTrue(spy.wait(lambda: not self.relay.fresh))          # in the database
         self.assertEqual((self.relay.used(EVA), self.relay.used(DANO), self.relay.used()), (400000, 0, 400000))
         self.assertTrue(spy.wait(lambda: self.relay.state()["listeners"] == 0))
+
+    def test_state_lists_who_listens(self):
+        """The RELAY page of the admin."""
+        self.assertEqual(self.relay.state()["rows"], [])
+        sid = self.relay.session(DANO, "pc/B", EVA)
+        self.relay.session(DANO, "pc/A", EVA)
+        self.owner.serve(sid, self.echo())
+        s = self.open(EVA, sid)
+        s.sendall(bytes(50000))
+        self.assertTrue(spy.wait(lambda: self.relay.state()["rows"][0]["mb"] == 0.05))
+        a, b = self.relay.state()["rows"]
+        self.assertEqual((a["listener"], a["owner"], a["vfo"], a["on"], a["min"]), (EVA, DANO, "pc/B", True, 0))
+        self.assertGreater(a["mbps"], 0)
+        self.assertTrue(spy.wait(lambda: self.relay.state()["rows"][0]["mbps"] == 0))     # nothing flows any more
+        self.assertEqual((b["vfo"], b["on"], b["ready"], b["mb"]), ("pc/A", False, False, 0))
+        s.close()
+        self.assertTrue(spy.wait(lambda: not any(r["on"] for r in self.relay.state()["rows"])))
+        self.assertTrue(spy.wait(lambda: any(r["ready"] for r in self.relay.state()["rows"])))
 
     def test_only_the_two_members(self):
         sid = self.relay.session(DANO, "pc/A", EVA)
@@ -236,9 +255,12 @@ class Vfo(Relayed, spy.Base):
         threading.Thread(target=lambda: self._read(c, blocks), daemon=True).start()
         self.assertTrue(spy.wait(lambda: len(blocks) > 5 and c.fft_new, 10), getattr(self, "error", None))
         me = self.share.info()["clients"][0]
-        self.assertEqual((me["member"], me["relay"], me["rate"]), (EVA, True, 75000))
+        self.assertEqual((me["member"], me["relay"], me["rate"]), (EVA, True, 150000))
+        self.assertEqual(me["format"], spyshare.FMT_NAME[spyserver.FORMAT_UINT8])     # wide: 8 bits, as much data as 75 kS/s in 16
+        c.set_iq_bw(24000)
+        self.assertTrue(spy.wait(lambda: self.share.info()["clients"][0]["format"] == spyshare.FMT_NAME[spyserver.FORMAT_INT16]))
         self.share.clients[0]._setting(spyserver.SET_IQ_DECIMATION, 0)          # a client that does not keep the limit
-        self.assertEqual(self.share.info()["clients"][0]["rate"], 75000)
+        self.assertEqual(self.share.info()["clients"][0]["rate"], 150000)
         self.share.kick(uid=EVA)
         self.assertTrue(spy.wait(lambda: self.relay.state()["listeners"] == 0))
 

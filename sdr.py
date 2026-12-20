@@ -2106,6 +2106,8 @@ class Receiver:
         self.status = "stopped"
         self.error = None
         self.gains = []
+        self.raw_bw = None        # () -> Hz, app.py: the band around the tuned frequency that a decoder of the raw samples needs (AIS)
+        self.owner_gain = False   # app.py: a community source, its owner (and the owner's AGC+) sets the gain: no AGC+ here
         self.has_bias_tee = cfg.get("driver", "rtl") in ("rtl", "rtltcp", "airspy")
         self.has_rtl_agc = cfg.get("driver", "rtl") in ("rtl", "rtltcp")
         self.smeter = -150.0
@@ -2477,7 +2479,7 @@ class Receiver:
         if "sagc" in changes:
             c["sagc"] = changes["sagc"]
         if "smart_agc" in changes and not self.chained:
-            c["smart_agc"] = bool(changes["smart_agc"])
+            c["smart_agc"] = bool(changes["smart_agc"]) and not self.owner_gain
             if c["smart_agc"]:
                 if c.get("gain", "auto") == "auto" and self.gains:
                     c["gain"] = self.gains[len(self.gains) // 2]   # AGC+ starts in the middle and finds its way
@@ -2609,11 +2611,19 @@ class Receiver:
         return self.fs / max(1, getattr(self.sdr, "up", 1) or 1)
 
     def _spy_iq_bw(self):
-        """SpyServer narrow I/Q: twice the filter of the mode (the channel and its neighbourhood for the DSP)."""
+        """SpyServer narrow I/Q: twice the filter of the mode (the channel and its neighbourhood for the DSP), or what a decoder needs."""
         c = self.cfg
         mode = c["mode"]
         bw = DSD_BW if mode == DSD_MODE else DRM_BW if mode == DRM_MODE else float(c.get("bandwidth", {}).get(mode, 3000))
-        return 2 * bw
+        return max(2 * bw, self.raw_bw() if self.raw_bw else 0)
+
+    def raw_band(self):
+        """(from, to) Hz where the raw samples have a signal when a SpyServer sends only a narrow I/Q; None = the whole band."""
+        band = self.sdr.iq_band() if getattr(self.sdr, "narrow", False) else None
+        if band is None:
+            return None
+        mid = self.cfg["center_hz"] + band[0]
+        return mid - band[1] / 2, mid + band[1] / 2
 
     def _recenter(self, tune, only_if_outside=False):
         """Tuned frequency outside the displayed band -> move the centre (away from the DC spike)."""

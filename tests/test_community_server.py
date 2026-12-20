@@ -370,7 +370,7 @@ class Admin(Base):
         self.assertRegex(r.get_data(as_text=True), r"[A-Z2-9]{4}-[A-Z2-9]{4}")
         self.watch.message("radimcom/v1/community/Dano-1459/device/radimcom/station-state", '{"msg": "<img src=x>"}', False)
         self.assertNotIn("<img", self.web.get("/admin/user/Dano-1459", **self.b).get_data(as_text=True))
-        for p in ("users?q=dano&status=APPROVED", "broker", "announce", "audit", "admins"):
+        for p in ("users?q=dano&status=APPROVED", "broker", "relay", "announce", "audit", "admins"):
             self.assertEqual(self.web.get("/admin/" + p, **self.b).status_code, 200, p)
         self.assertEqual(self.web.get("/admin/user/Nobody", **self.b).status_code, 404)
 

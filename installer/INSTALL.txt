@@ -101,7 +101,10 @@ Changes
   VFO its own source back. The owner allows it for each VFO in SETTINGS > SPYSERVER (Community, off by default) and has to
   forward the port on the router.
 - COMMUNITY > LISTEN... works also without a forwarded port, over the relay of the community server: for listeners allowed
-  by the admin (VIP), only a narrow channel (80 kHz, no WFM / DAB / VDL2), encrypted. The owner needs no VIP.
+  by the admin (VIP), only a narrow channel (160 kHz, no WFM / DAB / VDL2), encrypted. The owner needs no VIP.
+- AIS works on the VFO of another member and on a SpyServer with Full IQ off (only bad CRC before). Over the relay both members
+  need this version. AGC+ is off on the VFO of another member: its owner sets the gain.
+- SETTINGS > SPYSERVER no longer says "Held by MULTIWATCH" when no demodulator is set.
 - SpyServer source: the waterfall shows the whole band of the device (up to 2.4 MS/s), also when the server limits its I/Q.
 - A VFO on a foreign network receiver (public address) no longer sends spots to PSK Reporter, WSPRnet, AMSAT and the
   community: they would carry your locator.

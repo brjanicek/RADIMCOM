@@ -103,6 +103,21 @@ class Base(unittest.TestCase):
         return [c for c in self.rx.changes if "center_hz" in c or "tune_hz" in c or "gain" in c]
 
 
+class OwnerGain(unittest.TestCase):
+    def test_no_agcplus_on_the_vfo_of_a_member(self):
+        """AGC+ of the listener does not see the A/D of the owner: it would only push the owner's gain up."""
+        import sdr
+        for owner_gain in (False, True):
+            cfg = {"device": 0, "driver": "spyserver", "mode": "AM", "bandwidth": {}, "center_hz": CENTER, "tune_hz": CENTER,
+                   "sample_rate": FS, "squelch": {}, "gain": "auto", "smart_agc": False}
+            rx = sdr.Receiver(cfg, *[lambda *a: None] * 3)
+            rx.gains, rx.owner_gain, dev = [0, 1, 2], owner_gain, mock.MagicMock()
+            rx.pending = {"smart_agc": True}
+            rx._apply_pending(dev)
+            self.assertEqual((cfg["smart_agc"], cfg["gain"]), (False, "auto") if owner_gain else (True, 1))
+            self.assertEqual(dev.set_gain.called, not owner_gain)
+
+
 class Control(Base):
     def test_first_client_controls(self):
         c = self.client()

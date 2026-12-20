@@ -2725,6 +2725,7 @@ const gainLabel = (s) => (s.driver === "airspy" ? `${Number(s.gain)} / 21` : `${
 
 function renderGain() {
   const auto = st.gain === "auto", smart = !!st.smart_agc && !auto;
+  $("agcPlusKey").disabled = !!st.cmty_src;
   $("gainAuto").checked = auto;
   $("agcKey").classList.toggle("on", auto);
   $("agcPlusKey").classList.toggle("on", smart);
@@ -2732,7 +2733,8 @@ function renderGain() {
   // The browser hides a tooltip whose text changes (several times a second here): under the mouse it keeps
   // the values from the moment the mouse came, and they are refreshed when it comes again.
   const a = st.agc || {};
-  const plusTip = "AGC+ (AUTO): the tuner gain keeps the A/D headroom of the signal kind and band, cuts at once on clipping, " +
+  const plusTip = st.cmty_src ? `AGC+: not here. ${st.cmty_src} sets the gain of its dongle (its own AGC+ works for you too); its A/D converter cannot be seen from here`
+    : "AGC+ (AUTO): the tuner gain keeps the A/D headroom of the signal kind and band, cuts at once on clipping, " +
     "stops climbing when more gain buys nothing (SETTINGS › VFO › RX CHAIN)" +
     (smart ? `\nnow ${gainLabel(st)}, A/D ${minusSign(adcLevel(st) ?? "–")} dBFS${adcClip(st).any ? `, clipping ${ppmPct(adcClip(st).ppm)} of the samples` : ""}` +
       (a.why ? `\n${a.why}` : "") : "");

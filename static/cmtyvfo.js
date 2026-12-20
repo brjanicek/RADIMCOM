@@ -6,7 +6,7 @@
 const CMTY_WARN = "Let the members of the community listen to this VFO?\n\n" +
   "· A member who listens may tune the VFO (its dongle), also while you use it. Not while the FT-897 follows it, a decoder, a satellite, SCAN or REC runs.\n" +
   "· With the port forwarded on your router (NETWORKING SETUP) the samples go directly to the member, not encrypted: up to 38 Mbit/s for the whole band, about 2 Mbit/s for a narrow one. The member sees your public IP address.\n" +
-  "· Without it only VIP members (allowed by the admin of the community) can listen: over the community server, encrypted, a narrow channel (80 kHz), and nobody sees your address.\n\nYou can disconnect or block a member in the list of the clients.";
+  "· Without it only VIP members (allowed by the admin of the community) can listen: over the community server, encrypted, a narrow channel (160 kHz), and nobody sees your address.\n\nYou can disconnect or block a member in the list of the clients.";
 
 // ----- the card of a VFO in the COMMUNITY tab -----
 
@@ -14,7 +14,7 @@ const cmtySpyMHz = (r) => (r ? `${+(r[0] / 1e6).toFixed(3)}–${+(r[1] / 1e6).to
 /** The line "Listen" of a shared VFO. */
 const cmtySpyText = (v) => [`${v.spy.n ?? 0} / ${v.spy.max ?? "?"}`, cmtySpyMHz(v.spy.range_hz), v.spy.ctl ? "" : "no tuning", v.spy.relay ? "relay" : ""].filter(Boolean).join(" · ");
 
-const CMTY_RELAY = "It goes over the relay of the community server, only for VIP members (ask the admin of the community): a channel of at most 80 kHz, so no WFM, DAB and VDL2";
+const CMTY_RELAY = "It goes over the relay of the community server, only for VIP members (ask the admin of the community): a channel of at most 160 kHz, so no WFM, DAB and VDL2";
 
 function cmtyListenKey(u, d, v) {
   const can = v.spy.open || v.spy.relay;
@@ -33,7 +33,7 @@ function cmtyListenKey(u, d, v) {
       srcs.picked = `${x.driver}|${x.serial}`;
       srcs.pickedFrom = "pool";
       srcsDraw();
-      srcsBox("srcsSaveMsg", "info", `<b>${escHtml(x.owner)}</b>: click the VFO that shall listen to it, then APPLY. RETURN on that VFO gives its own source back.${x.relay ? " It goes over the relay of the community server: a channel of at most 80 kHz, so no WFM, DAB and VDL2." : ""}`);
+      srcsBox("srcsSaveMsg", "info", `<b>${escHtml(x.owner)}</b>: click the VFO that shall listen to it, then APPLY. RETURN on that VFO gives its own source back.${x.relay ? " It goes over the relay of the community server: a channel of at most 160 kHz, so no WFM, DAB and VDL2." : ""}`);
     } catch (e) { cmtySay(`VFO ${v.vfo} of ${u.nick}: ${e.message}`); }
     b.textContent = "LISTEN…";
     b.disabled = false;
@@ -104,7 +104,7 @@ function cmtySpyState(d) {
   if (c.why) return [c.why, "warn", `The members do not see this VFO: ${c.why}`];
   const open = (c.ports || {})[d.port];
   if (open === true) return ["reachable", "ok", `The community server reached the port ${d.port} at ${c.ip}: the members can listen`];
-  if (c.relay && open === false) return ["over the relay", "ok", `The internet does not reach the port ${d.port} at ${c.ip}, so only VIP members (allowed by the admin of the community) can listen, over the community server: a channel of at most 80 kHz. For all members and the whole band forward the port on the router (NETWORKING SETUP)`];
+  if (c.relay && open === false) return ["over the relay", "ok", `The internet does not reach the port ${d.port} at ${c.ip}, so only VIP members (allowed by the admin of the community) can listen, over the community server: a channel of at most 160 kHz. For all members and the whole band forward the port on the router (NETWORKING SETUP)`];
   if (open === false) return [`port ${d.port} not reachable`, "err", `The community server cannot reach the port ${d.port} at ${c.ip}: forward it on the router (NETWORKING SETUP). Checked again every 5 minutes`];
   return c.error ? [c.error, "err"] : ["checking the port…", "warn", "The community server tries the port (within a minute)"];
 }

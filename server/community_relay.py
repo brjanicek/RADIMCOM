@@ -45,6 +45,8 @@ class Session:
         self.spare = None               # Spare: the waiting connection of the owner
         self.ready = asyncio.Event()    # there is one
         self.pairs = []                 # the running tasks of the listener's connections
+        self.since, self.bytes = None, 0        # the listening now: time.time() of its start, samples sent
+        self.marks = [(self.used, 0)] * 2       # (monotonic, bytes) of the last two sweeps: the rate on the admin page
 
 
 class Spare:
@@ -123,8 +125,16 @@ class Relay:
     def state(self):
         """For the admin page."""
         with self.lock:
-            n = sum(len(s.pairs) for s in self.sessions.values())
-        return {"on": self.on, "listeners": n, "gb": self.used() / 1e9, "max_gb": self.total_max / 1e9}
+            live = list(self.sessions.values())
+        t, rows = time.monotonic(), []
+        for s in live:
+            on, (t0, n0) = bool(s.pairs), s.marks[0]
+            rows.append({"owner": s.owner, "vfo": s.key[1], "listener": s.listener, "on": on, "ready": s.spare is not None,
+                         "min": int((time.time() - s.since) / 60) if on and s.since else 0, "mb": s.bytes / 1e6 if on else 0,
+                         "mbps": max(0, s.bytes - n0) * 8e-6 / max(t - t0, 1) if on else 0})
+        rows.sort(key=lambda r: (not r["on"], r["listener"].lower(), r["owner"].lower(), r["vfo"]))
+        return {"on": self.on, "listeners": sum(len(s.pairs) for s in live), "max": self.max_listeners, "gb": self.used() / 1e9,
+                "max_gb": self.total_max / 1e9, "rows": rows}
 
     # ----- the loop -----
 
@@ -192,6 +202,7 @@ class Relay:
         bad = await asyncio.to_thread(work)
         t = time.monotonic()
         for s in live:
+            s.marks = [s.marks[1], (t, s.bytes)]
             if s.id in bad or not s.pairs and t - s.used > IDLE_S:
                 self._end(s)
 
@@ -287,6 +298,8 @@ class Relay:
         task = asyncio.current_task()
         for t in s.pairs[:-1]:                              # a lost connection may still be here; never more than two
             t.cancel()
+        if not s.pairs:
+            s.since, s.bytes, s.marks = time.time(), 0, [(time.monotonic(), 0)] * 2
         s.pairs.append(task)
         own = None
         try:
@@ -296,7 +309,7 @@ class Relay:
                 raise Refused(504, "the owner is not connected to the relay") from None
             own.w.write(b"\1")
             self._accept(w)
-            ways = [asyncio.create_task(self._copy(own.r, w, s.listener)), asyncio.create_task(self._copy(r, own.w))]
+            ways = [asyncio.create_task(self._copy(own.r, w, s)), asyncio.create_task(self._copy(r, own.w))]
             try:
                 await asyncio.wait(ways, return_when=asyncio.FIRST_COMPLETED)
             finally:
@@ -312,17 +325,18 @@ class Relay:
             s.pairs.remove(task)
             s.used = time.monotonic()
 
-    async def _copy(self, r, w, uid=None):
-        """One way; uid = the samples to this listener: counted, not faster than the rate, never silent."""
+    async def _copy(self, r, w, s=None):
+        """One way; s = the samples to the listener of this session: counted, not faster than the rate, never silent."""
         t = time.monotonic()
         while True:
-            data = await asyncio.wait_for(r.read(CHUNK), SILENT_S if uid else None)
+            data = await asyncio.wait_for(r.read(CHUNK), SILENT_S if s else None)
             if not data:
                 return
             w.write(data)
             await asyncio.wait_for(w.drain(), STALL_S)
-            if uid:
-                self._count(uid, len(data))
+            if s:
+                s.bytes += len(data)
+                self._count(s.listener, len(data))
                 t = max(t, time.monotonic() - 1) + len(data) / self.rate        # a burst of one second
                 if t > time.monotonic():
                     await asyncio.sleep(t - time.monotonic())

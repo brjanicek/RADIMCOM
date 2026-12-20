@@ -31,9 +31,9 @@ Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
   access to the router, a provider without a public IPv4 address). The admin of the community allows it for each member who wants
   to listen this way (**VIP**); the owner needs no VIP. It is used by itself when the server does not reach the port: SETTINGS › SPYSERVER shows
   *over the relay*, nothing is set up. The samples are encrypted on both ways to the server and the listener does not see
-  the address of the owner. Only a narrow channel goes over it, at most 80 kHz (no WFM, DAB, VDL2), the waterfall still shows the
-  whole band; 20 GB a month for a VIP. Both members need this version. Tested on one PC with a relay of its own; the relay
-  on the server runs, but no two members have tried it over the internet yet. Cost, measured without TLS: 0.2–0.6 % of a core
+  the address of the owner. Only a narrow channel goes over it, at most 160 kHz (no WFM, DAB, VDL2), the waterfall still shows the
+  whole band; 20 GB a month for a VIP. Both members need this version. Tested on one PC with a relay of its own, and a
+  first time by two members over the internet. Cost, measured without TLS: 0.2–0.6 % of a core
   at each side, 0.9 Mbit/s for SSB and 1.5 Mbit/s for NFM, on the server about 1 % of a core for each listener; nothing while nobody
   listens.
 - **SpyServer source: the waterfall shows the whole band of the device**, up to 2.4 MS/s, also when the server limits its I/Q
@@ -75,6 +75,16 @@ Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
 
 ### Fixes
 
+- **AIS on the VFO of another member (and on any SpyServer with Full IQ off) gave only bad CRC.** The narrow I/Q around 162.000 MHz
+  cut both channels at its edges. AIS now asks for the width both channels need, and over the relay a wide I/Q comes in 8 bits, so
+  it takes no more data than before (2.3 Mbit/s, about 1 GB an hour). When the source cannot give that width, AIS says to tune to one
+  channel. Over the relay both members need this version. Checked with made-up messages on one PC: 0 of 24 before, 23 of 24 now; not yet
+  with a real member. HFDL, ADS-B, SONDE MULTI, CELLS and MULTIWATCH still need Full IQ, so they do not work over the relay.
+- **AGC+ is off on the VFO of another member.** It cannot see the A/D converter of the owner's dongle: the key did nothing, or pushed the
+  owner's gain to the maximum when the owner allows Gain. The owner sets the gain, with the own AGC+ if it is on.
+- **SETTINGS › SPYSERVER: *Held by MULTIWATCH* without a demodulator.** The MW key alone no longer keeps the dongle where it is.
+- Community server, admin pages: the new page RELAY shows who listens to whom over the relay now, with the rate and the data; the VIP key
+  of a member is lit while the member is a VIP.
 - **SpyServer server: a client with Control could tune a VFO that its own station needed**, and with it also the FT-897 that
   followed it. While the radio follows the VFO, and during a transmission, a decoder that needs the dongle, satellite tracking,
   SCAN, REC, MULTIWATCH, or with other VFOs on the same dongle, the clients now tune only inside the band; SETTINGS ›

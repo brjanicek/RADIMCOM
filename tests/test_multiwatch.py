@@ -123,6 +123,17 @@ class MultiWatchTest(unittest.TestCase):
         self.assertEqual(rx.cfg["mw"]["solo"], CENTER + 250_000)
         self.assertAlmostEqual(peak_hz(out.mean(axis=1), FS / sdr.DECIM), 1200, delta=15)
 
+    def test_holds_only_with_a_demodulator(self):
+        """The MW key alone, without a demodulator, must not hold the dongle against a SpyServer client (app.spy_hold)."""
+        mw = multiwatch.MultiWatch(FakeRx("AM", 8000))
+        self.assertFalse(mw.holds())
+        mw.apply({"mw_on": True})
+        self.assertFalse(mw.holds())
+        mw.apply({"mw_click": CENTER - 200_000})
+        self.assertTrue(mw.holds())
+        mw.apply({"mw_on": False})
+        self.assertFalse(mw.holds())
+
     def test_off_passes_audio_through(self):
         rx = FakeRx("WFM", 200000)
         mw = multiwatch.MultiWatch(rx)

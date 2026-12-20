@@ -239,6 +239,11 @@ class MultiWatch:
         m = self.cfg()
         return bool(m["on"] and m["ch"]) and mode in MODES and not (mode == "FM" and bw > sdr.FM_NARROW_MAX)
 
+    def holds(self):
+        """Demodulators are set, so the dongle must stay where it is (the MW key alone, without one, holds nothing)."""
+        m = self.cfg()
+        return bool(m["on"] and m["ch"])
+
     def _idle(self):
         if self.running or self.chz is not None:
             self.running, self.chz, self.demods, self.fs = False, None, [], None
