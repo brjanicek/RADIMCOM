@@ -88,6 +88,36 @@ class SpyServerConfigTest(unittest.TestCase):
         assert "spy" not in m.clean_profile({})
 
 
+    def test_spy_files_extras_first_then_reload(self):
+        """compact.py / community_tunnel.py are stored first; the running own SpyServers restart only after ALL files are stored."""
+        with tempfile.TemporaryDirectory() as tmp:
+            mgr = _manager(tmp, {"A": m.clean_profile({"spy": {"engine": "radimcom"}})})
+            m.OWN_RUN, m.OWN_DIR = tmp, tmp
+            mgr.cfg["UPDATE"] = "1"
+            order, seen = [], []
+            real = os.replace
+            m.os.replace = lambda a, b: (order.append(os.path.basename(b)), real(a, b))[1]
+            mgr.server_of = lambda s: "spyserver"
+            mgr.spy_engine = lambda s: "radimcom"
+            mgr.procs, mgr.started = {"A": object()}, {"A": 1.0}
+            mgr.stop = lambda s, why: (seen.append((s, sorted(os.listdir(tmp)))), mgr.procs.pop(s))
+            files = {n: "x = 1\n" for n in m.OWN_FILES + m.OWN_EXTRA}
+            try:
+                res = mgr.spy_files(files)
+                self.assertEqual(order[:2], list(m.OWN_EXTRA))
+                self.assertEqual(len(order), 5)
+                self.assertEqual(len(seen), 1)                  # one restart, after the last file was stored
+                for n in m.OWN_FILES + m.OWN_EXTRA:
+                    self.assertIn(n, seen[0][1])
+                self.assertNotIn("A", mgr.started)              # tick() starts it again at once
+                self.assertEqual(res[1]["changed"][:2], list(m.OWN_EXTRA))
+                seen.clear()
+                mgr.procs = {"A": object()}
+                mgr.spy_files(files)                            # nothing changed: no restart
+                self.assertEqual(seen, [])
+            finally:
+                m.os.replace = real
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -45,6 +45,7 @@ location is the station QTH rounded to ~1 km unless typed. The public IP (api.ip
 directory (status.json) are asked only while SETTINGS › SPYSERVER is open, by one VFO for all.
 """
 import http.client
+import ipaddress
 import json
 import os
 import platform
@@ -62,7 +63,7 @@ import numpy as np
 
 try:
     import compact
-except ImportError:          # the Raspberry Pi gets only spyshare_pi.py, spyshare.py and spyserver.py: no COMPACT there
+except ImportError:          # a Raspberry Pi with a manager older than 1.5.7 has no compact.py: no COMPACT there
     compact = None
 from paths import data
 
@@ -429,7 +430,7 @@ class _Client:
                     self.conn.settimeout(None)
                     self.share.log_line(f'CONNECT {self.addr} "{self.name or "?"}"{" member " + self.member["uid"] if self.member else ""}')
                     self.share.hello(self)
-                elif not self.hello and not self.share.settings()["on"]:
+                elif not self.hello and self.share.stranger(self.addr):
                     break                            # community only: nothing for a stranger
                 elif cmd == CMD_SET_SETTING and len(body) >= 8:
                     setting, value = struct.unpack("<II", body[:8])
@@ -653,6 +654,15 @@ class _Client:
                 "fft_pixels": self.fft_pixels, "fft_span": fs * FFT_PART / (1 << self.fft_decim) if fs else 0}
 
 
+def from_lan(addr):
+    """An address of the local network ("ip" or "ip:port"); loopback is not one: the relay tunnel arrives there."""
+    try:
+        ip = ipaddress.ip_address(str(addr).rsplit(":", 1)[0] if str(addr).count(":") == 1 else str(addr))
+    except ValueError:
+        return False
+    return ip.is_private and not ip.is_loopback and not ip.is_unspecified
+
+
 class SpyShare:
     """The SpyServer of one VFO. publish() is called by the receiver loop with every raw block of the dongle."""
 
@@ -666,6 +676,8 @@ class SpyShare:
         self.on_change = on_change   # the centre or the gain was changed by a client: save the settings, tell the page
         self.owner = owner           # chained VFO: the name of the VFO whose dongle it uses (nothing to share here)
         self.foreign = foreign       # the VFO listens to a VFO of somebody else ("Dano · VFO A"): not shared any further
+        self.lan_first = False       # a shared dongle of a Pi (rpi/spyshare_pi.py): without a ticket only from the LAN, and the
+                                     # LAN client (the owner's RADIMCOM) comes before the members
         self.tickets = {}            # ticket -> {"uid", "nick", "max_bw", "exp" (monotonic)}
         self.banned = {}             # userid -> (monotonic time, why) no ticket until then
         self.lock = threading.Lock()
@@ -718,6 +730,10 @@ class SpyShare:
                 "follow": s.get("follow", True) is not False,
                 "gain": bool(s.get("gain")),          # the controlling client may set the gain (off: AGC+ / the VFO's gain stays)
                 "antenna": str(s.get("antenna") or ""), "description": str(s.get("description") or "")}
+
+    def stranger(self, addr):
+        """May a client at this address do nothing without a ticket?"""
+        return not self.settings()["on"] or (self.lan_first and not from_lan(addr))
 
     def active(self):
         """Does the port listen (for everybody or only for the members)?"""
@@ -989,7 +1005,7 @@ class SpyShare:
                 conn.close()
                 self.log_line(f"REJECTED {addr[0]}:{addr[1]} (max. {s_['max_clients']} clients)")
                 continue
-            if not s_["on"]:
+            if self.stranger(addr[0]):
                 conn.settimeout(HELLO_S)
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             try:
@@ -1041,10 +1057,16 @@ class SpyShare:
                 self.clients = [x for x in self.clients if x not in old]
             for x in old:
                 x.close()
-        elif not s["on"]:
+        elif self.stranger(c.addr):
             self.log_line(f"REJECTED {c.addr} ({'the code is not valid any more' if m else 'no code'}: only members of the community)")
             return False
         if s["community"] and self._count(c) >= s["max_clients"]:
+            if self.lan_first and not c.member:                # the owner comes in: the newest member makes room
+                with self.lock:
+                    last = [x for x in self.clients if x is not c and x.member]
+                if last:
+                    self.kick(uid=last[-1].member["uid"], seconds=LIMIT_S, why="full")
+                    return True
             self.log_line(f"REJECTED {c.addr} (max. {s['max_clients']} clients)")
             return False
         return True
@@ -1133,7 +1155,11 @@ class SpyShare:
         control = self.settings()["control"]
         with self.lock:
             cl = [c for c in self.clients if c.hello]
-        may = [] if self.held else [c for c in cl if c.member] or (cl if control else [])
+        members, others = [c for c in cl if c.member], [c for c in cl if not c.member]
+        if self.lan_first:                                      # the owner over the LAN, else a member
+            may = [] if self.held else (others if control else []) or members
+        else:
+            may = [] if self.held else members or (cl if control else [])
         first = may[0] if may else None
         for c in cl:
             if c.can_control != (c is first):

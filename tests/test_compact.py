@@ -190,7 +190,7 @@ class Shared(ts.Base):
 
 class RaspberryPi(unittest.TestCase):
     def test_server_without_compact(self):
-        """A Raspberry Pi has only these three files (rtltcp.SPY_OWN_FILES); COMPACT asked there is ignored."""
+        """A Raspberry Pi with a manager older than 1.5.7 has only these three files (rtltcp.SPY_OWN_FILES); COMPACT asked there is ignored."""
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         code = ("import sys, types, spyshare_pi; spyshare_pi._stubs({'status': 'x.json'}); import spyshare, spyserver; "
                 "assert spyshare.compact is None and spyserver.compact is None")
@@ -199,6 +199,30 @@ class RaspberryPi(unittest.TestCase):
                 shutil.copy(os.path.join(root, "rpi" if name == "spyshare_pi.py" else "", name), tmp)
             r = subprocess.run([sys.executable, "-c", code], cwd=tmp, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_server_with_compact(self):
+        """Manager 1.5.7: compact.py comes next to the three files and COMPACT is on (numpy is all it needs)."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        code = ("import sys, types, spyshare_pi; spyshare_pi._stubs({'status': 'x.json'}); import spyshare, spyserver; "
+                "assert spyshare.compact is not None and spyserver.compact is not None")
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in rtltcp.SPY_OWN_FILES + ("compact.py",):
+                shutil.copy(os.path.join(root, "rpi" if name == "spyshare_pi.py" else "", name), tmp)
+            r = subprocess.run([sys.executable, "-c", code], cwd=tmp, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_files_sent_to_older_managers(self):
+        """An older manager refuses unknown extra files: the newest one is dropped until it takes them."""
+        sent = []
+
+        def post(server, path, body, timeout=0):
+            sent.append(sorted(body["files"]))
+            return {"error": "files must be x"} if "compact.py" in body["files"] else {"ok": True}
+        with mock.patch.object(rtltcp, "_post", post):
+            self.assertEqual(rtltcp.server_spy_files("s"), {"ok": True})
+        self.assertIn("compact.py", sent[0])
+        self.assertIn("community_tunnel.py", sent[1])
+        self.assertNotIn("compact.py", sent[1])
 
     def test_compact_request_is_ignored(self):
         with mock.patch.object(spyshare, "compact", None):

@@ -718,6 +718,7 @@ def _post(server, path, obj, timeout=6, headers=None):
 
 
 SPY_OWN_FILES = ("spyshare_pi.py", "spyshare.py", "spyserver.py")
+SPY_EXTRA_FILES = ("community_tunnel.py", "compact.py")   # optional on the Pi, oldest first
 
 
 def server_spy_files(server):
@@ -726,12 +727,19 @@ def server_spy_files(server):
     base = os.path.dirname(os.path.abspath(__file__))
     files = {}
     try:
-        for name in SPY_OWN_FILES:
+        # community_tunnel.py: the relay of the community server (manager 1.5.5); compact.py: COMPACT (manager 1.5.7)
+        for name in SPY_OWN_FILES + SPY_EXTRA_FILES:
             with open(os.path.join(base, "rpi" if name == "spyshare_pi.py" else "", name), encoding="utf-8") as f:
                 files[name] = f.read()
     except OSError as e:
         return {"error": f"SpyServer files of RADIMCOM not found ({e})"}
-    return _post(server, "/spyfiles", {"files": files}, timeout=15)
+    res = _post(server, "/spyfiles", {"files": files}, timeout=15)
+    for name in reversed(SPY_EXTRA_FILES):                  # an older manager takes fewer: drop the newest extra and retry
+        if not str(res.get("error", "")).startswith("files must be"):
+            break
+        del files[name]
+        res = _post(server, "/spyfiles", {"files": files}, timeout=15)
+    return res
 
 
 def server_profile(server, serial, profile):
