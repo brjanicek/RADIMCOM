@@ -42,6 +42,14 @@ Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
 - **Less work for the page:** frequencies and bandwidths are formatted about 35 times faster (2.1 % of the main thread before,
   0.1 % for the bandwidths now, the frequencies no longer among the 40 busiest functions). The level meter at MAIN / CUE
   is checked 30 times a second instead of 60 and reads a longer piece of the sound, so that short peaks and CLIP still show.
+- **NEW RC layout: the window needs about 22 % of a core less.** Each change in the VFO window (~20 a second) also painted the
+  logo and the glow of every dot of the clock again; the VFO window has its own layer now. The GPU process of the browser fell
+  from 50 % to 28 % of a core (measured in Chrome on a GT 1030), the look is the same. OLD RC has no dot clock and stays as it was.
+- **SETTINGS › DEBUG › GPU TEST: what in the page loads the graphics side of the window.** In about 1.5 minutes it switches parts
+  of the page off one after another on the SPECTRUM tab and lists what each of them costs; another tab stops it. Only in the
+  RADIMCOM window, and not yet tried there: checked in Chrome with the process data supplied by the test. PROCESSES in the report
+  shows the window split into the GPU process, the page, audio, network and the rest. Needs a restart of RADIMCOM. Cost: nothing
+  until the button is pressed; one reading of the processes takes about 4.5 ms on the server.
 
 ### Fixes
 

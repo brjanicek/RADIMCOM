@@ -3770,13 +3770,15 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <button class="key small" id="dbgRun" title="Start / stop measuring. It keeps measuring on the other tabs too: go where it is slow, come back, COPY">START</button>
               <button class="key small" id="dbgReset" title="Start the numbers again from now">RESET</button>
               <button class="key small" id="dbgCopy" title="Copy the whole text">COPY</button>
+              <button class="key small" id="dbgGpu" title="What in the page loads the GPU process of the window: about 1.5 minutes on the SPECTRUM tab, parts of the page disappear one after another. Only in the RADIMCOM window; another tab stops it">GPU TEST</button>
               <label title="Measure every global function of the page (own time and with the calls inside). Takes effect at START"><input type="checkbox" id="dbgFns" checked> FUNCTIONS</label>
               <label title="The servers of the VFOs look 50 times a second where each thread works (file:line)"><input type="checkbox" id="dbgPy" checked> PYTHON LINES</label>
             </div>
             <pre class="dbg-out" id="dbgOut"></pre>
             <p class="note">Page: frames, everything that ran (functions, events of the servers, timers, frames, clicks),
               requests, what the browser reports as slow. Servers: CPU of each process and of each thread of every VFO,
-              with the lines of code where it works. Measuring costs a little itself; STOP when done.</p>
+              with the lines of code where it works. Measuring costs a little itself; STOP when done. GPU TEST: what the
+              painting of the page costs, part by part.</p>
           </div>
           </div>
         </div>
@@ -4147,6 +4149,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/snfast.js"></script><!-- SUN NOISE › SUN SCAN · FAST: continuous sweeps there and back -->
 <script src="/static/txmeter.js"></script><!-- VFO window: the RF GAIN row turns into TX with the modulation while transmitting -->
 <script src="/static/layoutb.js"></script><!-- LAYOUT B of the head (A/B test): SETTINGS › GENERAL › SKINS › LAYOUT -->
+<script src="/static/dbggpu.js"></script><!-- SETTINGS › DEBUG › GPU TEST: what loads the GPU process of the window (sysload.py) -->
 <script src="/static/afset.js"></script><!-- AF SETTINGS under TX CONTROL in B: right click on BPF (afset.css) -->
 <script src="/static/spectrum3d.js"></script><!-- 3D SPECTRUM: SPECTRUM SETTINGS › 3D SPECTRUM (WebGL2) -->
 <script src="/static/wfgl.js"></script><!-- WebGL2 waterfalls: WATERFALL SETTINGS › WEBGL -->
