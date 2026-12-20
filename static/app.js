@@ -21663,7 +21663,7 @@ function rtlProfRateWarn() {
   const x = rtlProfCtx && (rtl.data.servers || []).find((s) => s.server === rtlProfCtx.server);
   const st = x && x.status, link = st && st.link && st.link.bitrate_mbps;
   el.hidden = true;
-  if (!link || RTL_DECODERS[f.elements.mode.value]) return;                                // unknown (old manager, no speed): nothing
+  if (!link || RTL_DECODERS[rtlProfMode(f)]) return;                                // unknown (old manager, no speed): nothing
   const old = /Raspberry Pi (Model [AB]|Zero)/.test(st.model || "");
   const usable = Math.min(link * 0.65, old ? 60 : Infinity);
   const ds = (st.dongles || []).filter((d) => d.serial && !d.stopped);
@@ -21923,6 +21923,25 @@ const rtlV23 = (st) => rtlHas(st, "decoders");
 const rtlV26 = (st) => rtlHas(st, "ism");   // the ISM decoder (rtl_433)
 const rtlIsmHide = new Set();           // serial@server whose small window of the ISM decoder is folded
 const rtlIsmView = new Map();           // serial@server -> "dev" (the devices heard) instead of the last messages
+const RTL_SONDE_TYPES = [["rs41mod", "RS41"], ["dfm09mod", "DFM"], ["m10m20mod", "M10 / M20"], ["lms6Xmod", "LMS6"],
+  ["imet54mod", "iMet-54"], ["mp3h1mod", "MP3-H1"], ["meisei100mod", "Meisei"], ["mts01mod", "MTS01"], ["cf06ht03mod", "CF-06"]];
+function rtlProfSondeFill(so) {
+  const f = $("rtlProfForm"), types = so.types || [];
+  f.elements.sonde_mhz.value = so.freq_hz ? String(so.freq_hz / 1e6) : "";
+  $("rtlProfSondeTypes").innerHTML = RTL_SONDE_TYPES.map(([v, n]) =>
+    `<label><input type="checkbox" name="sonde_type" value="${v}"${types.includes(v) ? " checked" : ""}> ${n}</label>`).join("");
+  const g = so.gain != null ? +so.gain : 49.6;
+  const gains = RTL_ADSB_GAINS.includes(g) ? RTL_ADSB_GAINS : [...RTL_ADSB_GAINS, g].sort((a, b) => b - a);
+  f.elements.sonde_gain.innerHTML = (gains.some((v) => v < 0) ? gains : [...gains, -10])
+    .map((v) => `<option value="${v}">${v < 0 ? "AGC" : `${v.toFixed(1)} dB${v === 49.6 ? " (max)" : ""}`}</option>`).join("");
+  f.elements.sonde_gain.value = String(g < 0 ? -10 : g);
+  f.elements.sonde_max.value = String(so.max_channels || 2);
+}
+function rtlProfSonde() {
+  const f = $("rtlProfForm"), mhz = f.elements.sonde_mhz.value.trim().replace(",", ".");
+  return { gain: +f.elements.sonde_gain.value, max_channels: +f.elements.sonde_max.value, types: [...f.querySelectorAll('input[name="sonde_type"]:checked')].map((x) => x.value),
+    freq_hz: mhz ? Math.round(+mhz * 1e6) : 0 };
+}
 const RTL_DECODERS = { adsb: { name: "ADS-B", inst: "adsb_installed", ver: rtlV23 }, rtl433: { name: "ISM", inst: "rtl433_installed", ver: rtlV26 } };
 function rtlProfDecFill(x, p, cur) {
   const f = $("rtlProfForm"), st = (x && x.status) || {}, ok = rtlV23(st);
@@ -21942,7 +21961,8 @@ function rtlProfDecFill(x, p, cur) {
   // one choice: the decoder of the profile, else its server, else what serves the dongle now
   const boot = p.boot || {}, spy = st.spyserver !== false;        // older managers: unknown, SPY Server offered
   const anySpy = spy || !!st.spy_own;                              // RADIMCOM's own one does not need Airspy's
-  // SONDE / AIS have no settings here: a dongle that runs one keeps it (saving must not switch it)
+  rtlProfSondeFill(p.sonde || {});
+  // AIS has no settings here: a dongle that runs it keeps it (saving must not switch it); so does a SONDE one
   const kept = ["sonde", "ais"].includes(cur) ? cur : null;
   let mode = kept || ["adsb", "rtl433"].find((k) => sd.includes(k)) || boot.server || cur || "rtl_tcp";
   if (!RTL_MODE_NAMES[mode] || (mode === "spyserver" && !anySpy && boot.server !== "spyserver")) mode = "rtl_tcp";
@@ -21950,10 +21970,10 @@ function rtlProfDecFill(x, p, cur) {
     const dec = RTL_DECODERS[o.value], usable = !dec || dec.ver(st) || o.value === mode;
     o.disabled = !usable;
     o.title = usable ? "" : RTL_NEEDS;
-    o.hidden = (o.value === "spyserver" && !anySpy && mode !== "spyserver") || (["sonde", "ais"].includes(o.value) && o.value !== mode);
+    o.hidden = (o.value === "spyserver" && !anySpy && mode !== "spyserver") || (o.value === "spyserver_own" && !anySpy && mode !== "spyserver") || (o.value === "ais" && mode !== "ais") || (o.value === "sonde" && !st.sonde_installed && mode !== "sonde");
   }
-  f.elements.mode.value = mode;
-  const sp = p.spy || {};                       // SPY Server of this dongle (manager 1.4.4+); not saved yet = as served now
+  const sp = p.spy || {};
+  f.elements.mode.value = mode === "spyserver" && sp.engine === "radimcom" ? "spyserver_own" : mode;                       // SPY Server of this dongle (manager 1.4.4+); not saved yet = as served now
   f.elements.spy_port.value = sp.port || "";
   f.elements.spy_max.value = sp.max_clients || "";
   f.elements.spy_bw.value = sp.max_bw ? String(sp.max_bw / 1e3) : "";
@@ -21966,8 +21986,9 @@ function rtlProfDecFill(x, p, cur) {
   f.elements.spy_engine.value = sp.engine === "radimcom" ? "radimcom" : "airspy";
   f.elements.spy_center.value = rtlMHz(sp.center_hz);
   f.elements.spy_gain.checked = !!sp.gain;
+  f.elements.spy_cmty.checked = !!sp.community;
   for (const el of f.querySelectorAll('[name^="spy_"]')) el.disabled = !rtlHas(st, "spycfg");
-  const own = f.elements.spy_engine.options[1];
+  const own = f.elements.mode.querySelector('option[value="spyserver_own"]');
   own.disabled = !(rtlHas(st, "spyown") && st.spy_own) && sp.engine !== "radimcom";
   own.title = own.disabled ? "Needs rtltcp-manager 1.4.5, python3-scipy and a Pi with 4 cores" : "";
   f.elements.mode.title = RTL_DECODERS[mode] ? "A decoder on the server takes the whole dongle and sends only its results" : "The dongle is served to the VFOs";
@@ -21977,10 +21998,14 @@ function rtlProfDecFill(x, p, cur) {
   f.elements.boot.title = f.elements.boot.disabled ? RTL_NEEDS : "";
   rtlProfDecWarn();
 }
+/** Mode of the DONGLE PROFILE form: both SPY Servers are one mode in the list, "spyserver_own" = RADIMCOM's. */
+function rtlProfMode(f) { const v = f.elements.mode.value; return v === "spyserver_own" ? "spyserver" : v; }
 function rtlProfDecWarn() {
   const f = $("rtlProfForm"), el = $("rtlProfDecWarn");
   const x = rtlProfCtx && ((rtl.data && rtl.data.servers) || []).find((s) => s.server === rtlProfCtx.server);
-  const st = (x && x.status) || {}, kind = f.elements.mode.value, info = RTL_DECODERS[kind], on = !!info;
+  const st = (x && x.status) || {}, kind = rtlProfMode(f), info = RTL_DECODERS[kind], on = !!info;
+  if (f.elements.mode.value === "spyserver_own") f.elements.spy_engine.value = "radimcom";
+  else if (kind === "spyserver") f.elements.spy_engine.value = "airspy";
   const ownSpy = f.elements.spy_engine.value === "radimcom";
   for (const el of f.querySelectorAll("[data-mode]")) el.hidden = !el.dataset.mode.split(" ").includes(kind);
   for (const el of f.querySelectorAll("[data-own]")) el.hidden = !ownSpy || (!!el.dataset.mode && kind !== "spyserver");
@@ -22014,11 +22039,11 @@ function rtlProfSpyInfo(st) {
   $("rtlProfSpyAddr").title = addr;
   const w = $("rtlProfSpyWarn"), old = !rtlHas(st, "spycfg");
   w.textContent = old ? "These settings need rtltcp-manager 1.4.4: close this window and press UPDATE on the server." : "";
-  w.hidden = !old || $("rtlProfForm").elements.mode.value !== "spyserver";
+  w.hidden = !old || rtlProfMode($("rtlProfForm")) !== "spyserver";
   const c = $("rtlProfSpyCost"), f = $("rtlProfForm");
   c.textContent = f.elements.spy_engine.value === "radimcom"
     ? "RADIMCOM SpyServer: ~115 MB RAM per dongle and 40–70 % of one core per client (Airspy's: ~9 MB, 25–45 %)." : "";
-  c.hidden = !c.textContent || f.elements.mode.value !== "spyserver";
+  c.hidden = !c.textContent || rtlProfMode(f) !== "spyserver";
 }
 $("rtlProfDecInstall").addEventListener("click", async () => {
   if (!rtlProfCtx) return;
@@ -22028,7 +22053,7 @@ $("rtlProfDecInstall").addEventListener("click", async () => {
     $("rtlProfMsg").textContent = "Set up the Updates of this server first (enable_sysupdate.sh on, KEY)";
     return;
   }
-  const kind = $("rtlProfForm").elements.mode.value, ism = kind === "rtl433";
+  const kind = rtlProfMode($("rtlProfForm")), ism = kind === "rtl433";
   if (!RTL_DECODERS[kind]) return;
   const est = { old: "about 5–15 min", mid: "about 1–4 min", fast: "about 1–2 min" }[rtlBoard(st)];
   if (!confirm(ism ? `INSTALL the ISM decoder (rtl_433) on ${server}?\n\n`
@@ -22222,7 +22247,7 @@ $("rtlProfForm").addEventListener("submit", async (e) => {
   if (!rtlProfCtx) return;
   const f = e.target, num = (v) => (String(v).trim() === "" ? null : +String(v).replace(",", "."));
   const hz = (v) => { const n = num(v); return n == null ? null : n * 1e6; };
-  const be = f.elements.boot.value, mode = f.elements.mode.value;
+  const be = f.elements.boot.value, mode = rtlProfMode(f);
   const profile = {
     name: f.elements.name.value.trim(), note: f.elements.note.value.trim(),
     // one choice: the server / decoder applied after a boot; a decoder also gets its ▶ key in the dongle row
@@ -22238,13 +22263,22 @@ $("rtlProfForm").addEventListener("submit", async (e) => {
       f_max_hz: hz(f.elements.f_max.value), gain_dbi: num(f.elements.gain.value) },
   };
   const spyNums = [];
+  const cur = (rtlProfCtx && (((((rtl.data && rtl.data.servers) || []).find((s) => s.server === rtlProfCtx.server) || {}).status || {}).dongles
+    || []).find((q) => q.serial === rtlProfCtx.serial)) || {};
+  const oldSonde = (cur.profile || {}).sonde || {};
+  if (mode === "sonde") {
+    profile.sonde = rtlProfSonde();
+    const hzs = profile.sonde.freq_hz;
+    if (hzs && !(hzs >= 400e6 && hzs <= 406.5e6)) { $("rtlProfMsg").textContent = "sonde frequency: 400–406 MHz, or empty"; return; }
+  }
   if (!f.elements.spy_port.disabled) {
     const bw = num(f.elements.spy_bw.value);
     profile.spy = { port: num(f.elements.spy_port.value) || 0, max_clients: num(f.elements.spy_max.value),
       max_bw: bw == null ? 0 : Math.round(bw * 1e3), control: f.elements.spy_control.checked, list: f.elements.spy_list.checked,
       fmin_hz: hz(f.elements.spy_fmin.value), fmax_hz: hz(f.elements.spy_fmax.value),
       antenna: f.elements.spy_ant.value.trim(), description: f.elements.spy_desc.value.trim(),
-      engine: f.elements.spy_engine.value, gain: f.elements.spy_gain.checked, center_hz: hz(f.elements.spy_center.value) };
+      engine: f.elements.spy_engine.value, gain: f.elements.spy_gain.checked, center_hz: hz(f.elements.spy_center.value),
+      community: f.elements.spy_cmty.checked };
     spyNums.push(profile.spy.port, profile.spy.max_clients, profile.spy.max_bw, profile.spy.fmin_hz, profile.spy.fmax_hz,
       profile.spy.center_hz);
   }
@@ -22259,10 +22293,12 @@ $("rtlProfForm").addEventListener("submit", async (e) => {
   const busy = (((x && x.vfos) || {})[rtlProfCtx.serial] || []).join(", ");
   // a running SPY Server reads its settings when it starts: restart it only when they changed
   const spyKeys = ["port", "max_clients", "max_bw", "control", "list", "fmin_hz", "fmax_hz", "antenna", "description",
-    "engine", "gain", "center_hz"];
+    "engine", "gain", "center_hz", "community"];
   const old = (d.profile || {}).spy || { port: 0, max_clients: null, max_bw: 0, control: true, list: false,
-    fmin_hz: null, fmax_hz: null, antenna: "", description: "", engine: "airspy", gain: false, center_hz: null };
+    fmin_hz: null, fmax_hz: null, antenna: "", description: "", engine: "airspy", gain: false, center_hz: null, community: false };
   const spyNew = mode === "spyserver" && !!profile.spy && spyKeys.some((k) => (profile.spy[k] ?? null) !== (old[k] ?? null));
+  const sondeNew = !!profile.sonde && Object.entries({ freq_hz: 0, types: [], gain: 49.6, max_channels: 2 })
+    .some(([k, v]) => String(profile.sonde[k]) !== String(oldSonde[k] ?? v));
   if (start && spyNew && busy && d.server === mode && d.running && !confirm(`VFO ${busy} uses dongle ${rtlProfCtx.serial}: `
     + "its SPY Server restarts with the new settings (a few seconds without signal). SAVE and start?")) return;
   // a running dongle of a VFO that changes its server: as the keys of the dongle row, ask first
@@ -22275,7 +22311,7 @@ $("rtlProfForm").addEventListener("submit", async (e) => {
     let done = "saved";
     if (start) {
       try {
-        await rtlProfStart(server, serial, mode, st, d, spyNew);
+        await rtlProfStart(server, serial, mode, st, d, spyNew || sondeNew);
         done = "saved and started";
       } catch (err) { throw new Error(`saved, not started: ${err.message}`); }
       finally { rtl.at = 0; }
@@ -22638,7 +22674,16 @@ function rtlCommunityCell(st, x) {
     <button class="key small" data-rtl-comm="dialog" data-server="${sv}" title="Share what this server decodes with the RADIMCOM community (optional, off by default)">${on ? "SETTINGS" : "SET UP"}</button>`
     + (on ? ` <button class="key small" data-rtl-comm="off" data-server="${sv}">OFF</button>` : "")
     + (!on && c.server ? ` <button class="key small" data-rtl-comm="on" data-server="${sv}" title="Switch the community of this server on again with the settings it has">ON</button>` : "")
-    + (rtlCommunityDiffers(c) ? ` <button class="key small" data-rtl-comm="station" data-server="${sv}" title="Connect this server with the community account of this RADIMCOM (SETTINGS › COMMUNITY). Its shared decoders and commands stay as they are.">USE RADIMCOM SETTINGS</button>` : "");
+    + (rtlCommunityDiffers(c) ? ` <button class="key small" data-rtl-comm="station" data-server="${sv}" title="Connect this server with the community account of this RADIMCOM (SETTINGS › COMMUNITY). Its shared decoders and commands stay as they are.">USE RADIMCOM SETTINGS</button>` : "")
+    + rtlListenKey(st, c, sv);
+}
+// LISTEN (manager 1.5.5): the members may listen to the dongles ticked "Community" (RADIMCOM SpyServer)
+function rtlListenKey(st, c, sv) {
+  if (!("has_token" in c) || !(rtl.data && rtl.data.community_station) || !(st.spy_own || c.has_token)) return "";   // a Pi 1 cannot
+  const tip = c.has_token
+    ? `Members may listen to the dongles of this server ticked Community (✎ of a dongle). Take the token of the community account back.${c.listen_error ? `\nPort check: ${rtlEsc(c.listen_error)}` : ""}`
+    : "Let members of the community listen to dongles of this server: it gets the account of this RADIMCOM and its API token. Then tick Community at a dongle (✎, RADIMCOM SpyServer).";
+  return ` <button class="key small" data-rtl-comm="${c.has_token ? "nolisten" : "listen"}" data-server="${sv}" title="${tip}">${c.has_token ? "STOP LISTEN" : "ALLOW LISTEN"}</button>`;
 }
 // RADIMCOM has a community account and the server has none, another one, or cannot log in with it
 function rtlCommunityDiffers(c) {
@@ -22702,7 +22747,13 @@ $("rtlServers").addEventListener("click", (e) => {
     b.disabled = true;
     rtlCommunityPost(server, "station", { decoders: dec, ctl_enabled: !!c.ctl_enabled })
       .then(() => { rtl.at = 0; }).catch((err) => { alert(`${server}: ${err.message}`); b.disabled = false; });
-  } else if (b.dataset.rtlComm === "off" || b.dataset.rtlComm === "on") {
+  } else if (b.dataset.rtlComm === "listen") {
+    const c = ((((rtl.data || {}).servers || []).find((q) => q.server === server) || {}).status || {}).community || {};
+    if (!confirm(`Let members of the community listen to dongles of ${server}?\n\nThe server gets the account of this RADIMCOM including its API token (sent over your LAN, kept on the server). Whoever controls the server can act under this account.`)) return;
+    b.disabled = true;
+    rtlCommunityPost(server, "listen", { decoders: c.server ? c.decoders || [] : [], ctl_enabled: !!c.ctl_enabled })
+      .then(() => { rtl.at = 0; }).catch((err) => { alert(`${server}: ${err.message}`); b.disabled = false; });
+  } else if (["off", "on", "nolisten"].includes(b.dataset.rtlComm)) {
     b.disabled = true;
     rtlCommunityPost(server, b.dataset.rtlComm).then(() => { rtl.at = 0; }).catch((err) => { alert(`${server}: ${err.message}`); b.disabled = false; });
   }
