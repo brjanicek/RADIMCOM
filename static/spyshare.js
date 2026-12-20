@@ -166,7 +166,7 @@ function spyRender(v, d) {
   spyText(`spyDir_${k}`, d.chained || !d.on ? "" : spyDirText(d));
   $(`spyDir_${k}`).classList.toggle("err", !!(d.on && d.list && d.dir_error));
   const rows = (d.clients || []).map((c) => {
-    const who = `${c.member || c.name} · ${c.addr}`;
+    const who = `${c.member || c.name} · ${c.relay ? "relay" : c.addr}`;
     const fft = c.fft ? `FFT ${c.fft_pixels} px over ${(c.fft_span / 1e3).toFixed(1)} kHz, 15 frames/s` : "no FFT";
     const tip = `${who}\n${c.iq ? `I/Q ${c.format}` : "no I/Q"} · ${fft}${c.control ? " · controls the dongle" : ""}${c.streaming ? "" : " · not streaming"}` +
       `\nconnected ${new Date(c.since * 1000).toLocaleTimeString()}`;

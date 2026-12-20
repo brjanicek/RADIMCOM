@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS users (
     userid TEXT PRIMARY KEY COLLATE NOCASE, nick TEXT, grid6 TEXT, email TEXT, install_id TEXT, callsign INTEGER DEFAULT 0,
     note TEXT DEFAULT '', status TEXT NOT NULL, reason TEXT DEFAULT '', admin_note TEXT DEFAULT '', created TEXT,
     approved_at TEXT, approved_by TEXT, api_token_hash TEXT, last_seen TEXT, last_ip TEXT, sw TEXT,
-    reset_install_id TEXT, reset_at TEXT, reset_ip TEXT);
+    reset_install_id TEXT, reset_at TEXT, reset_ip TEXT, vip INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS users_token ON users (api_token_hash);
 CREATE TABLE IF NOT EXISTS keys (
     userid TEXT PRIMARY KEY COLLATE NOCASE, install_id TEXT, key_hash TEXT, expires TEXT, attempts INTEGER DEFAULT 0, used_at TEXT);
@@ -59,6 +59,7 @@ def load_config(path):
     c = configparser.ConfigParser(interpolation=None)
     c.read_dict({"server": {"listen": "127.0.0.1:8020", "data": "/var/lib/community-server", "mqtt_host": "", "mqtt_port": "8883",
                             "admin_ips": ""},
+                 "relay": {"listen": "", "max_kbps": "3500", "member_gb": "20", "total_gb": "80", "max_listeners": "20"},
                  "mail": {"host": "", "port": "587", "user": "", "password": "", "from": "", "admins": ""}})
     with open(path, encoding="utf-8") as f:
         c.read_file(f)
@@ -112,6 +113,8 @@ class Core:
         with contextlib.closing(sqlite3.connect(self.path)) as c:
             c.execute("PRAGMA journal_mode=WAL")
             c.executescript(SCHEMA)
+            if "vip" not in [r[1] for r in c.execute("PRAGMA table_info(users)")]:        # a database made before 2026-12-20
+                c.execute("ALTER TABLE users ADD COLUMN vip INTEGER DEFAULT 0")
 
     # ---- database ----
     @contextlib.contextmanager
@@ -345,6 +348,15 @@ class Core:
         if on:
             self.mail(u["email"], "RADIMCOM community: account blocked", f"The account {uid} was blocked by the admin.")
 
+    def vip(self, uid, who, on):
+        """A VIP may share VFOs through the relay (community_relay.py)."""
+        with self.tx() as c:
+            u = c.execute("SELECT * FROM users WHERE userid = ? AND status = 'ACTIVE'", (uid,)).fetchone()
+            if not u:
+                raise Refused(409, "the user is not active")
+            c.execute("UPDATE users SET vip = ? WHERE userid = ?", (int(on), uid))
+            self._audit(c, who, "VIP on" if on else "VIP off", u["userid"])
+
     def kick(self, uid, who):
         u = self.user(uid)
         if u["status"] != "ACTIVE":
@@ -372,6 +384,8 @@ class Core:
             uid = u["userid"]
             c.execute("DELETE FROM users WHERE userid = ?", (uid,))
             c.execute("DELETE FROM keys WHERE userid = ?", (uid,))
+            if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'relay_usage'").fetchone():        # community_relay.py
+                c.execute("DELETE FROM relay_usage WHERE userid = ?", (uid,))
             c.execute("INSERT INTO users (userid, status, created) VALUES (?, 'DELETED', ?)", (uid, u["created"]))
             self._audit(c, who, "deleted", uid)
             if uid in self.broker.clients():

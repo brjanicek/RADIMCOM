@@ -24,6 +24,7 @@ import sources  # noqa: E402
 DANO, EVA, IVO = "Dano-1459", "Eva-0001", "Ivo-0002"
 SRC = f"cmty:{DANO}/shack/A"
 TICKET = "0123456789abcdef" * 2
+SID = "fedcba9876543210" * 2
 
 
 class Broker:
@@ -47,12 +48,17 @@ def member(broker, uid, device, **cfg):
     com = SimpleNamespace(cfg=c, client=broker, conn={"status": "connected"}, vfos_fn=lambda: [{"name": "A", "port": 1}], users=cu.Users(),
                           wake=threading.Event(), checks=[], save=c.update)
     com._save = lambda **k: c.update(k)
-    com.open = True
+    com.open, com.sessions = True, []
 
     def api(method, path, body=None, token=False):
+        if path == "me/relay":
+            if com.relay is not True:
+                raise community.ApiError(com.relay, "refused")
+            com.sessions.append(body)
+            return {"id": SID}
         com.checks.append(body["ports"])
-        return {"ip": com.ip, "ports": {str(p): com.open for p in body["ports"]}}
-    com.api, com.ip = api, "62.65.54.1"
+        return {"ip": com.ip, "ports": {str(p): com.open for p in body["ports"]}, "relay": com.relay}
+    com.api, com.ip, com.relay = api, "62.65.54.1", False
     com.vfo = cv.CommunityVfo(com)
     broker.members.append((com, com.vfo.topics(uid, device, com.vfo.shares(), True)))
     return com
@@ -142,10 +148,33 @@ class Asking(unittest.TestCase):
         while self.dano.vfo.checking and time.monotonic() < end:
             time.sleep(.01)
         row = self.dano.vfo.rows([{"vfo": "A", "on": True}], st)[0]
-        self.assertEqual(row["spy"], {"max": 2, "n": 1, "range_hz": [24000000, 1766000000], "ctl": True, "open": True})
+        self.assertEqual(row["spy"], {"max": 2, "n": 1, "range_hz": [24000000, 1766000000], "ctl": True, "open": True, "relay": False})
         self.assertEqual(self.dano.checks, [[5555]])                 # asked once
         self.assertEqual(cu.clean_vfo(dict(row, dev={}))["spy"], row["spy"])
         self.assertNotIn("spy", self.dano.vfo.rows([{"vfo": "A", "on": True}], [{"spy_cm": None}])[0])
+
+    def test_relay(self):
+        served = []
+        self.dano.vfo.tunnels.serve = lambda *a: served.append(a)
+        self.dano.open, self.dano.relay = False, True
+        self.assertEqual(self.eva.vfo.ticket(SRC), ("relay:" + SID, TICKET))
+        self.assertEqual(self.dano.sessions, [{"vfo": "shack/A", "listener": EVA}])
+        self.assertEqual(served, [(SID, 5555)])
+        self.assertEqual(self.calls[-1][2]["max_bw"], cv.RELAY_BW)
+        self.assertNotIn(self.dano.ip, json.dumps(self.b.log))          # the listener does not learn the address
+        row = self.dano.vfo.rows([{"vfo": "A", "on": True}], [{"spy_cm": {"max": 2, "n": 0, "range_hz": [1, 2], "port": 5555, "ctl": True}}])[0]
+        self.assertEqual((row["spy"]["open"], row["spy"]["relay"]), (False, True))
+        self.dano.vfo.ports[5555] = True                                # forwarded since then: directly
+        self.assertEqual(self.eva.vfo.ask(SRC)["host"], self.dano.ip)
+        self.dano.vfo.ports[5555] = False
+        self.dano.relay = 429                                           # (known as on from the last check)
+        self.assertEqual(self.why(), cv.WHY["quota"])
+        self.dano.relay = 503
+        self.assertEqual(self.why(), cv.WHY["relay"])
+        good = {"ok": True, "relay": SID, "ticket": TICKET}
+        self.assertEqual(cv.clean_answer(dict(good, host="62.65.54.1")), good)
+        for bad in ({"relay": "../x"}, {"relay": None}, {"ticket": ""}):
+            self.assertIsNone(cv.clean_answer({**good, **bad}))
 
     def test_foreign_vfo_is_not_passed_on(self):
         row = community.vfo_row("B", {"status": "running", "tune_hz": 7e6, "mode": "USB", "cmty_src": "Dano · VFO A", "driver": "spyserver"})

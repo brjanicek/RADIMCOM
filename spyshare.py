@@ -306,6 +306,7 @@ class _Client:
         self.decim = 0
         self.member = None           # a member of the community: {"uid", "nick"}; None = somebody else
         self.ticket = ""
+        self.max_bw = 0              # a member over the relay of the community server: its I/Q at most so wide (Hz), 0 = no limit
         self.base = 0                # decimation stage the client counts from (its stage 0), set by SpyShare.hello
         self.iq_hz = None            # None = the centre of the dongle
         self.can_control = False
@@ -443,7 +444,7 @@ class _Client:
             # the client sees a device of fs / 2^min_decim (Max kHz of SETTINGS › SPYSERVER): its stage 0 = our min_decim,
             # so it can never ask a wider band (SDR# without "full IQ" did not keep MinimumIQDecimation: wrong frequencies)
             # (a RADIMCOM sees the whole device, its stage 0 = ours; the limit holds for its I/Q all the same)
-            self.decim = min(max(self.base + int(value), sh.min_decim()), sh.decim_stages())
+            self.decim = min(max(self.base + int(value), sh.min_decim(self.max_bw)), sh.decim_stages())
             self.sync_due = True
         elif setting == SET_IQ_FREQUENCY:
             self.iq_hz = sh.clamp_hz(value)        # SDR# with control does not keep the device limits itself
@@ -620,7 +621,7 @@ class _Client:
 
     def info(self, fs):
         rate = fs / (1 << self.decim) if fs else 0
-        return {"addr": self.addr, "name": self.name or "?", "member": self.member and self.member["uid"], "since": round(self.since), "rate": rate,
+        return {"addr": self.addr, "name": self.name or "?", "member": self.member and self.member["uid"], "relay": bool(self.max_bw), "since": round(self.since), "rate": rate,
                 "iq_hz": self.iq_hz, "format": FMT_NAME.get(self.fmt, "?"), "control": self.can_control,
                 "streaming": self.streaming, "mbps": round(self.mbps, 2), "cpu": round(self.cpu, 1),
                 "dropped": self.dropped, "iq": self.wants(STREAM_IQ), "fft": self.wants(STREAM_FFT),
@@ -640,7 +641,7 @@ class SpyShare:
         self.on_change = on_change   # the centre or the gain was changed by a client: save the settings, tell the page
         self.owner = owner           # chained VFO: the name of the VFO whose dongle it uses (nothing to share here)
         self.foreign = foreign       # the VFO listens to a VFO of somebody else ("Dano · VFO A"): not shared any further
-        self.tickets = {}            # ticket -> {"uid", "nick", "exp" (monotonic)}
+        self.tickets = {}            # ticket -> {"uid", "nick", "max_bw", "exp" (monotonic)}
         self.banned = {}             # userid -> (monotonic time, why) no ticket until then
         self.lock = threading.Lock()
         self.clients = []
@@ -1009,7 +1010,7 @@ class SpyShare:
         t = self.tickets.get(m[2]) if m and s["community"] else None
         c.name = m[1] if m else name[:40]
         if t is not None and t["exp"] > now:
-            c.member, c.ticket = {"uid": t["uid"], "nick": t["nick"]}, m[2]
+            c.member, c.ticket, c.max_bw = {"uid": t["uid"], "nick": t["nick"]}, m[2], t["max_bw"]
             with self.lock:                          # one connection per member: the new one takes the place of the old one
                 old = [x for x in self.clients if x is not c and x.member and x.member["uid"] == t["uid"]]
                 self.clients = [x for x in self.clients if x not in old]
@@ -1027,8 +1028,8 @@ class SpyShare:
         with self.lock:
             return sum(1 for x in self.clients if x.hello and x.alive and x is not but)
 
-    def ticket(self, uid, nick):
-        """A member asks to listen: {"ok": True, "port", "ticket"} or {"ok": False, "why"}."""
+    def ticket(self, uid, nick, max_bw=0):
+        """A member asks to listen: {"ok": True, "port", "ticket"} or {"ok": False, "why"}; max_bw = over the relay."""
         s, now = self.settings(), time.monotonic()
         if not (s["community"] and self.active() and self.sock is not None):
             return {"ok": False, "why": "off"}
@@ -1042,7 +1043,7 @@ class SpyShare:
         mine = [k for k, t in self.tickets.items() if t["uid"] == uid]
         self.tickets = {k: t for k, t in self.tickets.items() if t["exp"] > now and k not in mine[:-2]}
         k = secrets.token_hex(16)
-        self.tickets[k] = {"uid": uid, "nick": nick, "exp": now + TICKET_S}
+        self.tickets[k] = {"uid": uid, "nick": nick, "max_bw": max_bw, "exp": now + TICKET_S}
         return {"ok": True, "port": s["port"], "ticket": k}
 
     def _over_limit(self):
@@ -1139,9 +1140,11 @@ class SpyShare:
             d += 1
         return d
 
-    def min_decim(self):
-        """The least decimation a client may ask: its rate (= bandwidth) not over max_bw of this VFO (0 = the whole band)."""
+    def min_decim(self, limit=0):
+        """The least decimation a client may ask: its rate (= bandwidth) not over max_bw of this VFO and the limit of the client
+        (0 = the whole band)."""
         bw, fs, d = self.settings()["max_bw"], self._fs(), 0
+        bw = min(bw or limit, limit or bw)
         if bw:
             while fs / (1 << d) > bw * 1.001 and d < self.decim_stages():
                 d += 1
@@ -1159,7 +1162,7 @@ class SpyShare:
         # Max kHz: the device the client sees has fs / 2^m and fewer stages. Another RADIMCOM keeps MinimumIQDecimation
         # (spyserver.py), so it gets the whole device with that limit: its waterfall shows the whole band, only its I/Q is
         # narrow. The FFT costs the same 2048 bytes a line at any width.
-        m = self.min_decim()
+        m = self.min_decim(c.max_bw)
         c.base = 0 if c.name.startswith("RADIMCOM") else m
         vfs = fs / (1 << c.base)
         info = struct.pack("<12I", DEV_TYPE.get(drv, 1), serial, int(vfs), int(vfs * FFT_PART), self.decim_stages() - c.base,
@@ -1316,7 +1319,7 @@ def register(app, share, save):
         if request.remote_addr not in ("127.0.0.1", "::1") or request.headers.get("Origin"):
             return jsonify(error="only from this PC"), 403
         j = request.get_json(force=True) or {}
-        return jsonify(share.ticket(str(j["uid"]), str(j["nick"])))
+        return jsonify(share.ticket(str(j["uid"]), str(j["nick"]), max(0, int(j.get("max_bw") or 0))))
 
     @app.route("/api/spyshare/kick", methods=["POST"])
     def api_spyshare_kick():

@@ -220,7 +220,7 @@ class PortCheck(Base):
             d = self.ask([5555, 5556])
             self.assertEqual(d["ip"], "62.65.54.1")
             self.assertEqual(d["ports"], {"5555": True, "5556": False})
-            self.assertEqual(self.ask([]), {"ip": d["ip"], "ports": {}})
+            self.assertEqual(self.ask([]), {"ip": d["ip"], "ports": {}, "relay": False})
             self.assertEqual({a[0] for a in asked}, {d["ip"]})
             for bad in (None, "5555", [0], [70000], [True], ["5555"], list(range(1, 10))):
                 self.ask(bad, code=400)
@@ -373,6 +373,25 @@ class Admin(Base):
         for p in ("users?q=dano&status=APPROVED", "broker", "announce", "audit", "admins"):
             self.assertEqual(self.web.get("/admin/" + p, **self.b).status_code, 200, p)
         self.assertEqual(self.web.get("/admin/user/Nobody", **self.b).status_code, 404)
+
+    def test_vip(self):
+        """The button of the admin gives a member the relay, and takes it away."""
+        self.member()
+        self.login()
+        for on, key, next_key in (1, "VIP ON", "VIP OFF"), (0, "VIP OFF", "VIP ON"):
+            page = self.web.get("/admin/user/Dano-1459", **self.b).get_data(as_text=True)
+            self.assertIn(key, page)
+            self.assertNotIn(next_key, page)
+            self.web.post(f"/admin/user/Dano-1459/{'vip' if on else 'unvip'}", data={"csrf": self.csrf("/admin/user/Dano-1459")}, **self.b)
+            self.assertEqual(self.core.user("Dano-1459")["vip"], on)
+            self.assertEqual("VIP</b>" in self.web.get("/admin/users", **self.b).get_data(as_text=True), bool(on))
+
+    def test_database_from_before_the_vip(self):
+        self.member()
+        with self.core.tx() as c:
+            c.execute("ALTER TABLE users DROP COLUMN vip")
+        core = core_mod.Core(self.core.cfg, self.broker)
+        self.assertEqual((core.user("Dano-1459")["vip"], core.user("Dano-1459")["status"]), (0, "ACTIVE"))
 
     def test_decoders_and_announce(self):
         self.login()

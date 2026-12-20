@@ -22,7 +22,7 @@ def error_page(e):
     return render_template("error.html", error=e.text)
 
 
-def register(app, core, watch, debug):
+def register(app, core, watch, debug, relay):
     bp = Blueprint("admin", __name__, url_prefix="/admin")
 
     def stamp(a):
@@ -115,7 +115,7 @@ def register(app, core, watch, debug):
             except ValueError:
                 pass
             text += f"{host} · {'online' if host in up else 'offline'}\n{s}\n\n"
-        return {"u": u, "state": text[:20000], "topics": [a["topic"] for a in user_acls(u["userid"]) if a["acltype"] == "publishClientSend"],
+        return {"u": u, "relay_gb": relay.used(u["userid"]) / 1e9, "relay_max": relay.member_max / 1e9, "state": text[:20000], "topics": [a["topic"] for a in user_acls(u["userid"]) if a["acltype"] == "publishClientSend"],
                 "audit": core.rows("SELECT * FROM audit WHERE userid = ? COLLATE NOCASE ORDER BY id DESC LIMIT 30", u["userid"])}
 
     @bp.post("/user/<uid>/<action>")
@@ -129,6 +129,8 @@ def register(app, core, watch, debug):
             core.reject(uid, who, f.get("reason", ""))
         elif action in ("block", "unblock"):
             core.block(uid, who, action == "block")
+        elif action in ("vip", "unvip"):
+            core.vip(uid, who, action == "vip")
         elif action == "kick":
             core.kick(uid, who)
         elif action == "delete":
@@ -141,7 +143,7 @@ def register(app, core, watch, debug):
 
     @page("/broker", "broker.html")
     def broker():
-        return {"sys": watch.sys, "all": DECODERS, "on": core.decoders()}
+        return {"sys": watch.sys, "relay": relay.state(), "all": DECODERS, "on": core.decoders()}
 
     @bp.post("/broker/decoders")
     def decoders():

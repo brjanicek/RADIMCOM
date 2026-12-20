@@ -4,14 +4,16 @@ The samples go directly between the two RADIMCOMs by the SpyServer protocol (spy
 broker only introduces them, both messages not retained, read only by the two members (rights: server/community_account.py):
 
     <owner>/device/<host>/vfo/<vfo>/req/<who asks>    {"v": 1, "ts", "id"}
-    <owner>/device/<host>/vfo/<vfo>/ans/<who asks>    {"v": 1, "id", "ok": true, "host", "lan", "port", "ticket"} or
+    <owner>/device/<host>/vfo/<vfo>/ans/<who asks>    {"v": 1, "id", "ok": true, "host", "lan", "port", "ticket"},
+                                                      {"v": 1, "id", "ok": true, "relay", "ticket"} or
                                                       {"v": 1, "id", "ok": false, "why": "off" | "blocked" | "full" | …}
 
 The ticket (spyshare.py) lets that member in for a while. The source in vfos.json is "cmty:<userid>/<host>/<vfo>", never the IP
 address: before each connection the VFO process asks the launcher (resolve) and the launcher asks the owner.
 
 Owner side: only a VFO with "Community" on in SETTINGS › SPYSERVER, only while the station is shared. Whether the internet reaches
-the port is checked by the community server (me/portcheck) every PORTS_S; the members see it ("open").
+the port is checked by the community server (me/portcheck) every PORTS_S; the members see it ("open"). When it does not and the
+admin of the community made the owner a VIP, the samples go over the relay of that server ("relay", community_tunnel.py): the I/Q at most RELAY_BW wide, the address of the owner stays unknown.
 
 RETURN: what the VFO had before is in data\\vfo_return.json (its entry of vfos.json and its settings).
 
@@ -29,6 +31,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
+import community_tunnel
 import community_users as cu
 from paths import data
 
@@ -40,8 +43,10 @@ ASK_S = 10                          # how long the answer of the owner is waited
 KEEP_S, KEEP_BAD_S = 60, 15         # an answer is used again for so long (the VFO tries every 5 s)
 PORTS_S, PORTS_BAD_S, PORTS_ASK_S = 1800, 300, 300      # the port check: all right / not reachable / at most so old for an answer
 MAX_AGE_S = 300                     # a request older than this (also by a wrong clock) is dropped
+RELAY_BW = 80000                    # Hz of I/Q over the relay: NFM and narrower, at most ~2.7 Mbit/s with the spectrum
 PER_MIN, ALL_PER_MIN = 6, 60        # requests answered: of one member, of all
-WHY = {"off": "the owner does not share this VFO now", "blocked": "the owner does not let you listen", "full": "all places are taken, try later",
+WHY = {"relay": "the relay of the community server does not answer, try later", "quota": "the relay data of the owner for this month is used up",
+       "off": "the owner does not share this VFO now", "blocked": "the owner does not let you listen", "full": "all places are taken, try later",
        "kicked": "the owner disconnected you, try again in 10 minutes", "limit": "your listening time is over, others wait; try again in 5 minutes"}
 
 
@@ -58,7 +63,7 @@ def label(serial):
 # ---------- the VFO process ----------
 
 def resolve(serial):
-    """"cmty:…" -> (host:port, ticket) of now, from the launcher of this PC; RuntimeError with the reason."""
+    """"cmty:…" -> (host:port or relay:<session>, ticket) of now, from the launcher of this PC; RuntimeError with the reason."""
     from paths import no_source_setup
     port = no_source_setup()["port"]
     try:
@@ -139,14 +144,19 @@ def _public(host):
 
 
 def clean_answer(m):
-    """The answer of an owner (a stranger): {"ok": True, host, lan, port, ticket} or {"ok": False, "why"}; None = not valid."""
+    """The answer of an owner (a stranger): {"ok": True, host, lan, port, ticket}, {"ok": True, relay, ticket}
+    or {"ok": False, "why"}; None = not valid."""
     if not isinstance(m, dict):
         return None
     if m.get("ok") is not True:
         return {"ok": False, "why": m.get("why") if m.get("why") in WHY else "off"}
     host, port, ticket, lan = m.get("host"), m.get("port"), m.get("ticket"), m.get("lan")
-    if not (isinstance(host, str) and _public(host) and type(port) is int and 0 < port < 65536
-            and isinstance(ticket, str) and TICKET_RE.fullmatch(ticket)):
+    if not (isinstance(ticket, str) and TICKET_RE.fullmatch(ticket)):
+        return None
+    if "relay" in m:
+        ok = isinstance(m["relay"], str) and TICKET_RE.fullmatch(m["relay"])
+        return {"ok": True, "relay": m["relay"], "ticket": ticket} if ok else None
+    if not (isinstance(host, str) and _public(host) and type(port) is int and 0 < port < 65536):
         return None
     try:
         a = ipaddress.ip_address(lan)
@@ -171,6 +181,8 @@ class CommunityVfo:
         self.ip = ""
         self.ports = {}                 # port -> reachable from the internet
         self.ports_at, self.ports_err, self.checking = None, "", False
+        self.relay = False              # the server has a relay and we may use it (VIP)
+        self.tunnels = community_tunnel.Owner()
 
     # ----- the broker -----
 
@@ -236,9 +248,11 @@ class CommunityVfo:
             else:
                 d = self._vfo(vfo, "ticket", {"uid": who, "nick": who.rsplit("-", 1)[0]}) or {"ok": False, "why": "off"}
             if d.get("ok"):
-                if self.ports_at is None or time.monotonic() - self.ports_at > PORTS_ASK_S:
+                if self.ports_at is None or d["port"] not in self.ports or time.monotonic() - self.ports_at > PORTS_ASK_S:
                     self._check([d["port"]])            # the public address may have changed
-                if self.ip:
+                if self.relay and self.ports.get(d["port"]) is not True:
+                    d = self._relayed(vfo, who)
+                elif self.ip:
                     import spyshare
                     d = {"ok": True, "host": self.ip, "lan": spyshare.lan_ip(), "port": d["port"], "ticket": d["ticket"]}
                 else:
@@ -248,10 +262,25 @@ class CommunityVfo:
         except Exception as e:  # noqa: BLE001 - one bad request must not be silent, nor end anything
             print(f"community VFO: the request of {who} failed ({type(e).__name__}: {e})")
 
+    def _relayed(self, vfo, who):
+        """The answer for a port that the internet does not reach: a session of the relay, and our connection to it."""
+        from community import ApiError
+        try:
+            sid = str(self.com.api("POST", "me/relay", {"vfo": f"{self.com.cfg['device']}/{vfo}", "listener": who}, token=True)["id"])
+        except (ApiError, KeyError) as e:
+            print(f"community VFO: no relay for {who} ({e})")
+            return {"ok": False, "why": "quota" if getattr(e, "code", 0) == 429 else "relay"}
+        d = self._vfo(vfo, "ticket", {"uid": who, "nick": who.rsplit("-", 1)[0], "max_bw": RELAY_BW}) or {"ok": False, "why": "off"}
+        if not d.get("ok"):
+            return d
+        self.tunnels.serve(sid, d["port"])
+        return {"ok": True, "relay": sid, "ticket": d["ticket"]}
+
     def _check(self, ports):
         """Asks the community server which ports the internet reaches, and our public address."""
         try:
             d = self.com.api("POST", "me/portcheck", {"ports": sorted(set(ports))[:8]}, token=True)
+            self.relay = d.get("relay") is True
             self.ip = str(d["ip"]) if _public(str(d["ip"])) else ""
             self.ports = {**self.ports, **{int(k): v is True for k, v in d["ports"].items()}}
             self.ports_err = ""
@@ -268,6 +297,7 @@ class CommunityVfo:
                 continue
             ports.append(m["port"])
             r["spy"] = {"max": m["max"], "n": m["n"], "range_hz": m["range_hz"], "ctl": m["ctl"], "open": self.ports.get(m["port"]) is True}
+            r["spy"]["relay"] = self.relay and not r["spy"]["open"]
         bad = self.ports_err or not all(self.ports.get(p) for p in ports)
         due = self.ports_at is None or any(p not in self.ports for p in ports) and not self.ports_err \
             or time.monotonic() - self.ports_at > (PORTS_BAD_S if bad else PORTS_S)
@@ -297,7 +327,7 @@ class CommunityVfo:
         c = self.com.cfg
         why = ("register in SETTINGS › COMMUNITY" if c["status"] != "ACTIVE" else "tick Share, Show me in the list and Share my VFOs in SETTINGS › COMMUNITY"
                if not self.shares() else "" if self.com.conn["status"] == "connected" else "not connected to the community server")
-        return {"why": why, "ip": self.ip, "ports": self.ports, "error": self.ports_err, "blocked": c["blocked"]}
+        return {"why": why, "ip": self.ip, "ports": self.ports, "relay": self.relay, "error": self.ports_err, "blocked": c["blocked"]}
 
     # ----- the listener -----
 
@@ -327,7 +357,7 @@ class CommunityVfo:
         return w[2]
 
     def ticket(self, src):
-        """(host:port, ticket) for a connection now; the last answer is used again for a while."""
+        """(host:port or relay:<session>, ticket) for a connection now; the last answer is used again for a while."""
         with self.lock:
             lock = self.asking.setdefault(src, threading.Lock())
         with lock:
@@ -335,10 +365,11 @@ class CommunityVfo:
             if res is None or time.monotonic() - t > (KEEP_BAD_S if isinstance(res, str) else KEEP_S):
                 try:
                     a = self.ask(src)
-                    host = a["host"]
-                    if a["lan"] and host == self._own_ip():       # both behind the same router: its LAN address
-                        host = a["lan"]
-                    res = (f"{host}:{a['port']}", a["ticket"])
+                    if "relay" in a:
+                        addr = community_tunnel.PREFIX + a["relay"]
+                    else:                                         # both behind the same router: its LAN address
+                        addr = f"{a['lan'] if a['lan'] and a['host'] == self._own_ip() else a['host']}:{a['port']}"
+                    res = (addr, a["ticket"])
                 except RuntimeError as e:
                     res = str(e)
                 self.kept[src] = (time.monotonic(), res)
@@ -380,7 +411,7 @@ class CommunityVfo:
             init["mode"] = v["mode"]
         name = " · ".join(x for x in (v["dev"]["model"] or p["name"], (v["ant"] or {}).get("name")) if x)
         self.offers[src] = {"driver": "spyserver", "serial": src, "name": name, "owner": label(src), "member": True, "init": init}
-        return self.offers[src]
+        return dict(self.offers[src], relay=addr.startswith(community_tunnel.PREFIX))
 
     def devices(self, vfos):
         """SDR SOURCES: the VFOs offered by LISTEN, and those a VFO uses (after a restart of RADIMCOM too)."""

@@ -90,13 +90,19 @@ class _Conn:
     """One connection: hello, device info and client sync, commands, messages."""
 
     def __init__(self, addr, timeout=CONNECT_TIMEOUT_S, ticket=""):
-        self.host, self.port = split_addr(addr)
-        self.where = f"{self.host}:{self.port}"
-        try:
-            self.sock = socket.create_connection((self.host, self.port), timeout=timeout)
-        except OSError as e:
-            raise RuntimeError(f"cannot connect to the SpyServer {self.where} ({e})")
-        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        if addr.startswith("relay:"):           # a community VFO through the server of the community (community_tunnel.py)
+            import community_tunnel
+            self.where = "over the relay"
+            self.sock = community_tunnel.connect(addr[6:])
+            self.sock.settimeout(timeout)
+        else:
+            self.host, self.port = split_addr(addr)
+            self.where = f"{self.host}:{self.port}"
+            try:
+                self.sock = socket.create_connection((self.host, self.port), timeout=timeout)
+            except OSError as e:
+                raise RuntimeError(f"cannot connect to the SpyServer {self.where} ({e})")
+            self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         try:
             self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, RCVBUF)
         except OSError:

@@ -4,21 +4,24 @@
 // Cost: one small request every 5 s while SETTINGS › SPYSERVER is open.
 
 const CMTY_WARN = "Let the members of the community listen to this VFO?\n\n" +
-  "· A member who listens sees your public IP address and may tune the VFO (its dongle), also while you use it. Not while the FT-897 follows it, a decoder, a satellite, SCAN or REC runs.\n" +
-  "· The samples go directly to the member over your internet connection, not encrypted: up to 38 Mbit/s for the whole band, about 2 Mbit/s for a narrow one.\n" +
-  "· The port must be forwarded on your router (NETWORKING SETUP).\n\nYou can disconnect or block a member in the list of the clients.";
+  "· A member who listens may tune the VFO (its dongle), also while you use it. Not while the FT-897 follows it, a decoder, a satellite, SCAN or REC runs.\n" +
+  "· With the port forwarded on your router (NETWORKING SETUP) the samples go directly to the member, not encrypted: up to 38 Mbit/s for the whole band, about 2 Mbit/s for a narrow one. The member sees your public IP address.\n" +
+  "· Without it, if the admin of the community allowed you the relay (VIP), they go over the community server, encrypted: only a narrow channel (80 kHz), and nobody sees your address.\n\nYou can disconnect or block a member in the list of the clients.";
 
 // ----- the card of a VFO in the COMMUNITY tab -----
 
 const cmtySpyMHz = (r) => (r ? `${+(r[0] / 1e6).toFixed(3)}–${+(r[1] / 1e6).toFixed(3)} MHz` : "");
 /** The line "Listen" of a shared VFO. */
-const cmtySpyText = (v) => [`${v.spy.n ?? 0} / ${v.spy.max ?? "?"}`, cmtySpyMHz(v.spy.range_hz), v.spy.ctl ? "" : "no tuning"].filter(Boolean).join(" · ");
+const cmtySpyText = (v) => [`${v.spy.n ?? 0} / ${v.spy.max ?? "?"}`, cmtySpyMHz(v.spy.range_hz), v.spy.ctl ? "" : "no tuning", v.spy.relay ? "relay" : ""].filter(Boolean).join(" · ");
+
+const CMTY_RELAY = "It goes over the relay of the community server: a channel of at most 80 kHz, so no WFM, DAB and VDL2";
 
 function cmtyListenKey(u, d, v) {
-  const b = cmtyEl("button", "key small", "LISTEN…", v.spy.open
-    ? `Hear this VFO as if it were yours: it becomes the source of one of your VFOs (SETTINGS › SDR SOURCES), all over your decoders and your own tuning${v.spy.ctl ? "" : " inside the band it receives now"}. RETURN gives your VFO its own source back`
+  const can = v.spy.open || v.spy.relay;
+  const b = cmtyEl("button", "key small", "LISTEN…", can
+    ? `Hear this VFO as if it were yours: it becomes the source of one of your VFOs (SETTINGS › SDR SOURCES), all over your decoders and your own tuning${v.spy.ctl ? "" : " inside the band it receives now"}. RETURN gives your VFO its own source back${v.spy.open ? "" : `.\n${CMTY_RELAY}`}`
     : "The internet does not reach the port of this VFO: its owner must forward it on the router");
-  b.disabled = !v.spy.open || !cmtyDevUp(d);
+  b.disabled = !can || !cmtyDevUp(d);
   b.addEventListener("click", async () => {
     b.disabled = true;
     b.textContent = "ASKING…";
@@ -30,7 +33,7 @@ function cmtyListenKey(u, d, v) {
       srcs.picked = `${x.driver}|${x.serial}`;
       srcs.pickedFrom = "pool";
       srcsDraw();
-      srcsBox("srcsSaveMsg", "info", `<b>${escHtml(x.owner)}</b>: click the VFO that shall listen to it, then APPLY. RETURN on that VFO gives its own source back.`);
+      srcsBox("srcsSaveMsg", "info", `<b>${escHtml(x.owner)}</b>: click the VFO that shall listen to it, then APPLY. RETURN on that VFO gives its own source back.${x.relay ? ` ${CMTY_RELAY}.` : ""}`);
     } catch (e) { cmtySay(`VFO ${v.vfo} of ${u.nick}: ${e.message}`); }
     b.textContent = "LISTEN…";
     b.disabled = false;
@@ -101,7 +104,8 @@ function cmtySpyState(d) {
   if (c.why) return [c.why, "warn", `The members do not see this VFO: ${c.why}`];
   const open = (c.ports || {})[d.port];
   if (open === true) return ["reachable", "ok", `The community server reached the port ${d.port} at ${c.ip}: the members can listen`];
-  if (open === false) return [`port ${d.port} not reachable`, "err", `The community server cannot reach the port ${d.port} at ${c.ip}: forward it on the router (NETWORKING SETUP). Checked again every 5 minutes`];
+  if (c.relay && open === false) return ["over the relay", "ok", `The internet does not reach the port ${d.port} at ${c.ip}, so the members listen over the community server: a channel of at most 80 kHz. For the whole band forward the port on the router (NETWORKING SETUP)`];
+  if (open === false) return [`port ${d.port} not reachable`, "err", `The community server cannot reach the port ${d.port} at ${c.ip}: forward it on the router (NETWORKING SETUP), or ask the admin of the community for the relay (VIP). Checked again every 5 minutes`];
   return c.error ? [c.error, "err"] : ["checking the port…", "warn", "The community server tries the port (within a minute)"];
 }
 

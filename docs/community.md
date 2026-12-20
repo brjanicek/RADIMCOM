@@ -127,10 +127,19 @@ the samples of their dongle, your decoders and tuning (`community_vfo.py`, `stat
 1. SETTINGS › NETWORK › COMMUNITY: Share my station, Show me in the list and the VFOs ticked.
 2. SETTINGS › NETWORK › SPYSERVER: **Community** at the VFO. Only a VFO with its own source has it.
 3. The port of the VFO (5555 + its order) forwarded on the router to this PC, TCP; the commands are in NETWORKING SETUP. The line shows
-   *reachable* when the community server got through. A provider without a public IPv4 address (CGNAT) makes it impossible.
+   *reachable* when the community server got through.
+4. Without the port (no access to the router, a provider without a public IPv4 address) the **relay** of the community server does it,
+   when the admin of the community made you a **VIP**: the line shows *over the relay*, nothing is set up. The listeners need no VIP.
 
-A member who listens sees your public IP address, may tune the dongle and uses your upload: 1–1.5 Mbit/s for a narrow channel,
-up to 38 Mbit/s for the whole band. The samples are not encrypted. The FT-897, a transmission, a decoder that needs the dongle,
+| | Directly (port forwarded) | Over the relay (VIP) |
+|---|---|---|
+| I/Q | the whole band | at most 80 kHz: NFM and narrower, no WFM, DAB, VDL2; the waterfall shows the whole band |
+| Encrypted | no | yes, on both ways to the server |
+| Your public IP address | the listener sees it | nobody but the server sees it |
+| Data | no limit | 20 GB a month for a VIP, 80 GB for all (SSB 0.4, NFM 0.7 GB an hour) |
+
+A member who listens directly sees your public IP address. A listener may tune the dongle and uses your upload: 1–1.5 Mbit/s for a narrow channel,
+up to 38 Mbit/s for the whole band. The FT-897, a transmission, a decoder that needs the dongle,
 satellite tracking, SCAN, REC, MULTIWATCH and chained VFOs keep the dongle where it is (*Held by …*).
 Blocked members are listed in SETTINGS › COMMUNITY, a click lets one in again.
 
@@ -149,11 +158,16 @@ follow it.
 | Topic (under `radimcom/v1/community/`) | Message |
 |---|---|
 | `<owner>/device/<host>/vfo/<vfo>/req/<who asks>` | `{"v": 1, "ts", "id"}` |
-| `<owner>/device/<host>/vfo/<vfo>/ans/<who asks>` | `{"v": 1, "id", "ok": true, "host", "lan", "port", "ticket"}` or `{"v": 1, "id", "ok": false, "why"}` |
+| `<owner>/device/<host>/vfo/<vfo>/ans/<who asks>` | `{"v": 1, "id", "ok": true, "host", "lan", "port", "ticket"}`, over the relay `{"v": 1, "id", "ok": true, "relay", "ticket"}`, or `{"v": 1, "id", "ok": false, "why"}` |
 
-`why` = `off`, `blocked`, `full`, `kicked`, `limit`. The ticket is good for 10 minutes and while the connection lasts; it goes in the
+`why` = `off`, `blocked`, `full`, `kicked`, `limit`, `relay`, `quota`. The ticket is good for 10 minutes and while the connection lasts; it goes in the
 client name of the SpyServer HELLO (`RADIMCOM <ticket>`). The source in `vfos.json` is `cmty:<userid>/<host>/<vfo>`, without the
 address: the VFO asks for it before every connection. The owner answers at most 6 requests a minute from one member.
+
+The relay (`server/community_relay.py`, here `community_tunnel.py`): the owner gets a session from the server (`POST me/relay`) and sends its
+id as `relay`. Both sides open `https://<server>/relay/v1/<id>` (port 443, `Upgrade: radimcom-relay`) with their own API token and the
+server joins the two connections; the owner keeps a spare one ready while the session lives (10 minutes after the last use).
+Measured on one PC without TLS: the tunnel 0.2–0.6 % of one core at each side; nothing without a session.
 
 ## Commands (only with *Commands* on)
 

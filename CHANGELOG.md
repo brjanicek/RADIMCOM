@@ -27,6 +27,15 @@ Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
   version. Checked with two RADIMCOMs on one PC over the real community server, not yet over the internet. Cost, measured with a
   narrow channel: the owner 7–8 % of a core and 1–1.5 Mbit/s of upload for each listener; nothing while nobody listens, except a
   port check every 30 minutes.
+- **COMMUNITY › LISTEN… without a port forward: the relay of the community server.** For an owner who cannot forward the port (no
+  access to the router, a provider without a public IPv4 address). The admin of the community allows it for each member who shares
+  (**VIP**); the listeners need no VIP. It is used by itself when the server does not reach the port: SETTINGS › SPYSERVER shows
+  *over the relay*, nothing is set up. The samples are encrypted on both ways to the server and the listener does not see
+  the address of the owner. Only a narrow channel goes over it, at most 80 kHz (no WFM, DAB, VDL2), the waterfall still shows the
+  whole band; 20 GB a month for a VIP. Both members need this version. Tested on one PC with a relay of its own; the relay
+  on the server runs, but no two members have tried it over the internet yet. Cost, measured without TLS: 0.2–0.6 % of a core
+  at each side, 0.9 Mbit/s for SSB and 1.5 Mbit/s for NFM, on the server about 1 % of a core for each listener; nothing while nobody
+  listens.
 - **SpyServer source: the waterfall shows the whole band of the device**, up to 2.4 MS/s, also when the server limits its I/Q
   (checked on a public SpyServer 2.0.1922 with 150 kHz I/Q: 2 MHz of spectrum). SAMPLE RATE offers the wider rates too. Our own
   SpyServer with Max kHz gives another RADIMCOM the same; other programs see the narrow device as before. Cost: none, a

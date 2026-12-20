@@ -104,7 +104,7 @@ def clean_vfo(v):
         "gain": {"mode": "auto" if gain.get("mode") == "auto" else "manual", "db": num(gain.get("db"), -50, 150)} if gain else None,
         "sample_rate": num(v.get("sample_rate"), 1, 1e9), "s_dbfs": num(v.get("s_dbfs"), -200, 20),
         "spy": {"max": num(spy.get("max"), 1, 99), "n": num(spy.get("n"), 0, 99), "range_hz": band(spy.get("range_hz")), "ctl": spy.get("ctl") is True,
-                "open": spy.get("open") is True} if spy else None,          # the members may listen to it (community_vfo.py)
+                "open": spy.get("open") is True, "relay": spy.get("relay") is True} if spy else None,          # the members may listen to it (community_vfo.py)
         "via": text(v.get("via"), 40),              # itself listens to a VFO of this member
         "decoders": [d for d in DECODERS if d in dec] if isinstance(dec, list) else []}
 

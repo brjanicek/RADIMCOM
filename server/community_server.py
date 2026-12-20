@@ -5,6 +5,7 @@
     community_server.py admin list                   all users
     community_server.py admin approve <userid>       prints the key
     community_server.py admin block|unblock|delete <userid>
+    community_server.py admin vip|unvip <userid>     may share VFOs through the relay
     community_server.py admin add-admin <name>       new password and TOTP secret (also for a lost login)
 
 Configuration: COMMUNITY_CONFIG or /etc/community-server/config.ini. Needs flask, waitress and paho-mqtt.
@@ -26,6 +27,7 @@ import community_admin
 from community_account import BrokerError, user_acls
 from community_core import Core, Refused, load_config
 from community_debug import Debug
+from community_relay import Relay
 from community_watch import Watch
 
 VERSION = "1.0"
@@ -54,7 +56,8 @@ def secret_key(data):
         return f.read()
 
 
-def create_app(core, watch, debug=None):
+def create_app(core, watch, debug=None, relay=None):
+    relay = relay or Relay(core)
     app = Flask(__name__)
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)          # the proxy sets both headers itself
     app.config.update(SECRET_KEY=secret_key(core.data), MAX_CONTENT_LENGTH=8192, SESSION_COOKIE_NAME="rcadmin",
@@ -144,7 +147,8 @@ def create_app(core, watch, debug=None):
     @app.post("/api/v1/me/portcheck")
     def me_portcheck():
         """{"ports": [5555]}: can the internet reach these ports of the member? Only of the address the request comes from."""
-        uid = me()["userid"]
+        u = me()
+        uid = u["userid"]
         ports = body().get("ports")
         if not isinstance(ports, list) or len(ports) > MAX_PORTS or not all(type(p) is int and 0 < p < 65536 for p in ports):
             raise Refused(400, f"ports: a list of at most {MAX_PORTS} port numbers")
@@ -156,21 +160,28 @@ def create_app(core, watch, debug=None):
             raise Refused(400, "not a public address")
         core.limits.take("portcheck", uid, 60, 3600)
         if not ports:
-            return jsonify(ip=str(ip), ports={})
+            return jsonify(ip=str(ip), ports={}, relay=relay.allowed(u))
         if not port_checks.acquire(blocking=False):
             raise Refused(503, "busy, try again later")
         try:
             with ThreadPoolExecutor(MAX_PORTS) as ex:
-                return jsonify(ip=str(ip), ports=dict(zip(map(str, ports), ex.map(lambda p: port_open(str(ip), p), ports))))
+                return jsonify(ip=str(ip), relay=relay.allowed(u), ports=dict(zip(map(str, ports), ex.map(lambda p: port_open(str(ip), p), ports))))
         finally:
             port_checks.release()
+
+    @app.post("/api/v1/me/relay")
+    def me_relay():
+        """{"vfo": "<host>/<vfo>", "listener": userid}: the session through which that member may reach this VFO (community_relay.py)."""
+        uid, d = me()["userid"], body()
+        core.limits.take("relay session", uid, 240, 3600)
+        return jsonify(id=relay.session(uid, d.get("vfo"), d.get("listener")))
 
     @app.post("/api/v1/me/reset")
     def me_reset():
         core.limits.take("reset", request.remote_addr, 5, 3600)
         return jsonify(core.ask_reset(body(), request.remote_addr)), 202
 
-    community_admin.register(app, core, watch, debug or Debug())
+    community_admin.register(app, core, watch, debug or Debug(), relay)
     return app
 
 
@@ -190,6 +201,8 @@ def command(core, argv):
         core.block(argv[1], who, argv[0] == "block")
     elif len(argv) == 2 and argv[0] == "delete":
         core.delete(argv[1], who)
+    elif len(argv) == 2 and argv[0] in ("vip", "unvip"):
+        core.vip(argv[1], who, argv[0] == "vip")
     elif len(argv) == 2 and argv[0] == "add-admin":
         password, secret = core.add_admin(argv[1], who)
         print(f"name      {argv[1]}\npassword  {password}\nTOTP key  {secret}\n          {otp_uri(argv[1], secret)}\n"
@@ -211,9 +224,11 @@ def main(argv):
     from waitress import serve
     watch = Watch(core)
     watch.start()
+    relay = Relay(core)
+    relay.start()
     print(f"community server {VERSION} on {core.cfg['server']['listen']}", flush=True)
     # waitress would remove the headers of the proxy; ProxyFix needs them for the address of the user (limits, audit)
-    serve(create_app(core, watch), listen=core.cfg["server"]["listen"], threads=4, clear_untrusted_proxy_headers=False)
+    serve(create_app(core, watch, relay=relay), listen=core.cfg["server"]["listen"], threads=4, clear_untrusted_proxy_headers=False)
 
 
 if __name__ == "__main__":

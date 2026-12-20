@@ -100,6 +100,8 @@ Changes
 - COMMUNITY > LISTEN...: the VFO of another member as a source of your VFO, with their dongle and antenna; RETURN gives your
   VFO its own source back. The owner allows it for each VFO in SETTINGS > SPYSERVER (Community, off by default) and has to
   forward the port on the router.
+- COMMUNITY > LISTEN... works also without a forwarded port, over the relay of the community server: for members allowed by
+  the admin (VIP), only a narrow channel (80 kHz, no WFM / DAB / VDL2), encrypted. The listeners need no VIP.
 - SpyServer source: the waterfall shows the whole band of the device (up to 2.4 MS/s), also when the server limits its I/Q.
 - A VFO on a foreign network receiver (public address) no longer sends spots to PSK Reporter, WSPRnet, AMSAT and the
   community: they would carry your locator.
