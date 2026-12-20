@@ -112,6 +112,7 @@ Changes
   change in the VFO window and each move of the S-meter needle).
 - SETTINGS > DEBUG: GPU TEST shows which parts of the page load the graphics side of the window; the window's processes are
   listed one by one.
+- DECODERS > FT8: the audio waterfall moves smoothly instead of jumping by a pixel with each row, also in its bubble.
 Fixes
 - SpyServer server: a client can no longer tune a VFO that the FT-897 follows, or that a decoder, a satellite, SCAN, REC or
   MULTIWATCH needs; SETTINGS > SPYSERVER shows "Held by ...".

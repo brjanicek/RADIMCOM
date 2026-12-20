@@ -59,6 +59,10 @@ Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
   RADIMCOM window, and not yet tried there: checked in Chrome with the process data supplied by the test. PROCESSES in the report
   shows the window split into the GPU process, the page, audio, network and the rest. Needs a restart of RADIMCOM. Cost: nothing
   until the button is pressed; one reading of the processes takes about 4.5 ms on the server.
+- **DECODERS › FT8: the audio waterfall moves smoothly**, also in its enlarged bubble. It jumped by a whole pixel with each row
+  (2.5 a second); now it glides between the rows. The rows are mixed a little with their neighbours, so the picture is slightly
+  softer than in WSJT-X, and a new row shows 0.4–0.8 s later; the decoding is not affected. Cost, measured in Chrome on a live
+  band: 0.4 % of a core for the page's own drawing instead of 0.25 % (the graphics card not measured), 2.4 MB more memory.
 
 ### Fixes
 

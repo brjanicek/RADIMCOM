@@ -6100,7 +6100,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .ft8tx-dx { flex: 0 1 auto; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0; color: var(--yellow); }
 /* the audio waterfall: newest row on top, TX / RX bands, cursor with its Hz, scale */
 .ft8tx-wf { position: relative; flex: 1 1 0; min-height: 0; border-radius: 4px; overflow: hidden; background: #000; cursor: crosshair; }
-.ft8tx-wf canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.ft8tx-wf canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; will-change: transform; }
 .ft8wf-scale { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 12px; pointer-events: none; }
 .ft8wf-scale span { position: absolute; bottom: 0; transform: translateX(-50%); font: 9px/12px ui-monospace, Consolas, monospace;
   color: rgba(255, 255, 255, .55); border-left: 1px solid rgba(255, 255, 255, .25); padding-left: 2px; }
@@ -6125,7 +6125,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 /* the small waterfall enlarged in a bubble while the mouse rests on it (ft8tx.js) */
 .ft8wf-zoom { position: fixed; z-index: 900; cursor: crosshair; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden;
   background: #000; box-shadow: 0 6px 24px rgba(0, 0, 0, .7); }
-.ft8wf-zoom canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.ft8wf-zoom canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; will-change: transform; }
 .ft8tx-prog { flex: none; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .07); overflow: hidden; }
 .ft8tx-prog i { display: block; height: 100%; width: 0; background: var(--red); }
 /* QSO messages: fixed columns, newest on top */
