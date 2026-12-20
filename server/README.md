@@ -57,8 +57,8 @@ tokens are stored only as hashes.
 ## Relay
 
 `community_relay.py` joins an owner who cannot forward a port with a listener. It needs no port of its own: both come through nginx on 443.
-Only a **VIP** may listen through it (the admin: VIP ON on the page of the user; off for everybody at first); any active member may share.
-VIP OFF, BLOCK and the limits cut a running connection within 30 s. The section `[relay]` of `config.ini` has the limits: the rate of
+Only a **VIP** may listen through it (the admin: the VIP key on the page of the user, lit = is a VIP; off for everybody at first); any active member may share.
+Taking the VIP away, BLOCK and the limits cut a running connection within 30 s. The section `[relay]` of `config.ini` has the limits: the rate of
 one listener, GB of a calendar month of one VIP and of all together (Amazon charges for the data sent), the listeners at once. An empty
 `listen` switches the relay off. The samples are neither read nor stored; the bytes are counted in the table `relay_usage` and shown on
 the pages of the user and BROKER. A restart of `community-server` ends the connections; RADIMCOM connects again within about a minute.

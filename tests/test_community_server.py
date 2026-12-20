@@ -378,10 +378,11 @@ class Admin(Base):
         """The button of the admin gives a member the relay, and takes it away."""
         self.member()
         self.login()
-        for on, key, next_key in (1, "VIP ON", "VIP OFF"), (0, "VIP OFF", "VIP ON"):
+        for on, key, other in (1, "VIP OFF<", "VIP ON<"), (0, "VIP ON<", "VIP OFF<"):   # the key shows the state
             page = self.web.get("/admin/user/Dano-1459", **self.b).get_data(as_text=True)
             self.assertIn(key, page)
-            self.assertNotIn(next_key, page)
+            self.assertNotIn(other, page)
+            self.assertEqual('class="go" title="Is a VIP' in page, not on)   # lit while the member is a VIP
             self.web.post(f"/admin/user/Dano-1459/{'vip' if on else 'unvip'}", data={"csrf": self.csrf("/admin/user/Dano-1459")}, **self.b)
             self.assertEqual(self.core.user("Dano-1459")["vip"], on)
             self.assertEqual("VIP</b>" in self.web.get("/admin/users", **self.b).get_data(as_text=True), bool(on))

@@ -5,7 +5,7 @@
 <div class="keys">
 {% if u.status in ('PENDING', 'APPROVED', 'ACTIVE') %}{{ act(u.userid, 'key', 'APPROVE' if u.status == 'PENDING' else 'NEW KEY', 'go') }}{% endif %}
 {% if u.status == 'ACTIVE' %}{{ act(u.userid, 'kick', 'DISCONNECT') }}
-{{ act(u.userid, 'unvip', 'VIP OFF') if u.vip else act(u.userid, 'vip', 'VIP ON', 'go') }}
+{{ act(u.userid, 'unvip', 'VIP ON', 'go', 'Is a VIP: may listen through the relay. Click to take it away.') if u.vip else act(u.userid, 'vip', 'VIP OFF', '', 'Is not a VIP. Click to allow listening through the relay.') }}
 {{ sure(u.userid, 'reset', 'RESET LOGIN', 'The password stops working now. The user must activate again with a new key.') }}
 {{ sure(u.userid, 'block', 'BLOCK', 'The user is disconnected and cannot connect again.') }}{% endif %}
 {% if u.status == 'BLOCKED' %}{{ act(u.userid, 'unblock', 'UNBLOCK', 'go') }}{% endif %}
