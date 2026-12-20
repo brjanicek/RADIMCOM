@@ -34,6 +34,14 @@ Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
 - **No spots from a foreign receiver.** A VFO on a network source with a public address reports nothing to PSK Reporter, WSPRnet,
   AMSAT (HEARD) and the community: the spots would carry your locator. The counters show *not sent*. A receiver in your LAN or
   VPN reports as before.
+- **The spectrum moves more smoothly: its curve is drawn 30 times a second** (16–18 before), from the rows the waterfall already
+  gets, with the same averaging. 3D SPECTRUM is as before. Cost, measured in Chrome on a GT 1030: the main thread of the page
+  3.3 % instead of 1.6 %, the graphics card 30 % instead of 27 % with the glow of the curve, 26 % without it.
+- **SPECTRUM SETTINGS › GLOW**: the soft glow around the curve is an option now, **off by default** (the curve is sharp). Tick it
+  for the look of the earlier versions; it is kept in the browser.
+- **Less work for the page:** frequencies and bandwidths are formatted about 35 times faster (2.1 % of the main thread before,
+  0.1 % for the bandwidths now, the frequencies no longer among the 40 busiest functions). The level meter at MAIN / CUE
+  is checked 30 times a second instead of 60 and reads a longer piece of the sound, so that short peaks and CLIP still show.
 
 ### Fixes
 

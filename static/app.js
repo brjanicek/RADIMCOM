@@ -146,17 +146,18 @@ function recall(key) { try { return localStorage.getItem(key); } catch (e) { ret
 
 const LOCALE = "en-US";
 
-function fmtKHz(hz, decimals = 2) {
-  return (hz / 1000).toLocaleString(LOCALE, { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: false });
-}
+// One formatter per number of decimals, kept: toLocaleString with options costs about 40 times more per call, and
+// these run hundreds of times a second.
+const FMT_FIXED = [];
+const fmtFixed = (x, decimals) => (FMT_FIXED[decimals] ||= new Intl.NumberFormat(LOCALE,
+  { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: false })).format(x);
+const FMT_BW = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 
-function fmtMHz(hz, decimals = 3) {
-  return (hz / 1e6).toLocaleString(LOCALE, { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: false });
-}
+function fmtKHz(hz, decimals = 2) { return fmtFixed(hz / 1000, decimals); }
 
-function fmtBw(hz) {
-  return hz >= 1000 ? `${(hz / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} kHz` : `${hz} Hz`;
-}
+function fmtMHz(hz, decimals = 3) { return fmtFixed(hz / 1e6, decimals); }
+
+function fmtBw(hz) { return hz >= 1000 ? `${FMT_BW.format(hz / 1000)} kHz` : `${hz} Hz`; }
 
 /** "7100" -> kHz, "7.1" -> MHz (numbers below 100 are taken as MHz), "145.5" or "433.5" -> MHz
  *  (decimal number up to 2000), "7.1M", "7100k", "7100000Hz". */
@@ -1582,6 +1583,10 @@ $("specBandplan").addEventListener("change", (e) => {
   specShowBandplan = e.target.checked; store("specBandplan", specShowBandplan ? "1" : "0"); drawAxis();
 });
 $("specMems").addEventListener("change", (e) => { specShowMems = e.target.checked; store("specMems", specShowMems ? "1" : "0"); });
+// GLOW: a soft edge around the curve (per browser, default off: about 4 % of a GT 1030 at 30 curves a second)
+let specGlow = recall("specGlow") === "1";
+$("specGlow").checked = specGlow;
+$("specGlow").addEventListener("change", (e) => { specGlow = e.target.checked; store("specGlow", specGlow ? "1" : "0"); drawSpectrum(); });
 
 // Spectrum zero (bar under the spectrum gear): the bottom edge of the spectrum moved against the noise floor in
 // 5 dB steps, −20 … +20 dB. + hides the noise, − shows more of it. Kept in the browser.
@@ -1813,14 +1818,23 @@ const wfQ = [];            // rows waiting to be drawn: { args, due }
 let wfQRun = false, wfEvAt = 0, wfEvDt = 0;
 let wfPlay = 0;            // the timeline: when the first row of the next event is due (performance.now ms), 0 = not set
 let wfJit = 0;             // how far the events arrive from the timeline (ms, averaged): the lag covers it
+// The curve of the spectrum is drawn from the same queue, up to 30 times a second with the rows played out so far (once
+// an event it was ~18 times, with 4 rows at once). 25 ms: every second frame of a 60 Hz screen.
+const SPEC_MS = 25;
+let specQueued = false, specDirty = false, specAt = 0;   // rows come from the queue; the curve has new rows; last drawn
 function wfQDrain(all) {
   const now = performance.now();
-  while (wfQ.length && (all || wfQ[0].due <= now)) onRow(...wfQ.shift().args);
+  specQueued = true;
+  try { while (wfQ.length && (all || wfQ[0].due <= now)) onRow(...wfQ.shift().args); } finally { specQueued = false; }
 }
 function wfQTick() {
   // an error while drawing a row must not stop the queue for good (wfQRun stayed true: the waterfall froze everywhere)
-  try { wfQDrain(false); } finally {
-    if (wfQ.length) requestAnimationFrame(wfQTick);
+  try {
+    wfQDrain(false);
+    const now = performance.now();
+    if (specDirty && now - specAt >= SPEC_MS) { specDirty = false; specAt = now; drawSpectrum(); }
+  } finally {
+    if (wfQ.length || specDirty) requestAnimationFrame(wfQTick);
     else wfQRun = false;
   }
 }
@@ -1949,10 +1963,12 @@ function onRow(center, span, b64, replay = false, full = null, more = false) {
     const i = j - off;
     if (i >= 0 && i < n) spec[j] = spec[j] * (1 - sa) + vals[i] * sa;
   }
-  if (!replay && !more && !wfInvisible()) {   // once an event, not once a row
-    if (typeof spec3dPush === "function") spec3dPush();   // a row of the 3D SPECTRUM history (spectrum3d.js)
-    drawSpectrum();
-  }
+  if (replay || wfInvisible()) return;
+  const own = specQueued && !(typeof spec3dActive === "function" && spec3dActive());   // the 2D curve: wfQTick draws it
+  if (own) specDirty = true;
+  if (more) return;                           // the rest once an event, not once a row
+  if (typeof spec3dPush === "function") spec3dPush();   // a row of the 3D SPECTRUM history (spectrum3d.js)
+  if (!own) drawSpectrum();
 }
 
 /** Moves the shown section to centre c: the waterfall and spectrum images move by whole points. */
@@ -2084,7 +2100,7 @@ function drawSpectrum() {
   ctx.strokeStyle = sc.line;
   ctx.lineWidth = 1.3;
   ctx.shadowColor = hexA(sc.line, 0.55);
-  ctx.shadowBlur = 4;
+  ctx.shadowBlur = specGlow ? 4 : 0;
   ctx.stroke();
   ctx.shadowBlur = 0;
 }
@@ -15892,7 +15908,7 @@ function audioContext() {
     cueGain.connect(split);
     vuAnalysers = [0, 1].map((ch) => {
       const a = actx.createAnalyser();
-      a.fftSize = 1024;
+      a.fftSize = VU_FFT;
       split.connect(a, ch);
       return a;
     });
@@ -17658,7 +17674,8 @@ const VU_STEPS = [-40, -30, -25, -20, -15, -12, -9, -6, -3, 0, 3, 6];
 const VU_REF_DBFS = -6;
 let vuAnalysers = null;
 const vuLevel = [-99, -99];
-const vuBuf = new Float32Array(1024);
+const VU_FFT = 2048;                        // samples read at once: 43 ms at 48 kHz, more than the 33 ms between two reads
+const vuBuf = new Float32Array(VU_FFT);
 // Above each column a round CLIP LED (0 dBFS reached, held 1.5 s); between the columns the dB numbers of the LEDs.
 // Peak hold: the highest LED reached stays lit for 1 s, then falls.
 const VU_LABELS = { "-40": "40", "-20": "20", "-12": "12", "-6": "6", "0": "0" };
@@ -17671,8 +17688,8 @@ for (const col of document.querySelectorAll(".vu-db")) {
 const vuLeds = [...document.querySelectorAll(".vu-ch")].map((c) => [...c.children].slice(0, VU_STEPS.length));
 const vuClip = [...document.querySelectorAll(".vu-ch")].map((c) => c.lastElementChild);
 const vuPeak = [-99, -99], vuPeakAt = [0, 0], vuClipAt = [-1e9, -1e9];
-// The LEDs are touched only when they change (a frame with no change costs almost nothing); every frame while the sound
-// context runs, 4 checks a second without it.
+// The LEDs are touched only when they change (a check with no change costs almost nothing); 30 checks a second while the
+// sound context runs, 4 without it.
 const vuState = [[], []];
 let vuLast = 0;
 function animateVu() {
@@ -17703,10 +17720,9 @@ function animateVu() {
     if (S.clip !== clip) { S.clip = clip; vuClip[ch].classList.toggle("on", clip); }
   });
   else vuOff();
-  // with the sound running every frame, as fast as before 1.0beta2 (the LEDs are still touched only when they change);
-  // without a sound context 4 checks a second
-  if (running) requestAnimationFrame(animateVu);
-  else setTimeout(() => requestAnimationFrame(animateVu), 250);
+  // with the sound running 30 times a second: the timer ends between two frames of a 60 Hz screen, so every second one
+  // is taken and the meter asks for none in between; without a sound context 4 checks a second
+  setTimeout(() => requestAnimationFrame(animateVu), running ? 22 : 250);
 }
 /** All LEDs off (no sound context). */
 function vuOff() {

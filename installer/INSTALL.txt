@@ -103,6 +103,9 @@ Changes
 - SpyServer source: the waterfall shows the whole band of the device (up to 2.4 MS/s), also when the server limits its I/Q.
 - A VFO on a foreign network receiver (public address) no longer sends spots to PSK Reporter, WSPRnet, AMSAT and the
   community: they would carry your locator.
+- The spectrum moves more smoothly: its curve is drawn 30 times a second (16-18 before).
+- SPECTRUM SETTINGS > GLOW: the soft glow around the curve is an option now, off by default; tick it for the earlier look.
+- The page needs less CPU for frequencies, bandwidths and the level meter.
 Fixes
 - SpyServer server: a client can no longer tune a VFO that the FT-897 follows, or that a decoder, a satellite, SCAN, REC or
   MULTIWATCH needs; SETTINGS > SPYSERVER shows "Held by ...".
