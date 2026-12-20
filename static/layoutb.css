@@ -61,6 +61,9 @@ html[data-layout="b"] .r-glass .vfo-row.active { filter: brightness(.9); }
    it, about half of the work of the GPU process (SETTINGS › DEBUG › GPU TEST). Not in A: no dot clock there, the layer
    only costs */
 html[data-layout="b"] #vfoList { will-change: transform; }
+/* the same for the logo, the callsign and the dot clock: else their glows are painted again with each move of the S-meter
+   needle. Each in its own small layer: one layer for the whole .r-brandline costs more than none (measured) */
+html[data-layout="b"] :is(.r-logo, .r-call, .lb-dot) { will-change: transform; }
 html[data-layout="b"] .vfo-row .freq:not(.txf) svg:not(:nth-last-of-type(-n+3)) .on { fill: color-mix(in srgb, var(--lcd) 77%, transparent); filter: none; }
 html[data-layout="b"] .vfo-row .freq:not(.txf) svg:nth-last-of-type(-n+3) .on { filter: drop-shadow(0 0 2px rgba(60, 240, 124, .25)); }
 /* the white name of the memory / band and the yellow VFO tag are brighter by themselves: down to the same level

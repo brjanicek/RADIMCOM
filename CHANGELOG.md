@@ -49,9 +49,11 @@ Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
   The points with HIGH SWR, without a steady or with less power and the skipped ones are recommended for tuning by hand. The
   radio gives no SWR value, so RADIMCOM cannot tell whether the tuner stored a point. Checked with a FT-897, an LDG AT-200 and a
   dipole on 80, 40 and 20 m. Cost: 0.2 s of one core and 4 MB for a point (measured at 2 MS/s), nothing while it does not run.
-- **NEW RC layout: the window needs about 22 % of a core less.** Each change in the VFO window (~20 a second) also painted the
+- **NEW RC layout: the window needs about 30 % of a core less.** Each change in the VFO window (~20 a second) also painted the
   logo and the glow of every dot of the clock again; the VFO window has its own layer now. The GPU process of the browser fell
   from 50 % to 28 % of a core (measured in Chrome on a GT 1030), the look is the same. OLD RC has no dot clock and stays as it was.
+  Each move of the S-meter needle did the same; the logo, the callsign and the clock have their own small layers now, which
+  took the GPU process from 30 % to 19 % of a core (measured in Chrome, VFO paused).
 - **SETTINGS › DEBUG › GPU TEST: what in the page loads the graphics side of the window.** In about 1.5 minutes it switches parts
   of the page off one after another on the SPECTRUM tab and lists what each of them costs; another tab stops it. Only in the
   RADIMCOM window, and not yet tried there: checked in Chrome with the process data supplied by the test. PROCESSES in the report

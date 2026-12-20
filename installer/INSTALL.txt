@@ -108,8 +108,8 @@ Changes
 - The page needs less CPU for frequencies, bandwidths and the level meter.
 - ATUNE (right click on TUNE): the FT-897 sends a tuning carrier step by step over the whole ham band, so that an automatic
   tuner with memories (LDG AT-200Pro) learns it. Busy channels are avoided, the points to tune by hand are listed at the end.
-- NEW RC layout: the window needs about 22 % of a core less (the logo and the clock are no longer painted again with each
-  change in the VFO window).
+- NEW RC layout: the window needs about 30 % of a core less (the logo and the clock are no longer painted again with each
+  change in the VFO window and each move of the S-meter needle).
 - SETTINGS > DEBUG: GPU TEST shows which parts of the page load the graphics side of the window; the window's processes are
   listed one by one.
 Fixes
