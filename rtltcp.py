@@ -645,7 +645,7 @@ def server_status(server, vfos_cfg=None):
         use = {}
         for v in vfos_cfg.get("vfos", []):
             s = v.get("serial") or ""
-            if v.get("driver") in NET_DRIVERS and split_server(s.split("@", 1)[-1])[0] == host:
+            if v.get("driver") in NET_DRIVERS and _host_of(s.split("@", 1)[-1]) == host:
                 use.setdefault(s.split("@", 1)[0] if "@" in s else s, []).append(v["name"])
         for v in vfos_cfg.get("vfos", []):      # chained VFOs follow their owner
             if v.get("chain"):
