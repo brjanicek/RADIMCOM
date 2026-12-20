@@ -26,6 +26,8 @@ fft_bin_bits = 15) is computed for all FFT clients together, only while one want
 Max. bandwidth per VFO ("max_bw", like maximum_bandwidth of the original): the device info gives the clients a minimum
 decimation, so no client gets a wider I/Q stream than that (the FFT display still shows the whole band).
 
+COMPACT (compact.py): a RADIMCOM that listens as a member of the community asks for the economical I/Q and FFT.
+
 Protocol (little endian) as published by Airspy (spyserver_protocol.h, version 2.0.1700), the same as spyserver.py:
   client -> server  u32 command, u32 body size, body (HELLO, SET_SETTING = u32 setting + u32 value, PING)
   server -> client  u32 protocol id, u32 message type, u32 stream type, u32 sequence, u32 body size, body
@@ -58,6 +60,10 @@ import zlib
 
 import numpy as np
 
+try:
+    import compact
+except ImportError:          # the Raspberry Pi gets only spyshare_pi.py, spyshare.py and spyserver.py: no COMPACT there
+    compact = None
 from paths import data
 
 from spyserver import (CMD_HELLO, CMD_PING, CMD_SET_SETTING, FORMAT_FLOAT, FORMAT_INT16, FORMAT_INT24, FORMAT_UINT8,
@@ -308,6 +314,8 @@ class _Client:
         self.ticket = ""
         self.max_bw = 0              # a member over the relay of the community server: its I/Q at most so wide (Hz), 0 = no limit
         self.base = 0                # decimation stage the client counts from (its stage 0), set by SpyShare.hello
+        self.compact = 0             # COMPACT (compact.py): division of the dongle rate the client asked for, 0 = off
+        self._iq_pack = self._fft_pack = None
         self.iq_hz = None            # None = the centre of the dongle
         self.can_control = False
         self.sync_due = False
@@ -335,14 +343,17 @@ class _Client:
         """Log the frequency the client listens to once it stayed TUNE_LOG_S (or at the end)."""
         if not self.hello or not self.wants(STREAM_IQ):
             return
-        key = (round(self.iq_hz if self.iq_hz is not None else center), int(fs / (1 << self.decim)), self.fmt)
+        key = (round(self.iq_hz if self.iq_hz is not None else center), int(self.rate(fs)), "compact" if self.compact else self.fmt)
         now = time.monotonic()
         if key != self._tune_seen:
             self._tune_seen, self._tune_t = key, now
         if key != self._tune_logged and (final or now - self._tune_t >= TUNE_LOG_S):
             self._tune_logged = key
-            self.share.log_line(f"TUNE {self.addr} {key[0] / 1e6:.6f} MHz {key[1] / 1e3:g} kS/s {FMT_NAME.get(key[2], '?')}"
+            self.share.log_line(f"TUNE {self.addr} {key[0] / 1e6:.6f} MHz {key[1] / 1e3:g} kS/s {FMT_NAME.get(key[2], key[2])}"
                                 f"{' (controls the dongle)' if self.can_control else ''}")
+
+    def rate(self, fs):
+        return fs / (self.compact or 1 << self.decim)
 
     def wants(self, stream):
         return self.hello and self.streaming and bool(self.mode & stream)
@@ -446,6 +457,9 @@ class _Client:
             # (a RADIMCOM sees the whole device, its stage 0 = ours; the limit holds for its I/Q all the same)
             self.decim = min(max(self.base + int(value), sh.min_decim(self.max_bw)), sh.decim_stages())
             self.sync_due = True
+        elif compact and setting == compact.SET_COMPACT:
+            # never wider than the limits allow, as with SET_IQ_DECIMATION
+            self.compact = min(max(int(value), 1 << sh.min_decim(self.max_bw)), compact.MAX_DIV) if value else 0
         elif setting == SET_IQ_FREQUENCY:
             self.iq_hz = sh.clamp_hz(value)        # SDR# with control does not keep the device limits itself
             sh.check_hold()
@@ -534,7 +548,8 @@ class _Client:
     def _send_iq(self, raw, fs, center):
         half = self.half(fs)
         off = 0.0 if self.iq_hz is None else min(max(self.iq_hz - center, -half), half)
-        if self.decim == 0 and abs(off) < 0.5 and raw.dtype == np.uint8 and self.fmt == FORMAT_UINT8:
+        div = self.compact
+        if not div and self.decim == 0 and abs(off) < 0.5 and raw.dtype == np.uint8 and self.fmt == FORMAT_UINT8:
             payload = memoryview(raw)                       # RTL-SDR bytes as they are: no DSP
         else:
             if raw.dtype == np.uint8:
@@ -545,6 +560,12 @@ class _Client:
                 x = raw.astype(np.complex64, copy=True)
             if abs(off) >= 0.5:
                 x = self._mix(x, off, fs)
+            if div:
+                if self._iq_pack is None or self._iq_pack.div != div:
+                    self._iq_pack = compact.IqPacker(div)
+                for body in self._iq_pack(x, center + off):
+                    self.message(compact.MSG_COMPACT_IQ, STREAM_IQ, body)
+                return
             if self.decim:
                 x = self._decimate(x, fs)
             if not len(x):
@@ -581,8 +602,12 @@ class _Client:
             pos = start + (np.arange(p) + 0.5) * (span_bins / p) - 0.5
             out = np.interp(pos, np.arange(n), spec, left=-500.0, right=-500.0).astype(np.float32)
         lo = self.db_offset - self.db_range
-        body = np.clip((out - lo) * (255.0 / self.db_range), 0, 255).astype(np.uint8).tobytes()
-        self.message(MSG_UINT8_FFT, STREAM_FFT, body)
+        line = np.clip((out - lo) * (255.0 / self.db_range), 0, 255).astype(np.uint8)
+        if self.compact:
+            self._fft_pack = self._fft_pack or compact.FftPacker()
+            self.message(compact.MSG_COMPACT_FFT, STREAM_FFT, self._fft_pack(line))
+        else:
+            self.message(MSG_UINT8_FFT, STREAM_FFT, line.tobytes())
         self.fft_frames += 1
 
     def _mix(self, x, off, fs):
@@ -620,9 +645,9 @@ class _Client:
         return y.astype(np.complex64, copy=False)
 
     def info(self, fs):
-        rate = fs / (1 << self.decim) if fs else 0
+        rate = self.rate(fs) if fs else 0
         return {"addr": self.addr, "name": self.name or "?", "member": self.member and self.member["uid"], "relay": bool(self.max_bw), "since": round(self.since), "rate": rate,
-                "iq_hz": self.iq_hz, "format": FMT_NAME.get(self.fmt, "?"), "control": self.can_control,
+                "iq_hz": self.iq_hz, "format": "compact" if self.compact else FMT_NAME.get(self.fmt, "?"), "control": self.can_control,
                 "streaming": self.streaming, "mbps": round(self.mbps, 2), "cpu": round(self.cpu, 1),
                 "dropped": self.dropped, "iq": self.wants(STREAM_IQ), "fft": self.wants(STREAM_FFT),
                 "fft_pixels": self.fft_pixels, "fft_span": fs * FFT_PART / (1 << self.fft_decim) if fs else 0}

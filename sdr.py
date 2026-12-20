@@ -2106,6 +2106,7 @@ class Receiver:
         self.status = "stopped"
         self.error = None
         self.gains = []
+        self.wide_dec = None      # () -> bool, app.py: a decoder that takes more of the channel than a voice is on
         self.raw_bw = None        # () -> Hz, app.py: the band around the tuned frequency that a decoder of the raw samples needs (AIS)
         self.owner_gain = False   # app.py: a community source, its owner (and the owner's AGC+) sets the gain: no AGC+ here
         self.has_bias_tee = cfg.get("driver", "rtl") in ("rtl", "rtltcp", "airspy")
@@ -2384,7 +2385,7 @@ class Receiver:
                 self._log(f"shared SpyServer receives {dev / 1e6:.4f} MHz now: the VFO is tuned there")
                 c["center_hz"] = c["tune_hz"] = dev - self.lo
             sdr.set_full_iq(c.get("spy_full_iq", False))
-            sdr.set_iq_bw(self._spy_iq_bw())
+            sdr.set_iq_bw(*self._spy_iq_bw())
             sdr.set_bits(c.get("spy_bits", 16))
             sdr.set_channel(c["tune_hz"] + self.lo)
         sdr.set_sample_rate(c["sample_rate"])
@@ -2474,7 +2475,7 @@ class Receiver:
             sdr.set_center_freq(c["center_hz"] + self.lo)
             self.sagc.reset(SAGC_SETTLE)            # another band: the peak window starts again
         if hasattr(sdr, "set_channel"):             # SpyServer narrow I/Q: it follows the channel and its filter
-            sdr.set_iq_bw(self._spy_iq_bw())
+            sdr.set_iq_bw(*self._spy_iq_bw())
             sdr.set_channel(c["tune_hz"] + self.lo)
         if "sagc" in changes:
             c["sagc"] = changes["sagc"]
@@ -2611,11 +2612,14 @@ class Receiver:
         return self.fs / max(1, getattr(self.sdr, "up", 1) or 1)
 
     def _spy_iq_bw(self):
-        """SpyServer narrow I/Q: twice the filter of the mode (the channel and its neighbourhood for the DSP), or what a decoder needs."""
+        """SpyServer narrow I/Q: twice the filter of the mode (the channel and its neighbourhood for the DSP), or what a decoder needs;
+        and the same without the reserve, for COMPACT (compact.py): None = no less, a decoder wider than the voice is on."""
         c = self.cfg
         mode = c["mode"]
         bw = DSD_BW if mode == DSD_MODE else DRM_BW if mode == DRM_MODE else float(c.get("bandwidth", {}).get(mode, 3000))
-        return max(2 * bw, self.raw_bw() if self.raw_bw else 0)
+        raw = self.raw_bw() if self.raw_bw else 0
+        wide = raw or mode in (DSD_MODE, DRM_MODE) or (self.wide_dec and self.wide_dec())
+        return max(2 * bw, raw), None if wide else 2 * bw if mode in ("USB", "LSB", "CW") else 1.25 * bw
 
     def raw_band(self):
         """(from, to) Hz where the raw samples have a signal when a SpyServer sends only a narrow I/Q; None = the whole band."""
@@ -2971,6 +2975,8 @@ class Receiver:
                     iq = self.nb.process(iq, self.fs)
             else:
                 self.nb.rate = self.nb.frac = 0.0
+            if getattr(sdr, "compact", False):      # a decoder switched on / off: the band it needs
+                sdr.set_iq_bw(*self._spy_iq_bw())
             self._waterfall(iq)
             if not blank:
                 self._agc_block(sdr, blocks.qsize(), blk_s)
@@ -3391,7 +3397,7 @@ class Receiver:
                 # SpyServer NETWORK BAND: the band set (0 = full), the one that comes now, the ones the server has
                 # SpyServer: FULL IQ, the I/Q rate that comes now, the bit depth
                 **({"full_iq": s.full_iq, "net_rate": s.net_rate, "bits": s.bits, "bits_forced": s.forced,
-                    "fft_fps": s.fft_fps, "iq_pct": s.iq_pct}
+                    "fft_fps": s.fft_fps, "iq_pct": s.iq_pct, "compact": s.compact}
                    if hasattr(s, "full_iq") else {})}
 
     def state(self):

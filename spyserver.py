@@ -19,8 +19,14 @@ import socket
 import struct
 import threading
 import time
+import zlib
 
 import numpy as np
+
+try:
+    import compact
+except ImportError:          # the Raspberry Pi gets only spyshare_pi.py, spyshare.py and spyserver.py: no COMPACT there
+    compact = None
 
 DEFAULT_PORT = 5555
 PROTOCOL_VERSION = (2 << 24) | (0 << 16) | 1700
@@ -260,6 +266,12 @@ class SpyServerSdr:
         self.base = None           # (decimation, upsampling) of the VFO sample rate at the full band
         self.bands = []            # [(rate, decimation)] the I/Q bands the server has at that sample rate
         self.full_iq = False       # FULL IQ off = narrow I/Q around the channel + the FFT of the server (as SDR#)
+        # COMPACT (compact.py): asked from a VFO of a member of the community (it is a RADIMCOM); an older one ignores it
+        self.ask_compact = bool(ticket)
+        self.compact = False       # it comes so now
+        self.tight_bw = IQ_MIN_BW  # the band the channel needs without any reserve for tuning (sdr.py)
+        self.div = 0               # division of the rate of the device asked for
+        self._fft_unpack = compact.FftUnpacker()
         self.iq_bw = IQ_MIN_BW     # narrow I/Q: the band the channel needs (sdr.py, by the filter of the mode)
         self.net_rate = None       # rate of the I/Q that comes over the network now
         self.mode = None           # streaming mode sent
@@ -362,11 +374,28 @@ class SpyServerSdr:
             if self.base is not None:
                 self._apply_band()
 
-    def set_iq_bw(self, bw):
-        """Narrow I/Q: the band the channel needs (Hz); a narrower or wider server rate only when it changes the choice."""
+    def set_iq_bw(self, bw, tight=None):
+        """Narrow I/Q: the band the channel needs (Hz); a narrower or wider server rate only when it changes the choice.
+        tight: the same for COMPACT, whose band follows every tuning step (None = bw)."""
         self.iq_bw = max(IQ_MIN_BW, int(bw))
-        if self.base is not None and not self.full_iq and pick_band(self.bands, self.iq_bw)[1] != self.dec:
+        self.tight_bw = self.iq_bw if tight is None else tight
+        if self.base is None or self.full_iq:
+            return
+        if pick_band(self.bands, self.iq_bw)[1] != self.dec:
             self._apply_band()
+        elif self.ask_compact and self._division() != self.div:
+            self._apply_compact()
+
+    def _division(self):
+        i = self.c.info
+        return compact.division(i["max_rate"], self.base[0], self.tight_bw, 1 << i["min_decim"])
+
+    def _apply_compact(self):
+        """Asks for COMPACT at the narrow I/Q, takes it back at FULL IQ."""
+        div = 0 if self.full_iq else self._division()
+        if div != self.div:
+            self.div = div
+            self.c.setting(compact.SET_COMPACT, div)
 
     @property
     def narrow(self):
@@ -395,6 +424,9 @@ class SpyServerSdr:
         self.dec = d
         self.c.setting(SET_IQ_DIGITAL_GAIN, self._digital_gain())
         self.net_rate = r
+        self.compact = False               # until the first such block comes
+        if self.ask_compact:
+            self._apply_compact()
         self._apply_format()
         self._next_up = up0 << (d - d0)    # the VFO rate stays: the narrower band upsampled to it (self.up set there)
         self.iq_hz = None
@@ -443,7 +475,7 @@ class SpyServerSdr:
                 self.c.setting(SET_FFT_FREQUENCY, fft)
             ch = self.chan if self.chan is not None else self.freq
             r = self.net_rate or self.iq_bw
-            want = ch if self.iq_hz is None or abs(ch - self.iq_hz) > r * IQ_RETUNE else self.iq_hz
+            want = ch if self.compact or self.iq_hz is None or abs(ch - self.iq_hz) > r * IQ_RETUNE else self.iq_hz
         else:
             want = self.freq
         hz = self._srv_hz(want)
@@ -533,12 +565,21 @@ class SpyServerSdr:
                     raise RuntimeError(f"SpyServer {self.where}: {e}")
                 self.rx_bytes += 20 + len(body)
                 now = time.monotonic()
-                kind = "FFT" if mtype == MSG_UINT8_FFT else "I/Q" if mtype in (MSG_INT16_IQ, MSG_UINT8_IQ, MSG_FLOAT_IQ) else None
+                packed = None
+                if mtype == compact.MSG_COMPACT_IQ:
+                    try:
+                        packed = compact.unpack_iq(body)
+                    except (RuntimeError, ValueError, struct.error, zlib.error) as e:
+                        raise RuntimeError(f"SpyServer {self.where}: {e}")
+                kind = ("FFT" if mtype in (MSG_UINT8_FFT, compact.MSG_COMPACT_FFT) else
+                        "I/Q" if packed or mtype in (MSG_INT16_IQ, MSG_UINT8_IQ, MSG_FLOAT_IQ) else None)
                 if kind and kind not in seen:
                     seen.add(kind)
                     self.firsts.append(f"first {kind} {now - self._t0:.1f} s after the start")
                 if kind == "FFT":
                     self._win[1] += 1
+                elif packed:
+                    self._win[2] += len(packed[0])
                 elif kind:
                     self._win[2] += len(body) // (2 * {MSG_INT16_IQ: 2, MSG_UINT8_IQ: 1}.get(mtype, 4))
                 if now - self._win[0] >= 2:
@@ -549,14 +590,21 @@ class SpyServerSdr:
                 # the digital gain the server applied (dB, high 16 bits of the type) taken out again, as SDR++ does:
                 # the levels (S-meter) stay the same at any decimation and bit depth
                 g = 10 ** (self.c.flags / 20) if self.c.flags else 1.0
-                if mtype == MSG_INT16_IQ:
+                if packed:
+                    x = packed[0].view(np.float32)
+                elif mtype == MSG_INT16_IQ:
                     x = np.frombuffer(body, "<i2").astype(np.float32) * np.float32(1 / (32768 * g))
                 elif mtype == MSG_UINT8_IQ:
                     x = (np.frombuffer(body, np.uint8).astype(np.float32) - 128) * np.float32(1 / (128 * g))
                 elif mtype == MSG_FLOAT_IQ:
                     x = np.frombuffer(body, "<f4") * np.float32(1 / g)   # (SDR++ multiplies here, against its other paths)
-                elif mtype == MSG_UINT8_FFT:
-                    line = np.frombuffer(body, np.uint8).copy()
+                elif kind == "FFT":
+                    try:
+                        line = np.frombuffer(body, np.uint8).copy() if mtype == MSG_UINT8_FFT else self._fft_unpack(body)
+                    except zlib.error as e:
+                        raise RuntimeError(f"SpyServer {self.where}: {e}")
+                    if not len(line):
+                        continue
                     with self.fft_lock:
                         self.fft_last = line
                         self.fft_new = self.fft_new[-7:] + [line]
@@ -566,12 +614,22 @@ class SpyServerSdr:
                         self._synced()
                     continue           # status, sync, pong
                 src = np.ascontiguousarray(x[: len(x) // 2 * 2], np.float32).view(np.complex64)
-                if self._next_up is not None:
+                if packed:
+                    # every block says itself how wide it is and where its centre lies
+                    up = self.base[1] * packed[2] >> self.base[0] if self.base else 0
+                    if not up or packed[2] % (1 << self.base[0]) or self.full_iq:
+                        continue                       # still on the way from before a change of the band
+                    if not self.compact or self.net_rate != self.c.info["max_rate"] / packed[2]:
+                        self.compact, self.net_rate = True, self.c.info["max_rate"] / packed[2]
+                    if up != self.up:
+                        self._set_up(up)
+                    self.shift = packed[1] / (1 + self.ppm * 1e-6) - (self.freq or 0.0)
+                elif self._next_up is not None:
                     up, self._next_up = self._next_up, None
                     self._set_up(up)
                 if self.up > 1:
                     src = self._upsample(src)
-                if self._next_shift is not None:
+                if not packed and self._next_shift is not None:
                     self.shift, self._next_shift = self._next_shift, None
                 if self.shift and self.rate:
                     # narrow I/Q around the channel: to its place in the band of the VFO (continuous phase)

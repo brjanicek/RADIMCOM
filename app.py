@@ -806,6 +806,8 @@ def visible_view(fs, center_hz):
 
 
 receiver.on_raw = on_raw
+# a VFO of a member comes as narrow as the voice needs (compact.py), these take more of the channel
+receiver.wide_dec = lambda: any(d.enabled for d in (cw, rtty, packet, pocsag, sonde, bpsk_dec, navtex_dec, wefax, acars, meteors))
 receiver.raw_bw = lambda: ais_mod.iq_width(cfg["tune_hz"]) if ais.enabled else 0   # SpyServer with Full IQ off: both AIS channels
 receiver.on_spurs = save_config_later
 vdl2.set_region(cfg.get("vdl2_region", "eu"))

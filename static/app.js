@@ -27,7 +27,7 @@ const keysNeedW = (vw) => {
   return Math.ceil(vw - keys.clientWidth + row) + 12;   // a little reserve for rounding of another font
 };
 function fitStage() {
-  const w = window.innerWidth, h = window.innerHeight, root = document.documentElement;
+  const root = document.documentElement, w = window.innerWidth, h = window.innerHeight - (Number(root.dataset.topbar) || 0);   // topbar: the bar of WebRC
   const head = document.getElementById("radioHead");
   const headOnly = root.classList.contains("body-off") && head;
   let baseW = STAGE_W;   // design width of the panel; wider if the keys do not fit on one line in it
@@ -2883,9 +2883,9 @@ function renderSrcBw(src) {
     : "Full IQ off (as SDR#): only a narrow I/Q around the tuned channel (by the filter of the mode) and the FFT of the server " +
       "for the spectrum and waterfall. Decoders that need the whole band (MULTIWATCH, scanner, wide decoders) need Full IQ.";
   const bits = $("srcBits");
-  if (document.activeElement !== bits) bits.value = src.bits === 8 ? "8" : "16";
-  bits.disabled = !!src.bits_forced;
-  $("srcBitsRow").title = src.bits_forced ? `The SpyServer allows only ${src.bits} bit samples`
+  if (document.activeElement !== bits) bits.value = src.compact ? "compact" : src.bits === 8 ? "8" : "16";
+  bits.disabled = !!src.bits_forced || !!src.compact;
+  $("srcBitsRow").title = src.compact ? "VFO of a member: the I/Q comes compact, each block with as many bits as its signal needs" : src.bits_forced ? `The SpyServer allows only ${src.bits} bit samples`
     : "Sample bit depth (as in SDR++): 8 bit = half the data over the network, 48 dB of range instead of 96 dB.\n" +
       "The server adds 3 dB of digital gain per decimation stage (IQ_DIGITAL_GAIN), so a narrow band keeps its weak signals.";
 }
@@ -20623,6 +20623,7 @@ function mapPopout(map, kind) {
 
 /** A VFO receiver's address: over HTTPS its HTTPS port (tlsserve.py), a https page may not call http. */
 function vfoBase(x) {
+  if (x.base) return x.base;       // WebRC: the VFO is a path of the gateway (webrc.py)
   const https = location.protocol === "https:" && x.https_port;
   return `${location.protocol}//${location.hostname}:${https ? x.https_port : x.port}`;
 }

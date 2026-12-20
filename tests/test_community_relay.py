@@ -20,6 +20,7 @@ import community_relay  # noqa: E402
 import community_tunnel as tunnel  # noqa: E402
 import community_vfo  # noqa: E402
 import spyserver  # noqa: E402
+import compact  # noqa: E402
 import spyshare  # noqa: E402
 from community_core import Refused, sha  # noqa: E402
 from tests import test_community_server as server, test_spyshare as spy  # noqa: E402
@@ -256,9 +257,14 @@ class Vfo(Relayed, spy.Base):
         self.assertTrue(spy.wait(lambda: len(blocks) > 5 and c.fft_new, 10), getattr(self, "error", None))
         me = self.share.info()["clients"][0]
         self.assertEqual((me["member"], me["relay"], me["rate"]), (EVA, True, 150000))
-        self.assertEqual(me["format"], spyshare.FMT_NAME[spyserver.FORMAT_UINT8])     # wide: 8 bits, as much data as 75 kS/s in 16
-        c.set_iq_bw(24000)
-        self.assertTrue(spy.wait(lambda: self.share.info()["clients"][0]["format"] == spyshare.FMT_NAME[spyserver.FORMAT_INT16]))
+        self.assertEqual(me["format"], "compact")                   # compact.py
+        c.set_iq_bw(24000, 6000)
+        self.assertTrue(spy.wait(lambda: self.share.info()["clients"][0]["rate"] < 10000))
+        c.ask_compact, c.div = False, 0                              # an older listener: wide in 8 bits, as much data as 75 kS/s in 16
+        self.share.clients[0]._setting(compact.SET_COMPACT, 0)
+        for bw, fmt in ((400000, spyserver.FORMAT_UINT8), (24000, spyserver.FORMAT_INT16)):
+            c.set_iq_bw(bw)
+            self.assertTrue(spy.wait(lambda: self.share.info()["clients"][0]["format"] == spyshare.FMT_NAME[fmt]))
         self.share.clients[0]._setting(spyserver.SET_IQ_DECIMATION, 0)          # a client that does not keep the limit
         self.assertEqual(self.share.info()["clients"][0]["rate"], 150000)
         self.share.kick(uid=EVA)
