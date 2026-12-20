@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 
 from flask import jsonify, request
 
+import community_vfo
 import serverlog
 import setup_sdr
 from paths import BASE, data
@@ -34,6 +35,11 @@ STOP_WAIT_S = 10
 
 usb_lock = threading.Lock()                  # one USB enumeration / EEPROM access at a time
 apply_lock = threading.Lock()
+
+
+def member_devices(vfos):
+    """The VFOs of the members of the community as sources (replaced by community_vfo.register)."""
+    return []
 
 
 class Procs:
@@ -144,8 +150,9 @@ def remember_cal(vfos):
 
 
 def current(vfos, procs):
-    """The VFOs for the page: the vfos.json entry with ppm / LO from its settings and whether it runs."""
-    out = []
+    """The VFOs for the page: the vfos.json entry with ppm / LO from its settings and whether it runs; "ret" = what RETURN
+    gives back (the VFO listens to a member of the community)."""
+    out, ret = [], community_vfo.returns()
     for v in vfos:
         c = read_cfg(v)
         x = {k: v.get(k) for k in ("name", "serial", "driver", "chain", "note", "port")}
@@ -154,6 +161,9 @@ def current(vfos, procs):
         upc = c.get("upconv", (v.get("init") or {}).get("upconv", "off"))
         x.update(ppm=c.get("ppm", (v.get("init") or {}).get("ppm", 0)), lo_mhz=lo / 1e6 if lo and upc != "off" else None,
                  running=procs.alive(v["name"]))
+        if not v.get("chain") and community_vfo.is_member_src(v.get("serial")) and v["name"] in ret:
+            e = ret[v["name"]].get("entry")
+            x["ret"] = f"the dongle of VFO {e['chain']}" if e and e.get("chain") else str(e["serial"]) if e else "no source"
         out.append(x)
     return out
 
@@ -284,7 +294,8 @@ def list_devices(vfos, procs, servers, found=()):
     # the servers of the VFOs' network dongles that were not asked above (found in the LAN, or used by a VFO without
     # being in the list): asked too, in parallel with short timeouts (a negative answer is kept a few seconds), so a
     # switched-off server shows OFFLINE and a stopped dongle STOPPED also while a VFO "uses" it
-    netv = [v for v in vfos if not v.get("chain") and v.get("driver") in ("spyserver", "rtltcp")]
+    netv = [v for v in vfos if not v.get("chain") and v.get("driver") in ("spyserver", "rtltcp")
+            and not community_vfo.is_member_src(v.get("serial"))]
     targets = sorted({_target(str(v.get("serial", ""))) for v in netv
                       if (v.get("driver"), str(v.get("serial", ""))) not in nkeys} - {None})
     checks = _server_checks(targets)
@@ -331,7 +342,7 @@ def list_devices(vfos, procs, servers, found=()):
     for d in net:
         if d["driver"] == "spyserver":
             d.update(spy_info(d["serial"]))
-    devs = local + net
+    devs = local + net + member_devices(vfos)
     rtl = [d for d in devs if d["driver"] == "rtl" and not d.get("busy")]
     bad = {d["index"] for d in setup_sdr.to_rewrite(rtl)}
     taken = {d["serial"] for d in devs if d["driver"] == "rtl"}
@@ -339,7 +350,7 @@ def list_devices(vfos, procs, servers, found=()):
     for d in devs:
         x = {"driver": d["driver"], "serial": d["serial"], "name": d.get("name", ""), "index": d.get("index"),
              "busy": d.get("busy"), "tuner": d.get("tuner")}
-        for k in ("owner", "country", "cc", "antenna", "found", "manager", "stopped", "offline", "error", "profile"):
+        for k in ("owner", "country", "cc", "antenna", "found", "manager", "stopped", "offline", "error", "profile", "member", "init"):
             if d.get(k):
                 x[k] = d[k]
         if "spy_ok" in d:                   # False counts: no spyserver on that server (manager 1.9+)
@@ -613,7 +624,11 @@ def build(rows, devs):
         except ValueError:
             errors.append(f"VFO {name}: ppm must be a whole number")
             continue
+        if dev.get("member") and community_vfo.rig_vfo() == name:
+            errors.append(f"VFO {name}: the FT-897 follows it, it cannot listen to a receiver elsewhere (SETTINGS › TRANSCEIVER)")
+            continue
         e = setup_sdr.make_entry(dev, name, port, ppm, lo, note)
+        e["init"].update(dev.get("init") or {})
         profile_init(e["init"], dev.get("profile"))
         vfos.append(e)
     return vfos, errors
@@ -747,7 +762,8 @@ def apply(new, old, procs, servers, setup_path, setup):
     procs.stop(stop)
 
     # the settings are read only now: a VFO saves its last frequency etc. when it ends
-    remember_cal(old)                          # a source taken off keeps its ppm / LO for the next time
+    community_vfo.remember(new, old_by, read_cfg)        # for RETURN
+    remember_cal([v for v in old if not community_vfo.is_member_src(v.get("serial"))])      # a source taken off keeps its ppm / LO for the next time
     cfg = {}
     for n in restart:
         o = src[n]
@@ -796,6 +812,27 @@ def apply(new, old, procs, servers, setup_path, setup):
             "kept": [n for n in order if n not in restart],
             "fresh": [n for n in order if src[n] is None],
             "backup": bdir if backed else None, "setup": out}
+
+
+def returned(vfos, n):
+    """RETURN: the list with what VFO n had before it listened to a member -> (list, its settings); ValueError = not now."""
+    now, rec = next((v for v in vfos if v["name"] == n), None), community_vfo.returns().get(n)
+    if not now or now.get("chain") or not community_vfo.is_member_src(now.get("serial")) or not rec:
+        raise ValueError(f"VFO {n} has nothing to return to")
+    e = rec.get("entry")
+    if not e:                                  # the VFO was made for listening: it goes away, the letters have no gap
+        if len(vfos) < 2 or vfos[-1] is not now or any(v.get("chain") == n for v in vfos):
+            raise ValueError(f"VFO {n} had no source before: give it another one, or take it off here")
+        return vfos[:-1], {}
+    others = [v for v in vfos if v is not now]
+    if e.get("chain"):
+        if not any(v["name"] == e["chain"] and not v.get("chain") for v in others) or any(v.get("chain") == n for v in others):
+            raise ValueError(f"VFO {n} shared the dongle of VFO {e['chain']}: that is not possible now")
+    else:
+        u = next((v["name"] for v in others if not v.get("chain") and ident(v, {}) == ident(e, {})), None)
+        if u:
+            raise ValueError(f"the former source of VFO {n} ({e['serial']}) is used by VFO {u} now")
+    return [e if v is now else v for v in vfos], rec.get("cfg") or {}
 
 
 def register(app, procs, state, ensure_configs):
@@ -951,6 +988,29 @@ def register(app, procs, state, ensure_configs):
             print("SDR SOURCES applied: " + ", ".join(f"VFO {v['name']} = {v.get('chain') or v['serial']}" for v in new)
                   + f"; restarting {', '.join(res['restart']) or 'none'}")
             threading.Thread(target=procs.start_all, args=(starting,), name="sources_start", daemon=True).start()
+        return jsonify(res)
+
+    @app.route("/api/sources/return", methods=["POST"])
+    def api_sources_return():
+        """{"vfo": "B"}: RETURN, the VFO that listens to a member of the community gets back what it had before."""
+        bad = same_origin()
+        if bad:
+            return bad
+        n = str((request.get_json(force=True, silent=True) or {}).get("vfo", ""))
+        with apply_lock:
+            try:
+                new, cfg = returned(state["vfos"], n)
+            except ValueError as e:
+                return jsonify({"error": str(e)}), 409
+            res = apply(new, state["vfos"], procs, saved_servers(), state["path"], state["setup"])
+            state["setup"] = res.pop("setup")
+            state["vfos"][:] = new
+            if cfg:
+                with open(data(f"config_{n}.json"), "w", encoding="utf-8") as f:
+                    json.dump(cfg, f, indent=2, ensure_ascii=False)
+            ensure_configs(new)
+            print(f"VFO {n} returned to its own source; restarting {', '.join(res['restart']) or 'none'}")
+            threading.Thread(target=procs.start_all, args=([v for v in new if v["name"] in res["restart"]],), name="sources_start", daemon=True).start()
         return jsonify(res)
 
     @app.route("/api/sources/stop_usb", methods=["POST"])

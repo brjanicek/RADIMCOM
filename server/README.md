@@ -25,7 +25,8 @@ key once and sends it. After a change of the configuration: `sudo systemctl rest
 
 The page **MQTT** is for debugging: it lists the topics that exist on the broker (search by a part of the name); a click shows the
 last 50 messages of a topic, JSON indented, and LIVE refreshes the page every 3 seconds. A click on a part of the topic, or a filter
-with `+` and `#`, shows more topics together. It also shows the commands (`cmd`) of the members. The server reads the messages only
+with `+` and `#`, shows more topics together. It also shows the commands (`cmd`) of the members and the
+answers for shared VFOs (`ans`, with the address of the owner). The server reads the messages only
 while the page is in use and for 5 minutes after; they stay in memory (at most 16 MB) and are never saved. A topic without a stored
 message appears with its first message after the page was opened.
 
@@ -44,6 +45,7 @@ JSON over HTTPS; an error is `{"error": "…"}` with the HTTP code. `userid` is 
 | `POST /api/v1/me/reset` | `userid, install_id` → 202: asks the admin for a new key (lost login, new computer) |
 | `GET`, `PATCH`, `DELETE /api/v1/me` | own account; PATCH: `email, note, callsign` |
 | `POST /api/v1/me/password` | → `mqtt` with a new password; the old login is disconnected |
+| `POST /api/v1/me/portcheck` | `ports` (at most 8 numbers) → `ip`, `ports {"5555": true}`: the server opens a TCP connection back, only to the address the request came from; 60 an hour |
 
 The `me` requests (not `reset`) need `Authorization: Bearer <api_token>`. Limits for one address and hour: 5 registrations, 5 resets,
 20 activations, 120 status requests. The key has 8 characters, is valid for 7 days, for one use and 5 attempts. Keys, passwords and
@@ -76,6 +78,8 @@ also switches all decoders on. Run it after every change of the topics.
 | `<device>/status` (`online` / `offline`, the last will), `<device>/station-state`, `<device>/spot` | only the owner | all members |
 | `<device>/dec/<decoder>`: `ft8 packet acars vdl2 hfdl adsb ais sonde ism` | only the owner | all members |
 | `<device>/cmd/<command>` (commands for a Raspberry Pi) | only the owner | only the owner |
+| `<device>/vfo/<vfo>/req/<userid>` (asks for a shared VFO) | only the member `<userid>` | only the owner of the device |
+| `<device>/vfo/<vfo>/ans/<userid>` (the address and a code) | only the owner | only the member `<userid>` |
 | `radimcom/v1/community/sys/announce` | admin | all members |
 
 Everything else is refused, also a subscription to `radimcom/v1/community/#` or `…/device/+/#`, which would show the commands:

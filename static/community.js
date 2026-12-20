@@ -89,6 +89,7 @@ function cmtyRender(d) {
   cmtyKv($("cmtyConnKv"), [["Broker", d.broker || "—"], ["Online", c.since ? wxAge(Math.round(now - c.since)) : ""], ["Error", c.error, "err"],
     ["Sent", c.tx ? `${c.tx} × · last ${wxAge(Math.round(now - c.last))} ago` : ""],
     ["Decoded", d.dec_out && d.dec_out[0] ? `${d.dec_out[0]} msg · ${d.dec_out[1]} kB / h` : ""]]);
+  if (typeof cmtyBlockedRender === "function") cmtyBlockedRender(d);          // cmtyvfo.js
   $("cmtyLinkC").hidden = !active;
   $("cmtyLink").textContent = d.connect ? "DISCONNECT" : "CONNECT";
   $("cmtyLink").title = d.connect ? "Ends the connection to the server, also after a restart: you are offline for the others and you do not see them. Your account and choices stay" : "Connects to the server again, with the choices as they were";

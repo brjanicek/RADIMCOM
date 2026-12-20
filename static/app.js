@@ -15431,6 +15431,7 @@ function renderVfoDisplaysNow(only) {
       row.innerHTML = `<div class="vfo-top">` + (v.name ? `<button class="vfo-key">VFO-${v.name}</button>` : "<span></span>") +
         `<div class="vfo-memname"></div><div class="vfo-ind">` +
         `<span class="mute-tag" title="Audio muted while the ACARS, VDL2, HFDL or ISM decoder runs" hidden></span>` +
+        `<span class="src-tag" hidden></span>` +   // listens to a VFO of the community (cmtyvfo.js)
         `<span class="spy-tag" hidden></span>` +   // SpyServer clients of this VFO (spyshare.js)
         (v.name ? `<span class="vfo-stat"></span>` : "") + `</div></div>` +
         `<div class="vfo-disp"><div class="freq"></div></div>` +
@@ -15474,6 +15475,7 @@ function renderVfoDisplaysNow(only) {
       const mu = row.querySelector(".vfo-mute");   // the same in the column beside the frequency (layout B)
       if (mu) { mu.classList.toggle("on", !mt.hidden); mu.title = mt.hidden ? "MUTE: click to silence this VFO in this browser" : mt.title; }
       if (typeof spyVfoTag === "function") spyVfoTag(row, s, !v.name || v.online);   // SpyServer icon (spyshare.js)
+      if (typeof cmtyVfoTag === "function") cmtyVfoTag(v, row, s);
       if (v.name) { renderVfoAnns(row, s); renderVfoTone(row, s); renderVfoInfo(row, s); }
       // REC above CUE beside the frequency: red, blinks while a file is being written, steady while waiting for the squelch
       const recs = [s.recording?.cont, s.recording?.squelch];
@@ -23582,17 +23584,17 @@ function srcsChip(k, where) {
   const st = srcsState(d);
   const more = [d.tuner ? `tuner <i>${escHtml(d.tuner)}</i>` : "", d.busy ? `<em>in use by VFO ${escHtml(d.busy)}</em>` : ""].filter(Boolean).join(" · ");
   return `<div class="srcs-chip ${net ? "net st-" + st : ""} ${srcs.picked === k ? "picked" : ""} ${srcs.found === k ? "found" : ""}" draggable="true"
-      data-key="${escHtml(k)}" data-from="${where}" title="${SRCS_ST_TIP[st] || ""}Drag onto a VFO (or click it, then click a VFO)${net ? ". Double-click: show it in REMOTE DONGLES" : ""}">
-    <b>${net ? `<i class="srcs-dot ${st}"></i>` : ""}<i class="srcs-tag ${d.driver}" title="${net ? "network source" : "USB"}">${SRCS_TYPE[d.driver] || d.driver}</i>${net ? "" : " USB"}${
+      data-key="${escHtml(k)}" data-from="${where}" title="${SRCS_ST_TIP[st] || ""}Drag onto a VFO (or click it, then click a VFO)${net && !d.member ? ". Double-click: show it in REMOTE DONGLES" : ""}">
+    <b>${net ? `<i class="srcs-dot ${st}"></i>` : ""}<i class="srcs-tag ${d.driver}" title="${net ? "network source" : "USB"}">${d.member ? "COMMUNITY" : SRCS_TYPE[d.driver] || d.driver}</i>${net ? "" : " USB"}${
       st === "stop" ? ' <i class="srcs-st err">STOPPED</i>' : st === "off" ? ` <i class="srcs-st err" title="${escHtml(d.error || "")}">OFFLINE</i>` : ""}${d.found
       ? ' <i class="srcs-st off" title="FOUND IN LAN (rtltcp-manager broadcast or SCAN LAN in REMOTE DONGLES); its server is not saved in the server list. A VFO that gets this dongle keeps its address.">LAN</i>' : ""}</b>
     ${d.owner || d.country
-      ? `<span class="ser" title="${escHtml(d.serial)}${d.antenna ? `\n${escHtml(d.antenna)}` : ""}">${srcsDirFlag(d)} ${escHtml(d.owner || "?")}${d.country ? ` · ${escHtml(d.country)}` : ""}</span>`
+      ? `<span class="ser" title="${escHtml(d.serial)}${d.antenna ? `\n${escHtml(d.antenna)}` : ""}">${d.member ? "" : srcsDirFlag(d)} ${escHtml(d.owner || "?")}${d.country ? ` · ${escHtml(d.country)}` : ""}</span>`
       : `<span class="ser">${escHtml(d.serial) || "(no serial)"}</span>`}
     <span class="sub" title="${escHtml(d.name)}">${usb}</span>${more ? `<span class="sub">${more}</span>` : ""}${d.profile
       ? `<span class="sub srcs-prof" title="${escHtml(rtlProfTip(d.profile, true))}">${escHtml(rtlProfShort(d.profile))}</span>` : ""}
     <span class="srcs-acts">${where !== "pool" ? `<span class="x key small srcs-ic" data-x="${where}" title="Back to the sources">✕</span>`
-      : net && !d.found && !d.busy && !d.offline ? `<span class="x key small srcs-ic" data-drop-server="${escHtml(d.driver === "spyserver" || !d.serial.includes("@") ? d.serial : d.serial.split("@")[1])}" title="Remove this server from the list of network servers (saved with APPLY)">✕</span>` : ""}${srcsActs(d, st)}</span></div>`;
+      : net && !d.found && !d.busy && !d.offline && !d.member ? `<span class="x key small srcs-ic" data-drop-server="${escHtml(d.driver === "spyserver" || !d.serial.includes("@") ? d.serial : d.serial.split("@")[1])}" title="Remove this server from the list of network servers (saved with APPLY)">✕</span>` : ""}${srcsActs(d, st)}</span></div>`;
 }
 
 // state of a network source: run (normal, green dot), stop (its server stopped on the rtltcp-manager: grey dashed,
@@ -23680,6 +23682,7 @@ function srcsDraw() {
         <button class="key small" data-ident="${i}" ${srcs.devs.some((d) => !SRCS_NET.includes(d.driver)) ? "" : "disabled"} title="Unplug the dongle for VFO ${name}: it is found and placed here">IDENTIFY</button>
         ${owners.length ? `<select data-share="${i}"><option value="">or share…</option>${owners.map(([, n]) =>
           `<option value="${n}">the dongle of VFO ${n}</option>`).join("")}</select>` : ""}</div>`}
+      ${cur && cur.ret && !changed ? `<div class="srcs-tools"><button class="key small accent" data-ret="${name}" title="VFO ${name} stops listening and gets back what it had before, with its settings: ${escHtml(cur.ret)}">RETURN</button><span class="srcs-ret" title="${escHtml(cur.ret)}">to ${escHtml(cur.ret)}</span></div>` : ""}
       <div class="srcs-fields">
         <span>PPM</span><input type="number" step="1" data-f="ppm" value="${escHtml(s.ppm)}" ${own ? "" : "disabled"}>
         <span>Upconv.</span><label class="srcs-lo" ${net ? 'title="A network source has its converter at the server"' : ""}><input type="checkbox" data-f="up" ${s.up ? "checked" : ""} ${own && !net ? "" : "disabled"}>
@@ -23724,6 +23727,10 @@ function srcsPlace(k, to, from) {
     const prev = target.dev, prevCal = srcsCalOf(target);
     srcsRelease(+from);
     if (srcsIsDev(prev)) Object.assign(srcs.slots[+from], { dev: prev }, prevCal);   // two VFOs swap their sources
+  }
+  if (k.includes("|cmty:")) {                  // a VFO of the community: RETURN gives back only the VFO itself
+    const sh = srcs.slots.map((x, i) => (x.dev === "chain:" + SRCS_NAMES[to] ? SRCS_NAMES[i] : "")).filter(Boolean).join(", ");
+    if (sh && !confirm(`VFO ${sh} shares the dongle of VFO ${SRCS_NAMES[to]} and loses its source too; RETURN will not give it back. Go on?`)) return;
   }
   if (srcsIsDev(target.dev) || srcsIsChain(target.dev)) srcsRelease(to);
   srcs.slots.forEach((x) => { if (x.dev === k) x.dev = ""; });
@@ -23779,7 +23786,7 @@ function srcsPlace(k, to, from) {
       // a double-click on a network block (two clicks on it within 400 ms; the block is drawn again after the first,
       // so the browser's dblclick does not come): the pick goes back to what it was, REMOTE DONGLES shows the dongle
       const k = c.dataset.key, last = srcs.lastClick, now = Date.now();
-      if (c.classList.contains("net") && last && last.k === k && now - last.t < 400) {
+      if (c.classList.contains("net") && !k.includes("|cmty:") && last && last.k === k && now - last.t < 400) {
         srcs.lastClick = null;
         srcs.picked = last.picked; srcs.pickedFrom = last.from;
         window.getSelection()?.removeAllRanges();
@@ -26601,6 +26608,8 @@ function spNet(name, st, on) {
   if (st.next_in_s != null && st.queued) t += `, next in ${Math.ceil(st.next_in_s / 60)} min`;
   return st.error ? `${t} – ${st.error}` : t;
 }
+/** Why a VFO on a receiver at another place (s.remote = its host) reports nothing (spotting.py). */
+function spRemoteTip(s) { return `it receives from ${s.remote}, not at your station, the spots would carry your locator`; }
 function spFill(s, form) {
   spDecRender(s);
   if (form) {
@@ -26612,7 +26621,8 @@ function spFill(s, form) {
   }
   const any = s.pskreporter || s.wsprnet;
   $("spNow").textContent = !s.callsign ? "off (no callsign)" : !any ? `${s.callsign} · no network on` : `${s.callsign} · ${[s.pskreporter && "PSK Reporter", s.wsprnet && "WSPRnet"].filter(Boolean).join(" + ")}`;
-  $("spStat").textContent = `${spNet("PSK Reporter", s.psk, s.callsign && s.pskreporter)} · ${spNet("WSPRnet", s.wspr, s.callsign && s.wsprnet)}`;
+  $("spStat").textContent = s.remote ? "nothing, the receiver is not at your station" : `${spNet("PSK Reporter", s.psk, s.callsign && s.pskreporter)} · ${spNet("WSPRnet", s.wspr, s.callsign && s.wsprnet)}`;
+  $("spStat").title = s.remote ? `Not sent: ${spRemoteTip(s)}` : "";
   if (s.callsign && any && !s.ready) spMsg(s.why, true);
 }
 async function spLoad(body) {
@@ -26644,6 +26654,7 @@ function spDecRender(s) {
   for (const el of document.querySelectorAll("[data-spot-cnt]")) {
     const net = el.dataset.spotCnt, st = net === "pskreporter" ? s.psk : s.wspr;
     if (!s.callsign || !s[net]) { el.innerHTML = ""; continue; }
+    if (s.remote) { el.textContent = "not sent"; el.title = `Not sent: ${spRemoteTip(s)}`; continue; }
     const sent = st ? st.sent : 0, bad = st ? st.failed : 0, wait = st ? st.queued : 0;
     const next = st && wait && st.next_in_s != null ? ` (next in ${st.next_in_s < 90 ? `${st.next_in_s} s` : `${Math.ceil(st.next_in_s / 60)} min`})` : "";
     el.innerHTML = `${sent} sent` + (wait ? ` · ${wait} waiting${next}` : "") + (bad ? ` · <span class="spot-bad">${bad} failed</span>` : "");

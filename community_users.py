@@ -90,7 +90,7 @@ def clean_vfo(v):
     name = text(v.get("name"), 30) or text(v.get("vfo"), 30)
     if not name:
         return None
-    dec, ranges = v.get("decoders"), ant.get("ranges")
+    dec, ranges, spy = v.get("decoders"), ant.get("ranges"), obj(v.get("spy"))
     return {
         "vfo": name, "on": v.get("on") is True, "server": text(v.get("server"), 20),       # server: what a dongle of a Pi runs
         "dev": {"type": text(dev.get("type"), 20), "model": text(dev.get("model"), 60), "range_hz": band(dev.get("range_hz"))},
@@ -103,6 +103,9 @@ def clean_vfo(v):
         "bw_hz": num(v.get("bw_hz"), 10, 1e7), "squelch_db": num(v.get("squelch_db"), -120, 0),
         "gain": {"mode": "auto" if gain.get("mode") == "auto" else "manual", "db": num(gain.get("db"), -50, 150)} if gain else None,
         "sample_rate": num(v.get("sample_rate"), 1, 1e9), "s_dbfs": num(v.get("s_dbfs"), -200, 20),
+        "spy": {"max": num(spy.get("max"), 1, 99), "n": num(spy.get("n"), 0, 99), "range_hz": band(spy.get("range_hz")), "ctl": spy.get("ctl") is True,
+                "open": spy.get("open") is True} if spy else None,          # the members may listen to it (community_vfo.py)
+        "via": text(v.get("via"), 40),              # itself listens to a VFO of this member
         "decoders": [d for d in DECODERS if d in dec] if isinstance(dec, list) else []}
 
 

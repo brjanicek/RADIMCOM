@@ -206,6 +206,30 @@ class OwnAccount(Base):
         self.api("GET", "me", token=t, code=401)
 
 
+class PortCheck(Base):
+    def ask(self, ports, code=200):
+        return self.api("POST", "me/portcheck", {"ports": ports}, token=self.token, code=code)
+
+    def test_portcheck(self):
+        import community_server
+        self.token = self.member()["api_token"]
+        asked = []
+        self.ask([5555], code=400)                                 # a private address is never connected to
+        self.web.environ_base["REMOTE_ADDR"] = "62.65.54.1"
+        with mock.patch.object(community_server, "port_open", lambda ip, p: asked.append((ip, p)) or p == 5555):
+            d = self.ask([5555, 5556])
+            self.assertEqual(d["ip"], "62.65.54.1")
+            self.assertEqual(d["ports"], {"5555": True, "5556": False})
+            self.assertEqual(self.ask([]), {"ip": d["ip"], "ports": {}})
+            self.assertEqual({a[0] for a in asked}, {d["ip"]})
+            for bad in (None, "5555", [0], [70000], [True], ["5555"], list(range(1, 10))):
+                self.ask(bad, code=400)
+            for _ in range(58):
+                self.ask([])
+            self.ask([], code=429)
+        self.api("POST", "me/portcheck", {"ports": []}, token="x" * 20, code=401)
+
+
 class Rights(unittest.TestCase):
     @staticmethod
     def covers(rule, topic):
@@ -232,7 +256,7 @@ class Rights(unittest.TestCase):
             self.assertFalse(may(eva, "publishClientSend", pi + sub))
         self.assertTrue(may(dano, "publishClientSend", pi + "cmd/start"))
         self.assertTrue(may(dano, "publishClientReceive", pi + "cmd/start"))
-        for sub in ("cmd/start", "cmd/ack", "dec/cw", "vfo/A/req/Eva-0001"):
+        for sub in ("cmd/start", "cmd/ack", "dec/cw", "vfo/A/req/Ivo-0002", "vfo/A/ans/Ivo-0002"):
             for kind in ("publishClientSend", "publishClientReceive"):
                 self.assertFalse(may(eva, kind, pi + sub), sub)
         for wide in ("#", "radimcom/#", "radimcom/v1/community/#", "radimcom/v1/community/Dano-1459/#", "radimcom/v1/community/+/device/+/+",
@@ -244,6 +268,27 @@ class Rights(unittest.TestCase):
         self.assertFalse(may(eva, "publishClientSend", account.CONFIG))
         for d in ("cw", "rtty", "pocsag", "sstv", "wefax", "dab", "dsd", "sat"):
             self.assertNotIn(d, account.DECODERS)
+
+    def test_shared_vfo(self):
+        """LISTEN: only the two see the request and the answer (community_vfo.py of RADIMCOM)."""
+        dano, eva, ivo = (account.member_acls() + account.user_acls(u) for u in ("Dano-1459", "Eva-0001", "Ivo-0002"))
+
+        def may(acls, kind, topic):
+            return any(a["acltype"] == kind and self.covers(a["topic"], topic) for a in acls)
+        vfo = "radimcom/v1/community/Dano-1459/device/shack/vfo/A/"
+        self.assertTrue(may(eva, "publishClientSend", vfo + "req/Eva-0001"))
+        self.assertTrue(may(dano, "publishClientReceive", vfo + "req/Eva-0001"))
+        self.assertTrue(may(dano, "publishClientSend", vfo + "ans/Eva-0001"))
+        self.assertTrue(may(eva, "publishClientReceive", vfo + "ans/Eva-0001"))
+        self.assertTrue(may(dano, "subscribePattern", vfo.replace("/A/", "/+/") + "req/+"))
+        self.assertTrue(may(eva, "subscribePattern", "radimcom/v1/community/+/device/+/vfo/+/ans/Eva-0001"))
+        self.assertFalse(may(ivo, "publishClientSend", vfo + "req/Eva-0001"))         # not under the name of another one
+        self.assertFalse(may(ivo, "publishClientSend", vfo + "ans/Eva-0001"))
+        self.assertFalse(may(eva, "publishClientSend", vfo + "ans/Eva-0001"))
+        for t in ("req/Eva-0001", "ans/Eva-0001"):
+            self.assertFalse(may(ivo, "publishClientReceive", vfo + t))
+            self.assertFalse(may(ivo, "subscribePattern", vfo + t))
+        self.assertFalse(may(ivo, "subscribePattern", "radimcom/v1/community/+/device/+/vfo/+/ans/+"))
 
     def test_reserved(self):
         for uid in ("admin", "community-server", "sys", "a/#", "+"):

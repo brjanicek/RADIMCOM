@@ -261,7 +261,8 @@ def submit(name, t, heard=True):
     return {"name": sent[0], "t": sent[1], "report": sent[2], "call": sent[3], "grid": sent[4]}
 
 
-def register(app, same_host):
+def register(app, same_host, remote=lambda: ""):
+    """remote() -> the host of a receiver at another place ("" = ours): no reports from such a VFO."""
     from flask import jsonify, request
 
     @app.route("/api/sat/amsat")
@@ -280,6 +281,8 @@ def register(app, same_host):
             try:
                 if not isinstance(body.get("heard"), bool):
                     raise ValueError("heard must be true or false")
+                if remote():
+                    raise ValueError(f"this VFO receives from {remote()}, not at your station: the report would carry your locator")
                 return jsonify(submit(str(body["name"]), float(body["t"]), body["heard"]))
             except (KeyError, TypeError, ValueError) as e:
                 return jsonify({"error": str(e)}), 400

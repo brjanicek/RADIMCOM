@@ -561,6 +561,27 @@ def ip_of(host):
     return ip or host
 
 
+def remote_source(driver, addr):
+    """The host of a source received somewhere else than at this station: an rtl_tcp server or a SpyServer with a public
+    address, "" for a local device and for servers at home (LAN, VPN such as Tailscale). What such a VFO hears was heard
+    at another place, so it must not be reported with our position (spotting.py, community_out.py, amsatstatus.py).
+    A host name that cannot be found counts as remote."""
+    import ipaddress
+    if driver not in NET_DRIVERS:
+        return ""
+    if str(addr or "").startswith("cmty:"):              # the VFO of a member of the community (community_vfo.py)
+        return str(addr)[5:].split("-", 1)[0]
+    a = str(addr or "").split("@")[-1].strip()
+    a = a.split("://", 1)[-1].split("/", 1)[0]
+    host = a.rsplit(":", 1)[0] if a.count(":") == 1 else a
+    if not host:
+        return ""
+    try:
+        return host if ipaddress.ip_address(ip_of(host).strip("[]")).is_global else ""
+    except ValueError:
+        return host
+
+
 def servers_found(vfos_cfg):
     """Servers heard by MQTT or broadcast, or found by the last manual scan, that are not in vfos.json / used by a VFO yet
     (same host, also when one is saved by its name, or the same host:port)."""

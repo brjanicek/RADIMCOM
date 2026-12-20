@@ -89,7 +89,14 @@
   R2 / Mini / HF+ or an RTL-SDR behind it). The VFO uses the rates the server offers; a server with a narrow band (e.g. an
   HF+ with 228 kHz) is upsampled to at least 0.5 MS/s, and the VFO keeps its tuning inside the real band. On a shared server
   (no full control) the gain is set by the server and the frequency only inside the band of its owner; when the VFO's
-  frequency is outside that band, the VFO is tuned into it (the log says where) instead of failing.
+  frequency is outside that band, the VFO is tuned into it (the log says where) instead of failing. The server may give or
+  take the control at any time, the VFO goes along without a new start.
+- **The whole band in the waterfall:** a server that limits its I/Q (e.g. 150 kHz) still sends the spectrum of its whole
+  device, so SAMPLE RATE offers also the wider rates (up to 2.4 MS/s). Only DAB and VDL2, which need the whole band as I/Q, keep to
+  the rates the server allows for it.
+- **No reports from a foreign receiver:** a VFO on a network source with a public address sends nothing to PSK Reporter, WSPRnet,
+  AMSAT (HEARD) and the community, because the spots would carry your locator; the counters show *not sent*. A receiver in
+  your LAN or VPN (Tailscale) reports as before.
 - **Narrow I/Q + the server's FFT (as SDR# with Full IQ off):** a SpyServer VFO asks the server only for the I/Q of the
   channel (about twice the bandwidth of the mode filter, at least 12 kHz, the next decimation step of the server) and for
   the server's own FFT lines (2048 pixels, the whole band of the device) for the spectrum and waterfall; the I/Q follows the
@@ -121,10 +128,20 @@ share its owner.
   **listening** without Directory) with its clients.
 - **What a client gets:** the band of the dongle (centre and sample rate of the VFO). Each client picks its own
   frequency inside it and its own rate (the dongle rate / 2ⁿ); the shift and decimation run in the client's own thread.
-  **Max kHz** limits the I/Q bandwidth a client may take (not its spectrum display), **max. clients** default 2.
+  **Max kHz** limits the I/Q bandwidth a client may take, **max. clients** default 2. Another RADIMCOM still shows the whole
+  band of the dongle in its waterfall (2.16 MHz at 2.4 MS/s); for the other programs the whole device is that narrow.
 - **Client controls:** off = the clients tune only inside the band, RADIMCOM keeps the centre and the gain. On = the
   first client may also move the centre (only when its channel leaves the band) and set the gain. **Follow** (default
   on): the VFO tunes with one client (the controlling one, else the oldest).
+- **Held by …:** while the VFO is needed by its own station, no client controls it and it follows none, whatever is ticked:
+  the FT-897 follows this VFO, a transmission, a decoder that needs the dongle (ADS-B, VDL2, DAB …), satellite tracking, SCAN,
+  REC, MULTIWATCH, or other VFOs on the same dongle. The clients stay connected and tune inside the band; the reason stands in
+  the block of the VFO and in the tooltip of the mast icon. The control comes back by itself.
+- **Community:** members of the RADIMCOM community may listen to this VFO with a code they get on request. It is
+  independent of **On**: alone it lets nobody else in and never announces the VFO in the Airspy directory. A member controls the
+  dongle whatever Control says (not while *Held by …*). **Limit**: after so many minutes a member makes room when another one
+  waits or you tune the VFO (0 = none). Beside it stands whether the internet reaches the port. In the list of the clients ✕
+  disconnects (a member may ask again in 10 minutes) and ⊘ blocks a member. See [Community](community.md#listen-to-the-vfo-of-a-member).
 - **Spectrum display** of the clients (FFT stream as the original, 15 frames/s, 32768 bins of the whole band): one FFT
   per VFO while a client wants it.
 - **INTERNET:** the public and LAN address and the state of the shared ports.

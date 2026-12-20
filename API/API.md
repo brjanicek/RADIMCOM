@@ -362,6 +362,11 @@ work only from the page of this RADIMCOM and answer the same as `GET /api/commun
 | GET | `/api/community_out` | on a VFO, from this PC only: `?kinds=adsb,sonde,ism,fr24`, the new decoded data of its own receivers for the launcher to send |
 | GET | `/api/community/users` | the state; with `?rev=N` of the last answer also the members when something changed. `devs` of a member = its devices: `host`, `pi`, `up`, `ts` |
 | GET | `/api/community/user/<userid>` | one member with `devs` and the `vfos` of each; 404 when not in the list |
+| GET | `/api/community/vfo` | sharing of the VFOs with the members: `why` (empty = ready), `ip`, `ports` (`{"5555": true}` = reachable), `error`, `blocked` |
+| POST | `/api/community/vfo/listen` | `{"uid", "host", "vfo"}`: asks the owner, tries the connection and offers the VFO in SDR SOURCES; the answer is its device |
+| POST | `/api/community/vfo/block` | `{"uid", "on"}`: a member may not listen to any VFO here |
+| POST | `/api/community/vfo/ticket` | from this PC only: `{"src": "cmty:…"}` → `{"addr", "ticket"}` for a VFO process |
+| POST | `/api/sources/return` | `{"vfo"}`: the VFO that listens to a member gets its own source and settings back |
 | POST | `/api/community/register`, `activate`, `password`, `ask_key`, `delete`, `forget` | the account |
 
 ## Remote dongle servers (rtltcp)

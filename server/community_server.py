@@ -9,9 +9,13 @@
 
 Configuration: COMMUNITY_CONFIG or /etc/community-server/config.ini. Needs flask, waitress and paho-mqtt.
 """
+import ipaddress
 import os
 import secrets
+import socket
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
 from flask import Flask, jsonify, request
@@ -26,6 +30,18 @@ from community_watch import Watch
 
 VERSION = "1.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+MAX_PORTS, PORT_WAIT_S = 8, 3
+port_checks = threading.Semaphore(2)        # at most two at a time: the others keep their threads
+
+
+def port_open(ip, port):
+    try:
+        with socket.create_connection((ip, port), timeout=PORT_WAIT_S):
+            return True
+    except OSError:
+        return False
 
 
 def secret_key(data):
@@ -124,6 +140,30 @@ def create_app(core, watch, debug=None):
         uid = me()["userid"]
         core.limits.take("password", uid, 10, 3600)
         return jsonify(core.me_password(uid))
+
+    @app.post("/api/v1/me/portcheck")
+    def me_portcheck():
+        """{"ports": [5555]}: can the internet reach these ports of the member? Only of the address the request comes from."""
+        uid = me()["userid"]
+        ports = body().get("ports")
+        if not isinstance(ports, list) or len(ports) > MAX_PORTS or not all(type(p) is int and 0 < p < 65536 for p in ports):
+            raise Refused(400, f"ports: a list of at most {MAX_PORTS} port numbers")
+        try:
+            ip = ipaddress.ip_address(request.remote_addr or "")
+        except ValueError:
+            raise Refused(400, "unknown address") from None
+        if not ip.is_global:
+            raise Refused(400, "not a public address")
+        core.limits.take("portcheck", uid, 60, 3600)
+        if not ports:
+            return jsonify(ip=str(ip), ports={})
+        if not port_checks.acquire(blocking=False):
+            raise Refused(503, "busy, try again later")
+        try:
+            with ThreadPoolExecutor(MAX_PORTS) as ex:
+                return jsonify(ip=str(ip), ports=dict(zip(map(str, ports), ex.map(lambda p: port_open(str(ip), p), ports))))
+        finally:
+            port_checks.release()
 
     @app.post("/api/v1/me/reset")
     def me_reset():

@@ -159,7 +159,8 @@ class RigFollow:
     radio's frequency moves into or out of the TX bands (for the page's PTT key)."""
 
     def __init__(self, path, name, get_vfo, opener=rig897.open_serial, clock=time.monotonic, allowed=None,
-                 on_change=None, get_uplink=None):
+                 on_change=None, get_uplink=None, foreign=False):
+        self.foreign = foreign            # the VFO listens to a receiver elsewhere (community_vfo.py): never holds the radio
         self.path, self.name, self.get_vfo = path, name, get_vfo
         self.get_uplink = get_uplink      # () -> (uplink Hz with Doppler, inverting) of the satellite tuned, or None
         self.opener, self.clock = opener, clock
@@ -203,7 +204,7 @@ class RigFollow:
                 self.close("settings changed")
 
     def holds(self):
-        return bool(self.cfg["vfo"]) and self.cfg["vfo"] == self.name and bool(self.cfg["port"])
+        return bool(self.cfg["vfo"]) and self.cfg["vfo"] == self.name and bool(self.cfg["port"]) and not self.foreign
 
     # ---------- port ----------
     def open(self):
@@ -548,6 +549,8 @@ def register(app, follow, vfos, same_host):
     vfos: [{"name", "port"}] of vfos.json (empty for the standalone receiver)."""
     names = [v["name"] for v in vfos] or [follow.name]
     ports = {v["name"]: v.get("port") for v in vfos}
+    member = {v["name"] for v in vfos if str(v.get("serial", "")).startswith("cmty:")}
+    foreign = member | {v["name"] for v in vfos if v.get("chain") in member}
 
     def holder_info():
         h = follow.cfg["vfo"]
@@ -616,6 +619,8 @@ def register(app, follow, vfos, same_host):
         try:
             body = request.get_json(force=True) or {}
             c = clean(body, names)
+            if c["vfo"] in foreign:
+                raise ValueError(f"VFO {c['vfo']} listens to a VFO of the community: the FT-897 cannot follow it")
             if c["ptt"] != "off" and load(follow.path)["ptt"] == "off" and not body.get("tx_ack"):
                 raise ValueError("switching PTT on needs the transmitting notice accepted")
             save(follow.path, c)

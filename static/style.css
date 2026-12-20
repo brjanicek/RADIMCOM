@@ -5879,6 +5879,22 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .spy-tag { display: inline-flex; align-items: center; gap: 1px; color: #5ee6e6; cursor: pointer; flex: none;
   filter: drop-shadow(0 0 3px rgba(94, 230, 230, .7)); }
 .spy-tag[hidden] { display: none; }
+/* LISTEN: a VFO of the community as a source (static/cmtyvfo.js) */
+.src-tag { min-width: 0; max-width: 13em; overflow: hidden; text-overflow: ellipsis; padding: 1px .45em; border-radius: 3px; cursor: pointer;
+  background: rgba(94, 230, 230, .16); color: #5ee6e6; font: 700 .9em/1.3 system-ui, sans-serif; }
+.src-tag[hidden] { display: none; }
+.src-tag:hover { background: rgba(94, 230, 230, .32); }
+.spy-cmst { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.spy-cmst.ok { color: var(--accent); }
+.spy-cmst.warn { color: var(--amber); }
+.spy-cmst.err { color: var(--red); }
+.spy-cl col.c-x { width: 46px; }
+.spy-cl td:last-child { padding-right: 0; text-overflow: clip; text-align: right; }
+.spy-x { min-width: 0; margin: 0; padding: 0 3px; border: 0; background: none; color: var(--muted); font: 700 12px/1 system-ui, sans-serif; cursor: pointer; }
+.spy-x:hover { color: var(--red); }
+.srcs-ret { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; font-size: 11px; color: var(--muted); }
+.cmty-blocked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.cmty-blocked[hidden] { display: none; }
 .spy-tag svg { display: block; height: 1.15em; width: auto; }
 .spy-tag b { font: 800 .75em/1 system-ui, sans-serif; }
 .spy-tag.ctl { color: var(--amber); filter: drop-shadow(0 0 3px rgba(255, 181, 71, .8)); }

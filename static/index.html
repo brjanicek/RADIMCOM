@@ -3432,6 +3432,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <label title="The name of the place, as you want it shown; empty = not sent">Place<input id="cmtyQth" maxlength="60"></label>
                   <label title="A short text for the others, e.g. what you listen to; empty = not sent">Message <input id="cmtyText" maxlength="140"></label>
                 </div>
+                <div class="cmty-blocked" id="cmtyBlocked" hidden></div><!-- members that may not listen to my VFOs (cmtyvfo.js) -->
                 <div class="mqtt-ctl"><button class="key small accent" id="cmtySave">SAVE</button><span class="note" id="cmtySaveMsg"></span></div>
               </div>
               <div class="sdg-b mqtt-b" id="cmtyConnB">
@@ -4133,6 +4134,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/mqttwx.js"></script><!-- SETTINGS › MQTT, the weather in the AD (mqtt.py, mqttwx.py) -->
 <script src="/static/community.js"></script><!-- SETTINGS › COMMUNITY (community.py) -->
 <script src="/static/cmtytab.js"></script><!-- COMMUNITY tab and key (community_users.py, cmtytab.css) -->
+<script src="/static/cmtyvfo.js"></script><!-- LISTEN: the VFO of a member as a source here (community_vfo.py) -->
 <script src="/static/wxset.js"></script><!-- SETTINGS › WEATHER: MQTT or Open-Meteo in the AD (wxsource.py) -->
 <script src="/static/station.js"></script><!-- SETTINGS › STATION: callsign, operator, QTH, location (station.py) -->
 <script src="/static/acphoto.js"></script><!-- COMPOSITE map: a small photo of the selected aircraft (Planespotters.net) -->

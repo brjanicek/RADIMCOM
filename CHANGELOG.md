@@ -17,8 +17,36 @@ Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
   30.6 % of a core, 27.7 % with COD closed; on the server one small request per VFO that hears the device, when the page
   opens and after each new message of it.
 
+- **COMMUNITY › LISTEN…: the VFO of another member as a source of yours.** Their dongle and antenna, your decoders, filters and
+  tuning. The owner allows it for each VFO in SETTINGS › SPYSERVER with **Community** (off by default), sets the time limit, sees
+  who listens, and can DISCONNECT or BLOCK. LISTEN… asks the owner's RADIMCOM for a code and offers the VFO in SDR SOURCES; after
+  APPLY your VFO starts on the owner's frequency, and **RETURN** gives it its own source and settings back. The member
+  may tune the dongle, except while the owner's station needs it (*Held by …*). The samples go directly between the two PCs, so
+  the owner has to forward the port on the router; the community server checks that and the members see it. With Community alone
+  nobody without a code gets in and the VFO is never announced in the Airspy directory. Members see a shared VFO only with this
+  version. Checked with two RADIMCOMs on one PC over the real community server, not yet over the internet. Cost, measured with a
+  narrow channel: the owner 7–8 % of a core and 1–1.5 Mbit/s of upload for each listener; nothing while nobody listens, except a
+  port check every 30 minutes.
+- **SpyServer source: the waterfall shows the whole band of the device**, up to 2.4 MS/s, also when the server limits its I/Q
+  (checked on a public SpyServer 2.0.1922 with 150 kHz I/Q: 2 MHz of spectrum). SAMPLE RATE offers the wider rates too. Our own
+  SpyServer with Max kHz gives another RADIMCOM the same; other programs see the narrow device as before. Cost: none, a
+  spectrum line has 2048 bytes at any width.
+- **No spots from a foreign receiver.** A VFO on a network source with a public address reports nothing to PSK Reporter, WSPRnet,
+  AMSAT (HEARD) and the community: the spots would carry your locator. The counters show *not sent*. A receiver in your LAN or
+  VPN reports as before.
+
 ### Fixes
 
+- **SpyServer server: a client with Control could tune a VFO that its own station needed**, and with it also the FT-897 that
+  followed it. While the radio follows the VFO, and during a transmission, a decoder that needs the dongle, satellite tracking,
+  SCAN, REC, MULTIWATCH, or with other VFOs on the same dongle, the clients now tune only inside the band; SETTINGS ›
+  SPYSERVER shows *Held by …*. Cost: one check takes 2 µs, twice a second while a client is connected.
+- **SpyServer source: the control taken or given back by the server while connected is noticed.** When the owner tunes away, the
+  VFO goes to his band instead of showing a wrong frequency.
+- **SpyServer server: the spectrum sent to the clients was 11 % too wide for its scale**, so signals away from the centre stood
+  beside their frequency.
+- **A change of the last 2 seconds was lost when a VFO was stopped** (APPLY in SDR SOURCES, the end of RADIMCOM): the VFO came back
+  on the frequency before it. It is saved now.
 - **ISM charts: a single message between two silences was not drawn**; it is a dot now.
 - **ISM › TIMELINE: the interval of a device ran into its bar** (↻ 5.0 min).
 

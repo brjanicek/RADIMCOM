@@ -117,6 +117,44 @@ count when they are 30 s newer (the own receivers lost it). An ISM message of th
 one is the same packet: one row, not counted again. Cost: about 0.3 ms of browser time per read
 with 200 aircraft, no work in RADIMCOM's Python.
 
+## Listen to the VFO of a member
+
+TAKE OVER… copies only the settings of a VFO of another member. **LISTEN…** makes the VFO itself the source of one of your VFOs:
+the samples of their dongle, your decoders and tuning (`community_vfo.py`, `static/cmtyvfo.js`).
+
+**The owner**
+
+1. SETTINGS › NETWORK › COMMUNITY: Share my station, Show me in the list and the VFOs ticked.
+2. SETTINGS › NETWORK › SPYSERVER: **Community** at the VFO. Only a VFO with its own source has it.
+3. The port of the VFO (5555 + its order) forwarded on the router to this PC, TCP; the commands are in NETWORKING SETUP. The line shows
+   *reachable* when the community server got through. A provider without a public IPv4 address (CGNAT) makes it impossible.
+
+A member who listens sees your public IP address, may tune the dongle and uses your upload: 1–1.5 Mbit/s for a narrow channel,
+up to 38 Mbit/s for the whole band. The samples are not encrypted. The FT-897, a transmission, a decoder that needs the dongle,
+satellite tracking, SCAN, REC, MULTIWATCH and chained VFOs keep the dongle where it is (*Held by …*).
+Blocked members are listed in SETTINGS › COMMUNITY, a click lets one in again.
+
+**The listener**
+
+1. COMMUNITY tab, the card of the VFO: *Listen* shows the listeners / places and the range, then **LISTEN…**.
+2. SDR SOURCES opens with the VFO picked: click the VFO that shall listen and APPLY.
+3. The VFO window shows whose VFO it is; a click on it, or **RETURN** in SDR SOURCES, gives the VFO its own source and settings
+   back (kept in `data\vfo_return.json`). VFOs that shared its dongle are not given back.
+
+Such a VFO reports nothing to PSK Reporter, WSPRnet, AMSAT or the community, cannot be shared further, and the FT-897 cannot
+follow it.
+
+**How it works.** Both messages go over the broker, not retained, QoS 1, and only the two members can read them:
+
+| Topic (under `radimcom/v1/community/`) | Message |
+|---|---|
+| `<owner>/device/<host>/vfo/<vfo>/req/<who asks>` | `{"v": 1, "ts", "id"}` |
+| `<owner>/device/<host>/vfo/<vfo>/ans/<who asks>` | `{"v": 1, "id", "ok": true, "host", "lan", "port", "ticket"}` or `{"v": 1, "id", "ok": false, "why"}` |
+
+`why` = `off`, `blocked`, `full`, `kicked`, `limit`. The ticket is good for 10 minutes and while the connection lasts; it goes in the
+client name of the SpyServer HELLO (`RADIMCOM <ticket>`). The source in `vfos.json` is `cmty:<userid>/<host>/<vfo>`, without the
+address: the VFO asks for it before every connection. The owner answers at most 6 requests a minute from one member.
+
 ## Commands (only with *Commands* on)
 
 The manager subscribes `<D>/cmd/#` and runs **only** this list. Retained messages are ignored, at most 6 commands

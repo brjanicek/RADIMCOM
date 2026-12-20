@@ -17,7 +17,8 @@ import secrets
 import socket
 import sys
 
-# <TOP>/<userid>/device/<host>/ + status | station-state | spot | dec/<decoder> | cmd/<command>; <host> = a RADIMCOM
+# <TOP>/<userid>/device/<host>/ + status | station-state | spot | dec/<decoder> | cmd/<command> | vfo/<vfo>/req|ans/<asker>
+# (a member asks for a shared VFO, the answer has the address and a code: only those two see it); <host> = a RADIMCOM
 # ("radimcom") or a Raspberry Pi ("Pi-…"). radimcom/v1/local/ belongs to the broker at home and never comes here.
 TOP = "radimcom/v1/community"
 ANNOUNCE = TOP + "/sys/announce"
@@ -51,8 +52,11 @@ def user_acls(uid):
     """What one account may write, and its own commands."""
     dev = f"{TOP}/{uid}/device/+"
     own = [f"{dev}/{t}" for t in (*SHARED, *(f"dec/{d}" for d in DECODERS), "cmd/#")]
+    anyone = f"{TOP}/+/device/+/vfo/+"
+    own += [f"{anyone}/req/{uid}", f"{dev}/vfo/+/ans/+"]            # asks under its own name only; answers for its own VFOs
+    read = [f"{dev}/cmd/#", f"{dev}/vfo/+/req/+", f"{anyone}/ans/{uid}"]
     return ([acl("publishClientSend", t) for t in own]
-            + [acl(k, f"{dev}/cmd/#") for k in ("subscribePattern", "publishClientReceive")])
+            + [acl(k, t) for t in read for k in ("subscribePattern", "publishClientReceive")])
 
 
 def _field(text):

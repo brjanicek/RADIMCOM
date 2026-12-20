@@ -62,6 +62,7 @@ from msk144 import MSK144_FREQS, Msk144Decoder
 import q65 as q65_mod
 import bpsk as bpsk_mod
 import community_out
+import community_vfo
 import navtex as navtex_mod
 import cellscan as cellscan_mod
 import atc as atc_mod
@@ -212,27 +213,42 @@ if "smart_agc" not in cfg and not cfg.get("chain"):
 RTL_DONGLE = cfg.get("driver", "rtl") in ("rtl", "rtltcp")
 if not RTL_DONGLE:
     cfg["ism"] = False
+SPY_IQ_RATES = ()        # SpyServer: the rates whose whole band comes as I/Q (the others only as its spectrum)
 if cfg.get("driver") == "spyserver":
     # SpyServer: the rates its server allows (asked once at start; spyserver.py)
     import spyserver
-    DRIVER_SAMPLE_RATES["spyserver"] = spyserver.rates_for(cfg.get("serial", "")) or (int(cfg.get("sample_rate") or 912000),)
+    if community_vfo.is_member_src(cfg.get("serial")):       # the VFO of a member of the community: its address and code of now
+        try:
+            _addr, _ticket = community_vfo.resolve(cfg["serial"])
+            DRIVER_SAMPLE_RATES["spyserver"], SPY_IQ_RATES = spyserver.rates_for(_addr, ticket=_ticket)
+            if SPY_IQ_RATES:
+                cfg["cmty_rates"] = [DRIVER_SAMPLE_RATES["spyserver"], SPY_IQ_RATES]
+        except RuntimeError as e:                             # at the start of RADIMCOM the launcher is not ready yet
+            DRIVER_SAMPLE_RATES["spyserver"] = ()
+            print(f"VFO {cfg['vfo']}: {e}")
+        if not DRIVER_SAMPLE_RATES["spyserver"] and cfg.get("cmty_rates"):
+            DRIVER_SAMPLE_RATES["spyserver"], SPY_IQ_RATES = map(tuple, cfg["cmty_rates"])      # as they were the last time
+    else:
+        DRIVER_SAMPLE_RATES["spyserver"], SPY_IQ_RATES = spyserver.rates_for(cfg.get("serial", ""))
+    if not DRIVER_SAMPLE_RATES["spyserver"]:
+        DRIVER_SAMPLE_RATES["spyserver"] = SPY_IQ_RATES = (int(cfg.get("sample_rate") or 912000),)
 if cfg.get("driver") in DRIVER_SAMPLE_RATES:
     SAMPLE_RATES = DRIVER_SAMPLE_RATES[cfg["driver"]]
     if cfg["sample_rate"] not in SAMPLE_RATES:
         cfg["sample_rate"] = SAMPLE_RATES[0]
 # DAB also on a SpyServer that sends a band wide enough (its rate resampled to 2.048 MS/s in dab.py, FULL IQ on)
-DAB_IN_RATE = DAB_RATE if RTL_DONGLE else dab_pick_rate(SAMPLE_RATES) if cfg.get("driver") == "spyserver" else None
+DAB_IN_RATE = DAB_RATE if RTL_DONGLE else dab_pick_rate(SPY_IQ_RATES) if cfg.get("driver") == "spyserver" else None
 DAB_NA = ("" if DAB_IN_RATE else
           f"DAB needs a SpyServer band of at least {DAB_MIN_RATE / 1e6:g} MS/s (this one allows up to "
-          f"{max(SAMPLE_RATES) / 1e6:g} MS/s)" if cfg.get("driver") == "spyserver" else
+          f"{max(SPY_IQ_RATES, default=0) / 1e6:g} MS/s)" if cfg.get("driver") == "spyserver" else
           f"DAB is not supported on {cfg.get('driver')} (RTL-SDR or SpyServer only)")
 if not DAB_IN_RATE:
     cfg["dab"] = False
 # VDL2 likewise: a SpyServer rate resampled to a multiple of 105 kS/s in vdl2.py
-VDL2_IN_RATE = VDL2_RATE if RTL_DONGLE else vdl2_pick_rate(SAMPLE_RATES) if cfg.get("driver") == "spyserver" else None
+VDL2_IN_RATE = VDL2_RATE if RTL_DONGLE else vdl2_pick_rate(SPY_IQ_RATES) if cfg.get("driver") == "spyserver" else None
 VDL2_NA = ("" if VDL2_IN_RATE else
            f"VDL2 needs a SpyServer band of at least {-(-(2 * VDL2_RS_PASS_HZ + VDL2_RS_GAP_HZ) // 105000) * 0.105:g} MS/s "
-           f"(this one allows up to {max(SAMPLE_RATES) / 1e6:g} MS/s)" if cfg.get("driver") == "spyserver" else
+           f"(this one allows up to {max(SPY_IQ_RATES, default=0) / 1e6:g} MS/s)" if cfg.get("driver") == "spyserver" else
            f"VDL2 is not supported on {cfg.get('driver')} (RTL-SDR or SpyServer only)")
 if not VDL2_IN_RATE:
     cfg["vdl2"] = False
@@ -542,6 +558,9 @@ def audio_muted():
             or sonde.enabled)      # SONDE: the audio of a sonde is only noise (single or MULTI)
 
 
+CMTY_SRC = community_vfo.label(cfg.get("serial")) if cfg.get("driver") == "spyserver" else ""
+
+
 def state():
     capable = tx_capable()
     return rig_tx_state(dict(receiver.state(), ft8=ft8.enabled, ft8_error=ft8.error, wspr=wspr_dec.enabled, wspr_error=wspr_dec.error, wspr_info=wspr_dec.info, wspr_prog=wspr_dec.progress(), msk144=msk_dec.enabled, msk144_error=msk_dec.error, msk144_info=msk_dec.info, meteor=meteors.enabled, meteor_error=meteors.error, meteor_info=meteors.info, wefax=wefax.enabled, cw=cw.enabled, rtty=rtty.enabled, packet=packet.enabled, pocsag=pocsag.enabled, sonde=sonde.enabled, sonde_multi=sonde.multi,
@@ -550,6 +569,8 @@ def state():
                 **doppler_trsp(), antenna=cfg.get("antenna", ""),
                 **(globals()["nc_session"].state() if "nc_session" in globals() else {}),   # NC (noisecancel.py)
                 spy=receiver.spy_server.brief() if receiver.spy_server else None,   # SpyServer clients: VFO display icon (spyshare.py)
+                spy_cm=receiver.spy_server.member_state() if receiver.spy_server else None,    # shared with the community (community_vfo.py)
+                cmty_src=CMTY_SRC,                       # "Dano · VFO A": the VFO of a member this one listens to
                 tx_capable=capable, tx_enabled=bool(cfg.get("tx_enabled", False)),
                 can_tx=capable and bool(cfg.get("tx_enabled", False)) and hasattr(receiver.sdr, "tx_start")))
 
@@ -821,8 +842,16 @@ def sync_cpdlc():
 sync_cpdlc()
 
 app = Flask(__name__, static_folder="static")
+
+
+def remote_source():
+    """The host of a receiver at another place this VFO listens to ("" = our station): nothing it hears is reported as ours."""
+    import rtltcp
+    return rtltcp.remote_source(cfg.get("driver"), cfg.get("serial"))
+
+
 community_buf = community_out.register(app, adsb, lambda: cfg.get("driver"),
-                                       lambda: bool(globals().get("doppler") and doppler.on),
+                                       lambda: bool(globals().get("doppler") and doppler.on) or bool(remote_source()),
                                        fr24, lambda: _pi_hosts())
 app.register_blueprint(vectormaps.bp)   # vector maps of the decoder maps (/api/vectormaps…)
 
@@ -1302,17 +1331,45 @@ def _atc_aircraft(own=False):
 atc_stt.set_sources(_atc_aircraft, [v["port"] for v in ALL_VFOS if VFO and v["name"] != VFO["name"]],
                     lambda: _atc_adsbfi())       # adsb.fi only when no VFO has aircraft of its own
 iqplay.register(app, receiver, recorder, lambda: (save_config_later(), hub.event("status", state())))   # /api/iqplay: IQ PLAYER
-spotting.register(app, same_host, _tag)   # /api/spotting: SETTINGS › GENERAL › SPOTS (PSK Reporter from FT8, WSPRnet from WSPR)
+spotting.register(app, same_host, _tag, remote_source)   # /api/spotting: SETTINGS › GENERAL › SPOTS (PSK Reporter from FT8, WSPRnet from WSPR)
 import station  # noqa: E402
 station.register(app, same_host)          # /api/station: SETTINGS › STATION (callsign, operator, QTH, location, antenna)
 import spyshare  # noqa: E402
+
+
+receiver.save_cfg = save_config_later
+
+
+def spy_hold():
+    """Why a SpyServer client must not tune this VFO now ("" = it may); asked while a client is connected (spyshare.py)."""
+    g = globals()
+    if "rig_follow" not in g:
+        return "starting"                # not known yet whether the radio follows this VFO
+    if rig_follow.holds():
+        return "FT-897"                  # the radio follows the VFO: a client would retune the transmitter
+    if cfg.get("tx_enabled") and tx_capable():
+        return "TX"                      # LimeSDR: the VFO frequency is the TX frequency
+    for name, on in (*SCAN_RAW_DECODERS, ("ACARS", lambda: acars.enabled), ("SONDE", lambda: sonde.enabled)):
+        if on():
+            return name
+    if g.get("doppler") and doppler.on:
+        return "satellite"
+    if receiver.scan.on:
+        return "SCAN"
+    if any(t.on for t in recorder.tracks.values()) or iq_recorder.on:
+        return "REC"
+    if (cfg.get("mw") or {}).get("on"):
+        return "MULTIWATCH"
+    return f"VFO {', '.join(CHAINED)}" if CHAINED else ""     # they use this dongle too
+
+
 receiver.spy_server = spyshare.SpyShare(   # SETTINGS › SPYSERVER: this VFO's dongle for SDR# / SDR++ (one port per VFO)
     receiver, cfg, spyshare.default_port(next((i for i, v in enumerate(ALL_VFOS) if VFO and v["name"] == VFO["name"]), 0)),
-    lambda: (save_config_later(), hub.event("status", state())), owner=OWNER["name"] if OWNER else None)
+    lambda: (save_config_later(), hub.event("status", state())), owner=OWNER["name"] if OWNER else None, guard=spy_hold, foreign=CMTY_SRC)
 spyshare.register(app, receiver.spy_server, save_config_later)   # /api/spyshare
 if sattrack is not None:
     import amsatstatus  # noqa: E402
-    amsatstatus.register(app, same_host)  # /api/sat/amsat: AMSAT status of the satellites, HEARD = our report
+    amsatstatus.register(app, same_host, remote_source)  # /api/sat/amsat: AMSAT status of the satellites, HEARD = our report
 import rigfollow  # noqa: E402
 
 
@@ -1328,7 +1385,7 @@ def rig_tx_changed(tx):
 rig_follow = rigfollow.RigFollow(   # SETTINGS › FT-897: the radio follows one VFO over CAT (data\rig.json, whole station)
     data(rigfollow.RIG_FILE), VFO["name"] if VFO else "A",
     lambda: (cfg["tune_hz"], cfg["mode"], ft8.enabled or wspr_dec.enabled or msk_dec.enabled or q65_dec.enabled or rtty.enabled),
-    allowed=tx_band, on_change=rig_tx_changed,
+    allowed=tx_band, on_change=rig_tx_changed, foreign=bool(CMTY_SRC),
     get_uplink=lambda: globals().get("doppler") and doppler.uplink()).start()   # satellite uplink of the Doppler correction
 rigfollow.register(app, rig_follow, ALL_VFOS, same_host)   # /api/rig
 import ft8qso  # noqa: E402
@@ -3908,6 +3965,8 @@ def api_set():
     if receiver.scan.on and not receiver.scan.paused and ("tune_hz" in changes or "mode" in changes):
         receiver.scan.command("pause", why="tuned by hand")   # tuning by hand holds the scan (START continues)
     receiver.update(changes)
+    if receiver.spy_server and ("tune_hz" in changes or "center_hz" in changes):
+        receiver.spy_server.owner_tuned()      # a member of the community over its time limit makes room (spyshare.py)
     if "mode" in changes:
         sync_dsd(changes["mode"])
     if set(changes) - {"reset"}:
@@ -4174,6 +4233,9 @@ def api_audio():
 def exit_with_parent():
     """The VFO process ends when the launcher ends (its input is closed)."""
     sys.stdin.read()
+    if save_timer and save_timer.is_alive():       # a change of the last 2 s (the frequency …) is not lost
+        save_timer.cancel()
+        save_timer.function()
     recorder.stop_all()
     iq_recorder.stop()
     rotor_link.stop()

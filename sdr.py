@@ -240,6 +240,10 @@ def open_device(cfg):
         # RTL-SDR dongle on another computer; "serial" is its network address: rtl_tcp (rtltcp.py) or an Airspy
         # SpyServer (spyserver.py). "serial@host" follows what the server's rtltcp-manager runs for the dongle now
         # (switched in SETTINGS › REMOTE DONGLES), so the VFO only reconnects.
+        if serial.startswith("cmty:"):
+            from community_vfo import resolve
+            from spyserver import SpyServerSdr
+            return SpyServerSdr(READ_SAMPLES, *resolve(serial))      # a member of the community: address and code of now
         from rtltcp import served_by, spyserver_addr
         proto = served_by(serial) or ("spyserver" if cfg.get("driver") == "spyserver" else "rtl_tcp")
         if proto == "spyserver":
@@ -2094,6 +2098,7 @@ class Receiver:
         self.spur_learned_at = time.monotonic()   # the last LEARN (or SP switched on): the next one SPUR_RELEARN_S later
         self.spur_version = 0     # changes with the learned lines: the filters are rebuilt
         self.on_status = on_status
+        self.save_cfg = lambda: None    # the settings to the disk (app.py)
         self.on_meter = on_meter   # S-meter level of every block; the status goes out only every 0.2 s
         self.on_wide = None        # wide noise of every block (wide_noise_db), set by app.py: SUN NOISE › Meter WIDE
         self.lock = threading.Lock()
@@ -2903,6 +2908,18 @@ class Receiver:
                 self.iq_server.publish(raw, self._share_meta())
             if self.spy_server is not None and not self.chained:
                 self.spy_server.publish(raw, self.fs, self.cfg["center_hz"])   # SETTINGS › SPYSERVER (spyshare.py)
+            if getattr(sdr, "moved", None):
+                # SpyServer: its owner tuned the dongle away while this VFO had the control: the VFO goes with it
+                hz, sdr.moved = sdr.moved - self.lo, None
+                off = self.cfg["tune_hz"] - self.cfg["center_hz"]
+                self._log(f"the owner tuned the SpyServer to {hz / 1e6:.4f} MHz: the VFO goes with it")
+                self.cfg["center_hz"], self.cfg["tune_hz"] = hz, hz + off
+                sdr.set_channel(hz + off + self.lo)
+                sdr.set_center_freq(hz + self.lo)
+                self.save_cfg()
+                self.on_status()
+            if hasattr(sdr, "full_iq") and bool(self.gains) != sdr.can_control:
+                self.gains = sdr.gains              # SpyServer: the control came or went while connected
             blk_s = len(raw) / (2 if raw.dtype == np.uint8 else 1) / self.fs
             blank = self.tx_blanked()               # FT-897 transmitting: no measuring, no AGC+, no audio
             if blank != self._blank_was:

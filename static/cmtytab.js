@@ -261,12 +261,19 @@ function renderCmtyDet() {
     const k = cmtyEl("div", "mqtt-kv");
     const g = v.sat || !v.freq_hz ? [["Satellite", v.sat], ["Antenna", v.ant ? cmtyAntText(v.ant) : ""], ["Decoder", cmtyDecs(v.decoders)]] : [["Antenna", v.ant ? cmtyAntText(v.ant) + (v.ant.rotor ? " · rotor" : "") : "—"], ["Decoder", cmtyDecs(v.decoders) || "—"],
       ["Gain", cmtyGain(v.gain) || "—"], ["Squelch", v.squelch_db == null ? "off" : `${v.squelch_db} dB`], ["Signal", v.s_dbfs == null ? "—" : `${v.s_dbfs} dBFS`]];
-    cmtyKv(k, g);
+    if (v.spy) g.push(["Listen", cmtySpyText(v)]);          // its owner lets the members listen to it (cmtyvfo.js)
+    cmtyKv(k, v.via ? [["Listens to", v.via]] : g);
+    if (v.via) f.lastChild.textContent = "";                // the VFO of another member: nothing of it is here
     c.append(t, f, k);
-    if (v.freq_hz && !me) {
-      const b = cmtyEl("button", "key small", "TAKE OVER…", "Set one of your VFOs as this one: choose the VFO and what to take");
-      b.addEventListener("click", () => cmtyTake(u, v));
-      c.append(b);
+    if (!me && (v.freq_hz || v.spy)) {
+      const l = cmtyEl("div", "cmty-grp");
+      if (v.freq_hz) {
+        const b = cmtyEl("button", "key small", "TAKE OVER…", "Set one of your VFOs as this one: choose the VFO and what to take");
+        b.addEventListener("click", () => cmtyTake(u, v));
+        l.append(b);
+      }
+      if (v.spy) l.append(cmtyListenKey(u, d, v));
+      c.append(l);
     }
     return c;
   };

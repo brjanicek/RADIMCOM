@@ -38,6 +38,7 @@ import antennas
 import community_dec
 import community_out
 import community_users
+import community_vfo
 import location
 import mqtt
 import station
@@ -54,7 +55,7 @@ CHECK_S = 60                # how often an open page asks the server about a wai
 NICK_RE = re.compile(r"[A-Za-z0-9_]{2,16}")
 DEVICE_RE = re.compile(r"(?!pi-)[a-z0-9_-]{1,20}", re.I)
 
-DEFAULTS = {"server": SERVER, "connect": True, "share": False, "receive": True, "recv": [], "send": [], "ism_cats": ["weather"], "prec": "grid6", "qth": "", "msg": "", "listed": True, "share_vfo": True,
+DEFAULTS = {"server": SERVER, "connect": True, "share": False, "receive": True, "recv": [], "send": [], "ism_cats": ["weather"], "prec": "grid6", "qth": "", "msg": "", "listed": True, "share_vfo": True, "blocked": [],
             "device": "radimcom", "install_id": "", "userid": "", "nick": "", "email": "", "note": "", "status": "", "reason": "", "reset": "",
             "key_issued": False, "mqtt": None, "api_token": ""}
 ACCOUNT = ("userid", "nick", "email", "note", "status", "reason", "reset", "key_issued", "mqtt", "api_token")   # what FORGET clears
@@ -104,6 +105,9 @@ def vfo_row(name, s):
         return row
     info = s.get("dev_info") or {}
     rng = s.get("range")
+    if s.get("cmty_src"):                   # listens to a VFO of another member (community_vfo.py): nothing here is ours
+        row["via"] = str(s["cmty_src"])[:40]
+        return row
     row["dev"] = {"type": s.get("driver"), "model": info.get("usb") or info.get("tuner"),
                   "range_hz": [round(x) for x in rng] if rng else None}
     row["ant"] = antenna(s.get("antenna"))
@@ -149,6 +153,7 @@ class Community:
         self.users, self.txn = community_users.Users(), community_users.Rate()
         self.dec = community_dec.Decoded()
         self.out = community_out.Sender(vfos_fn, self._place, version_fn)
+        self.vfo = community_vfo.CommunityVfo(self)
         self.sent = None                    # the last message, shown on the page
         self.checked = 0.0
         self.pool = None
@@ -409,6 +414,8 @@ class Community:
             cl.publish(topic_of(login["user"], device, "status"), "online", qos=1, retain=True)
             self.out.reset()
             cl.subscribe(community_users.TOP + "sys/config", 0)     # the intervals of the sent data
+        for t in self.vfo.topics(login["user"], device, share, receive):
+            cl.subscribe(t, 1)
         if receive:
             self.users.clear()                  # the broker sends the last state of all again; a deleted member is not among them
             cl.subscribe([(t, 0) for t in community_users.TOPICS])
@@ -420,6 +427,8 @@ class Community:
             return
         if msg.topic == community_users.TOP + "sys/config":
             self.out.server_config(msg.payload)
+        elif "/vfo/" in msg.topic:
+            self.vfo.message(cl, msg.topic, msg.payload, bool(msg.retain))
         elif "/dec/" in msg.topic:
             self.users.rx.add()
             self.dec.message(msg.topic, msg.payload, self.cfg["userid"], cl)
@@ -495,7 +504,8 @@ class Community:
         vfos = [(v["name"], v["port"]) for v in self.vfos_fn()]
         if self.pool is None:
             self.pool = ThreadPoolExecutor(4, "community-vfo")
-        return [vfo_row(n, s) for (n, _), s in zip(vfos, self.pool.map(self._vfo_state, [p for _, p in vfos]))]
+        states = list(self.pool.map(self._vfo_state, [p for _, p in vfos]))
+        return self.vfo.rows([vfo_row(n, s) for (n, _), s in zip(vfos, states)], states)
 
     def message(self, vfos):
         c, st = self.cfg, station.load()
@@ -594,5 +604,6 @@ def register(app, vfos_fn):
                      ("ask_key", com.ask_key), ("delete", com.delete), ("forget", com.forget)):
         app.add_url_rule(f"/api/community/{name}", f"api_community_{name}", (lambda fn: lambda: act(fn))(fn), methods=["POST"])
 
+    community_vfo.register(app, com, same_host)     # LISTEN: the VFO of a member as a source here
     com.apply()
     return com

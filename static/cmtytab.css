@@ -53,7 +53,7 @@
 .cmty-f { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
 .cmty-f strong { font: 700 17px ui-monospace, Consolas, monospace; color: var(--accent); }
 .cmty-f span { overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
-.cmty-vfo > button { align-self: flex-start; margin-top: auto; }
+.cmty-vfo > .cmty-grp { align-self: flex-start; margin-top: auto; }
 
 .cmty-dlg { width: min(440px, calc(100vw - 24px)); box-sizing: border-box; padding: 14px; color: var(--text); background: #10141a; border: 1px solid var(--line2);
   border-radius: 8px; font-size: 12px; }

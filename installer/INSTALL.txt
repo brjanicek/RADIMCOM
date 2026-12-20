@@ -97,7 +97,18 @@ Changes
   device with its cards side by side, each message on one line.
 - COD > ISM: a click on a device shows its charts (temperature, humidity, wind, signal, messages...) over 1 / 6 / 24 h,
   joined from all sources.
+- COMMUNITY > LISTEN...: the VFO of another member as a source of your VFO, with their dongle and antenna; RETURN gives your
+  VFO its own source back. The owner allows it for each VFO in SETTINGS > SPYSERVER (Community, off by default) and has to
+  forward the port on the router.
+- SpyServer source: the waterfall shows the whole band of the device (up to 2.4 MS/s), also when the server limits its I/Q.
+- A VFO on a foreign network receiver (public address) no longer sends spots to PSK Reporter, WSPRnet, AMSAT and the
+  community: they would carry your locator.
 Fixes
+- SpyServer server: a client can no longer tune a VFO that the FT-897 follows, or that a decoder, a satellite, SCAN, REC or
+  MULTIWATCH needs; SETTINGS > SPYSERVER shows "Held by ...".
+- SpyServer source: when the owner takes the control or tunes away, the VFO follows his band with the right frequency.
+- SpyServer server: signals in the spectrum of the clients stand at their right frequency.
+- A change of the last 2 seconds (the frequency...) is no longer lost when a VFO or RADIMCOM is stopped.
 - ISM charts: a single message between two silences is drawn as a dot (it was missing).
 - ISM > TIMELINE: the interval of a device no longer runs into its bar.
 
