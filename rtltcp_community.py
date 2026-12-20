@@ -46,6 +46,23 @@ def station_settings():
     return s
 
 
+def listen_settings():
+    """What a server needs so that members may listen to its dongles, or None while there is no account."""
+    try:
+        with open(data("community.json"), encoding="utf-8") as f:
+            c = json.load(f)
+        d = {"api_server": str(c.get("server") or _default_server()), "api_token": str(c["api_token"]),
+             "blocked": [str(x) for x in c.get("blocked") or []]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return d if d["api_server"] and d["api_token"] else None
+
+
+def _default_server():
+    import community
+    return community.SERVER
+
+
 def station_public():
     """For the page: what a server is compared with (no password)."""
     s = station_settings()
@@ -68,9 +85,19 @@ def _save(d):
 def apply(server, action, settings):
     """action "off": the server leaves the community; "on": it joins again with the settings it keeps; "send": the settings are saved here and sent to the server (it is
     switched on). "station": the same with the account of this RADIMCOM; settings then hold only what the server keeps
-    (decoders, commands). The server checks everything again."""
+    (decoders, commands). "listen" (manager 1.5.5): as "station", and the server also gets the address of the community server
+    and the API token of this account, so that members may listen to its ticked dongles; "nolisten" takes the token back.
+    The server checks everything again."""
     if action in ("off", "on"):
         return rtltcp._post(server, "/community", {"on": action == "on"})
+    if action == "nolisten":
+        return rtltcp._post(server, "/community", {"clear_api_token": True})
+    listen = None
+    if action == "listen":
+        listen = listen_settings()
+        if not listen:
+            return {"error": "RADIMCOM has no community account yet (SETTINGS > COMMUNITY)"}
+        action = "station"
     if action == "station":
         s = station_settings()
         if not s:
@@ -90,6 +117,7 @@ def apply(server, action, settings):
     body["password"] = d.get("password", "")
     body["clear_password"] = False                 # no password here: the server keeps the one it has
     body["on"] = True
+    body.update(listen or {})                      # (never kept in rtltcp_community.json)
     res = rtltcp._post(server, "/community", body)
     if res.get("ok"):
         _save(d)                                   # only what the server accepted

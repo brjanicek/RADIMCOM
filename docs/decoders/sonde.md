@@ -92,6 +92,9 @@ on the Pi: `bash build_sonde_pi.sh` (with `sonde_pi.py` and `sonde_ext.py`), the
 - It searches 400–405.9 MHz in three windows (10 s each) and stays in a window while it has a channel there, so sondes
   in another window are not heard meanwhile. One unknown signal is tried at a time; a signal without a frame in 20 s is
   left alone for 10 minutes.
+- **Fixed frequency** (REMOTE DONGLES › EDIT › RADIOSONDE decoder, *Frequency MHz*, and *Sonde type*): no search; one
+  channel stays exactly there, so a sonde too weak to be found is still given to the decoders. It costs what a channel
+  costs all the time (until a frame: every chosen type, so choose the type when you know it).
 - MQTT: `radimcom/v1/local/rtltcp/<host>/sonde/<dongle serial>`, one JSON per frame. RADIMCOM also finds the Pi through MQTT
   (manager 1.4.8: `ip` and `port` in `.../status`, default topic prefix); the UDP broadcast stays the fallback.
 - Cost, measured on a Pi 3B+ (all 9 types): a decoding channel about 0.75 of one core; while a new signal is being
