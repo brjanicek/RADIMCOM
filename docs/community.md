@@ -129,9 +129,10 @@ the samples of their dongle, your decoders and tuning (`community_vfo.py`, `stat
 3. The port of the VFO (5555 + its order) forwarded on the router to this PC, TCP; the commands are in NETWORKING SETUP. The line shows
    *reachable* when the community server got through.
 4. Without the port (no access to the router, a provider without a public IPv4 address) the **relay** of the community server does it,
-   when the admin of the community made you a **VIP**: the line shows *over the relay*, nothing is set up. The listeners need no VIP.
+   nothing is set up and the line shows *over the relay*. Then only members whom the admin of the community made a **VIP** can listen; the
+   owner needs no VIP. (A listener never needs a forwarded port of its own.)
 
-| | Directly (port forwarded) | Over the relay (VIP) |
+| | Directly (port forwarded) | Over the relay (VIP listeners) |
 |---|---|---|
 | I/Q | the whole band | at most 80 kHz: NFM and narrower, no WFM, DAB, VDL2; the waterfall shows the whole band |
 | Encrypted | no | yes, on both ways to the server |
@@ -160,7 +161,7 @@ follow it.
 | `<owner>/device/<host>/vfo/<vfo>/req/<who asks>` | `{"v": 1, "ts", "id"}` |
 | `<owner>/device/<host>/vfo/<vfo>/ans/<who asks>` | `{"v": 1, "id", "ok": true, "host", "lan", "port", "ticket"}`, over the relay `{"v": 1, "id", "ok": true, "relay", "ticket"}`, or `{"v": 1, "id", "ok": false, "why"}` |
 
-`why` = `off`, `blocked`, `full`, `kicked`, `limit`, `relay`, `quota`. The ticket is good for 10 minutes and while the connection lasts; it goes in the
+`why` = `off`, `blocked`, `full`, `kicked`, `limit`, `relay`, `quota`, `vip`. The ticket is good for 10 minutes and while the connection lasts; it goes in the
 client name of the SpyServer HELLO (`RADIMCOM <ticket>`). The source in `vfos.json` is `cmty:<userid>/<host>/<vfo>`, without the
 address: the VFO asks for it before every connection. The owner answers at most 6 requests a minute from one member.
 

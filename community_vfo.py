@@ -12,8 +12,8 @@ The ticket (spyshare.py) lets that member in for a while. The source in vfos.jso
 address: before each connection the VFO process asks the launcher (resolve) and the launcher asks the owner.
 
 Owner side: only a VFO with "Community" on in SETTINGS › SPYSERVER, only while the station is shared. Whether the internet reaches
-the port is checked by the community server (me/portcheck) every PORTS_S; the members see it ("open"). When it does not and the
-admin of the community made the owner a VIP, the samples go over the relay of that server ("relay", community_tunnel.py): the I/Q at most RELAY_BW wide, the address of the owner stays unknown.
+the port is checked by the community server (me/portcheck) every PORTS_S; the members see it ("open"). When it does not, the
+samples go over the relay of that server, only to a listener whom the admin of the community made a VIP ("relay", community_tunnel.py): the I/Q at most RELAY_BW wide, the address of the owner stays unknown.
 
 RETURN: what the VFO had before is in data\\vfo_return.json (its entry of vfos.json and its settings).
 
@@ -45,7 +45,8 @@ PORTS_S, PORTS_BAD_S, PORTS_ASK_S = 1800, 300, 300      # the port check: all ri
 MAX_AGE_S = 300                     # a request older than this (also by a wrong clock) is dropped
 RELAY_BW = 80000                    # Hz of I/Q over the relay: NFM and narrower, at most ~2.7 Mbit/s with the spectrum
 PER_MIN, ALL_PER_MIN = 6, 60        # requests answered: of one member, of all
-WHY = {"relay": "the relay of the community server does not answer, try later", "quota": "the relay data of the owner for this month is used up",
+WHY = {"relay": "the relay of the community server does not answer, try later", "quota": "your relay data of this month is used up",
+       "vip": "its port is not reachable and the relay of the community server is only for VIP members: ask the admin of the community",
        "off": "the owner does not share this VFO now", "blocked": "the owner does not let you listen", "full": "all places are taken, try later",
        "kicked": "the owner disconnected you, try again in 10 minutes", "limit": "your listening time is over, others wait; try again in 5 minutes"}
 
@@ -181,7 +182,7 @@ class CommunityVfo:
         self.ip = ""
         self.ports = {}                 # port -> reachable from the internet
         self.ports_at, self.ports_err, self.checking = None, "", False
-        self.relay = False              # the server has a relay and we may use it (VIP)
+        self.relay = False              # the server has a relay
         self.tunnels = community_tunnel.Owner()
 
     # ----- the broker -----
@@ -269,7 +270,7 @@ class CommunityVfo:
             sid = str(self.com.api("POST", "me/relay", {"vfo": f"{self.com.cfg['device']}/{vfo}", "listener": who}, token=True)["id"])
         except (ApiError, KeyError) as e:
             print(f"community VFO: no relay for {who} ({e})")
-            return {"ok": False, "why": "quota" if getattr(e, "code", 0) == 429 else "relay"}
+            return {"ok": False, "why": {403: "vip", 429: "quota"}.get(getattr(e, "code", 0), "relay")}
         d = self._vfo(vfo, "ticket", {"uid": who, "nick": who.rsplit("-", 1)[0], "max_bw": RELAY_BW}) or {"ok": False, "why": "off"}
         if not d.get("ok"):
             return d

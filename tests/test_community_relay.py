@@ -34,7 +34,7 @@ class Relayed(server.Base):
         self.core.cfg["relay"].update(listen="127.0.0.1:0", **self.CONFIG)
         for uid in (DANO, EVA, IVO):
             with self.core.tx() as c:
-                c.execute("INSERT INTO users (userid, status, api_token_hash, vip) VALUES (?, 'ACTIVE', ?, ?)", (uid, sha("token of " + uid), uid == DANO))
+                c.execute("INSERT INTO users (userid, status, api_token_hash, vip) VALUES (?, 'ACTIVE', ?, ?)", (uid, sha("token of " + uid), uid == EVA))
         for k, v in (("SPARE_WAIT_S", 1), ("SWEEP_S", 0.2), ("KEEPALIVE_S", 0.1)):
             p = mock.patch.object(community_relay, k, v)
             p.start()
@@ -102,10 +102,10 @@ class Tunnel(Relayed):
             while len(got) < len(data):
                 got += s.recv(65536)
             self.assertEqual(got, data)
-            self.assertTrue(spy.wait(lambda: self.relay.used(DANO) == n * len(data)))
+            self.assertTrue(spy.wait(lambda: self.relay.used(EVA) == n * len(data)))
             s.close()
         self.assertTrue(spy.wait(lambda: not self.relay.fresh))          # in the database
-        self.assertEqual((self.relay.used(DANO), self.relay.used(EVA), self.relay.used()), (400000, 0, 400000))
+        self.assertEqual((self.relay.used(EVA), self.relay.used(DANO), self.relay.used()), (400000, 0, 400000))
         self.assertTrue(spy.wait(lambda: self.relay.state()["listeners"] == 0))
 
     def test_only_the_two_members(self):
@@ -139,17 +139,17 @@ class Tunnel(Relayed):
         self.assertEqual(s.recv(1), b"")
         self.assertTrue(spy.wait(lambda: not self.owner.ports))         # the owner stops too
 
-    def test_only_a_vip_shares(self):
+    def test_only_a_vip_listens(self):
         with self.assertRaises(Refused) as e:
-            self.relay.session(EVA, "pc/A", DANO)
+            self.relay.session(DANO, "pc/A", IVO)
         self.assertEqual(e.exception.code, 403)
-        self.assertEqual([self.relay.allowed(self.core.user(u)) for u in (DANO, EVA)], [True, False])
+        self.assertEqual([self.relay.allowed(self.core.user(u)) for u in (DANO, EVA)], [False, True])
         sid = self.relay.session(DANO, "pc/A", EVA)
         self.owner.serve(sid, self.echo())
         s = self.open(EVA, sid)
-        self.core.vip(DANO, "boss", False)                      # taken away while somebody listens
+        self.core.vip(EVA, "boss", False)                      # taken away while somebody listens
         self.assertEqual(s.recv(1), b"")
-        self.assertFalse(self.relay.allowed(self.core.user(DANO)))
+        self.assertFalse(self.relay.allowed(self.core.user(EVA)))
 
     def test_old_session_ends(self):
         sid = self.relay.session(DANO, "pc/A", EVA)
@@ -195,7 +195,7 @@ class Limits(Relayed):
             self.relay.session(DANO, "pc/A", EVA)
         self.assertEqual(e.exception.code, 429)
         self.core.vip(IVO, "boss", True)
-        self.relay.session(IVO, "pc/A", EVA)                       # another VIP still may
+        self.relay.session(DANO, "pc/A", IVO)                       # another VIP still may
 
 
 class Vfo(Relayed, spy.Base):

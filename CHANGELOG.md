@@ -28,8 +28,8 @@ Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
   narrow channel: the owner 7–8 % of a core and 1–1.5 Mbit/s of upload for each listener; nothing while nobody listens, except a
   port check every 30 minutes.
 - **COMMUNITY › LISTEN… without a port forward: the relay of the community server.** For an owner who cannot forward the port (no
-  access to the router, a provider without a public IPv4 address). The admin of the community allows it for each member who shares
-  (**VIP**); the listeners need no VIP. It is used by itself when the server does not reach the port: SETTINGS › SPYSERVER shows
+  access to the router, a provider without a public IPv4 address). The admin of the community allows it for each member who wants
+  to listen this way (**VIP**); the owner needs no VIP. It is used by itself when the server does not reach the port: SETTINGS › SPYSERVER shows
   *over the relay*, nothing is set up. The samples are encrypted on both ways to the server and the listener does not see
   the address of the owner. Only a narrow channel goes over it, at most 80 kHz (no WFM, DAB, VDL2), the waterfall still shows the
   whole band; 20 GB a month for a VIP. Both members need this version. Tested on one PC with a relay of its own; the relay

@@ -19,7 +19,7 @@ sudo community-admin add-admin <name>            # also gives a new login to an 
 sudo community-admin list
 sudo community-admin approve <userid>            # prints the key for the user
 sudo community-admin block|unblock|delete <userid>
-sudo community-admin vip|unvip <userid>          # may share VFOs through the relay
+sudo community-admin vip|unvip <userid>          # may listen through the relay
 ```
 
 Everything else is in the admin pages. Without `[mail]` in `/etc/community-server/config.ini` no e-mail is sent: the admin sees the
@@ -47,8 +47,8 @@ JSON over HTTPS; an error is `{"error": "…"}` with the HTTP code. `userid` is 
 | `POST /api/v1/me/reset` | `userid, install_id` → 202: asks the admin for a new key (lost login, new computer) |
 | `GET`, `PATCH`, `DELETE /api/v1/me` | own account; PATCH: `email, note, callsign` |
 | `POST /api/v1/me/password` | → `mqtt` with a new password; the old login is disconnected |
-| `POST /api/v1/me/portcheck` | `ports` (at most 8 numbers) → `ip`, `ports {"5555": true}`, `relay` (may this member use the relay): the server opens a TCP connection back, only to the address the request came from; 60 an hour |
-| `POST /api/v1/me/relay` | `vfo` (`<host>/<vfo>`), `listener` (userid) → `id` of the relay session; 403 = not a VIP, 429 = the data of this month is used up |
+| `POST /api/v1/me/portcheck` | `ports` (at most 8 numbers) → `ip`, `ports {"5555": true}`, `relay` (is the relay on): the server opens a TCP connection back, only to the address the request came from; 60 an hour |
+| `POST /api/v1/me/relay` | `vfo` (`<host>/<vfo>`), `listener` (userid) → `id` of the relay session; 403 = the listener is not a VIP, 429 = the data of this month is used up |
 
 The `me` requests (not `reset`) need `Authorization: Bearer <api_token>`. Limits for one address and hour: 5 registrations, 5 resets,
 20 activations, 120 status requests. The key has 8 characters, is valid for 7 days, for one use and 5 attempts. Keys, passwords and
@@ -57,7 +57,7 @@ tokens are stored only as hashes.
 ## Relay
 
 `community_relay.py` joins an owner who cannot forward a port with a listener. It needs no port of its own: both come through nginx on 443.
-Only a **VIP** may share through it (the admin: VIP ON on the page of the user; off for everybody at first); any active member may listen.
+Only a **VIP** may listen through it (the admin: VIP ON on the page of the user; off for everybody at first); any active member may share.
 VIP OFF, BLOCK and the limits cut a running connection within 30 s. The section `[relay]` of `config.ini` has the limits: the rate of
 one listener, GB of a calendar month of one VIP and of all together (Amazon charges for the data sent), the listeners at once. An empty
 `listen` switches the relay off. The samples are neither read nor stored; the bytes are counted in the table `relay_usage` and shown on

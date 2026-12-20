@@ -5,7 +5,7 @@
     community_server.py admin list                   all users
     community_server.py admin approve <userid>       prints the key
     community_server.py admin block|unblock|delete <userid>
-    community_server.py admin vip|unvip <userid>     may share VFOs through the relay
+    community_server.py admin vip|unvip <userid>     may listen through the relay
     community_server.py admin add-admin <name>       new password and TOTP secret (also for a lost login)
 
 Configuration: COMMUNITY_CONFIG or /etc/community-server/config.ini. Needs flask, waitress and paho-mqtt.
@@ -147,8 +147,7 @@ def create_app(core, watch, debug=None, relay=None):
     @app.post("/api/v1/me/portcheck")
     def me_portcheck():
         """{"ports": [5555]}: can the internet reach these ports of the member? Only of the address the request comes from."""
-        u = me()
-        uid = u["userid"]
+        uid = me()["userid"]
         ports = body().get("ports")
         if not isinstance(ports, list) or len(ports) > MAX_PORTS or not all(type(p) is int and 0 < p < 65536 for p in ports):
             raise Refused(400, f"ports: a list of at most {MAX_PORTS} port numbers")
@@ -160,12 +159,12 @@ def create_app(core, watch, debug=None, relay=None):
             raise Refused(400, "not a public address")
         core.limits.take("portcheck", uid, 60, 3600)
         if not ports:
-            return jsonify(ip=str(ip), ports={}, relay=relay.allowed(u))
+            return jsonify(ip=str(ip), ports={}, relay=relay.on)
         if not port_checks.acquire(blocking=False):
             raise Refused(503, "busy, try again later")
         try:
             with ThreadPoolExecutor(MAX_PORTS) as ex:
-                return jsonify(ip=str(ip), relay=relay.allowed(u), ports=dict(zip(map(str, ports), ex.map(lambda p: port_open(str(ip), p), ports))))
+                return jsonify(ip=str(ip), relay=relay.on, ports=dict(zip(map(str, ports), ex.map(lambda p: port_open(str(ip), p), ports))))
         finally:
             port_checks.release()
 

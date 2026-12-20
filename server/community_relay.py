@@ -7,7 +7,7 @@ the relay joins the two connections and passes the bytes of the SpyServer protoc
                a 0 byte every KEEPALIVE_S, a 1 byte = a listener is there (the stream follows; the owner opens the next spare)
     listener   gets the id from the owner over the broker; its connection is answered (101) when it is joined to the spare
 
-Only a VIP may be the owner (users.vip, switched by the admin); any member may listen. A session ends IDLE_S after its last use.
+Only a VIP may listen through it (users.vip, switched by the admin); any member may be the owner. A session ends IDLE_S after its last use.
 Limits ([relay] of config.ini): the rate of one listener, GB a month of one VIP and of all together (table relay_usage). One asyncio loop in a thread of the community server; nothing runs
 for a session but its sockets.
 """
@@ -75,7 +75,7 @@ class Relay:
         return self.loop is not None
 
     def allowed(self, u):
-        """May this member (a row of users) share a VFO through the relay?"""
+        """May this member (a row of users) listen through the relay?"""
         return self.on and u["status"] == "ACTIVE" and bool(u["vip"])
 
     # ----- the API (threads of the web server) -----
@@ -84,8 +84,6 @@ class Relay:
         """The id of the session of this listener on this VFO, a new one when there is none."""
         if not self.on:
             raise Refused(503, "the relay is switched off")
-        if not self.allowed(self.core.user(owner)):
-            raise Refused(403, "the relay is only for members approved by the admin (VIP)")
         if not isinstance(name, str) or not NAME_RE.fullmatch(name):
             raise Refused(400, "vfo: not valid")
         if not isinstance(listener, str):
@@ -93,7 +91,9 @@ class Relay:
         u = self.core.user(listener)
         if u["status"] != "ACTIVE" or u["userid"] == owner:
             raise Refused(404, "no such userid")
-        self.check_quota(owner)
+        if not self.allowed(u):
+            raise Refused(403, "the relay is only for members approved by the admin (VIP)")
+        self.check_quota(u["userid"])
         key = owner, name, u["userid"]
         with self.lock:
             s = self.by_key.get(key)
@@ -118,7 +118,7 @@ class Relay:
         if self.used() >= self.total_max:
             raise Refused(429, "the relay has used its data of this month")
         if self.used(uid) >= self.member_max:
-            raise Refused(429, "the relay data of the owner for this month is used up")
+            raise Refused(429, "the relay data of the listener for this month is used up")
 
     def state(self):
         """For the admin page."""
@@ -163,7 +163,7 @@ class Relay:
                 print(f"relay: {type(e).__name__}: {e}", flush=True)
 
     async def _sweep(self):
-        """Saves the counted bytes; ends old sessions and those of a blocked member, of an owner who is no VIP any more or over the quota."""
+        """Saves the counted bytes; ends old sessions and those of a blocked member, of a listener who is no VIP any more or over the quota."""
         with self.lock:
             fresh, self.fresh = self.fresh, {}
             live = [s for s in self.sessions.values()]
@@ -182,10 +182,10 @@ class Relay:
             bad = set()
             for s in live:
                 try:
-                    if not self.allowed(self.core.user(s.owner)) or self.core.user(s.listener)["status"] != "ACTIVE":
+                    if not self.allowed(self.core.user(s.listener)) or self.core.user(s.owner)["status"] != "ACTIVE":
                         raise Refused(403, "not allowed")
                     if s.pairs:
-                        self.check_quota(s.owner)
+                        self.check_quota(s.listener)
                 except Refused:
                     bad.add(s.id)
             return bad
@@ -279,7 +279,7 @@ class Relay:
             me.done.set()
 
     async def _listener(self, s, r, w):
-        await asyncio.to_thread(self.check_quota, s.owner)
+        await asyncio.to_thread(self.check_quota, s.listener)
         with self.lock:
             n = sum(len(x.pairs) for x in self.sessions.values())
         if n >= self.max_listeners:
@@ -296,7 +296,7 @@ class Relay:
                 raise Refused(504, "the owner is not connected to the relay") from None
             own.w.write(b"\1")
             self._accept(w)
-            ways = [asyncio.create_task(self._copy(own.r, w, s.owner)), asyncio.create_task(self._copy(r, own.w))]
+            ways = [asyncio.create_task(self._copy(own.r, w, s.listener)), asyncio.create_task(self._copy(r, own.w))]
             try:
                 await asyncio.wait(ways, return_when=asyncio.FIRST_COMPLETED)
             finally:
@@ -313,7 +313,7 @@ class Relay:
             s.used = time.monotonic()
 
     async def _copy(self, r, w, uid=None):
-        """One way; uid = the samples of this owner: counted, not faster than the rate, never silent."""
+        """One way; uid = the samples to this listener: counted, not faster than the rate, never silent."""
         t = time.monotonic()
         while True:
             data = await asyncio.wait_for(r.read(CHUNK), SILENT_S if uid else None)

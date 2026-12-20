@@ -349,7 +349,7 @@ class Core:
             self.mail(u["email"], "RADIMCOM community: account blocked", f"The account {uid} was blocked by the admin.")
 
     def vip(self, uid, who, on):
-        """A VIP may share VFOs through the relay (community_relay.py)."""
+        """A VIP may listen to shared VFOs through the relay (community_relay.py)."""
         with self.tx() as c:
             u = c.execute("SELECT * FROM users WHERE userid = ? AND status = 'ACTIVE'", (uid,)).fetchone()
             if not u:

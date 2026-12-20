@@ -16,7 +16,7 @@
   <dt>E-MAIL</dt><dd title="{{ u.email }}">{{ u.email or '–' }}</dd><dt>LOCATOR</dt><dd>{{ u.grid6 or '–' }}</dd><dt>CALLSIGN</dt><dd>{{ 'yes' if u.callsign else 'no' }}</dd>
   <dt>VERSION</dt><dd title="{{ u.sw }}">{{ u.sw or '–' }}</dd><dt>LAST SEEN</dt><dd>{{ u.last_seen | when }}</dd><dt>LAST IP</dt><dd>{{ u.last_ip or '–' }}</dd>
   <dt>REGISTERED</dt><dd>{{ u.created | when }}</dd><dt>APPROVED</dt><dd>{{ u.approved_at | when }}{% if u.approved_by %} · {{ u.approved_by }}{% endif %}</dd>
-  <dt title="May share VFOs through the relay of this server, without a port forward">VIP (RELAY)</dt><dd>{{ 'yes' if u.vip else 'no' }}{% if u.vip or relay_gb %} · {{ '%.1f of %.0f GB this month' | format(relay_gb, relay_max) }}{% endif %}</dd></dl>
+  <dt title="May listen through the relay of this server to a VFO whose port is not forwarded">VIP (RELAY)</dt><dd>{{ 'yes' if u.vip else 'no' }}{% if u.vip or relay_gb %} · {{ '%.1f of %.0f GB this month' | format(relay_gb, relay_max) }}{% endif %}</dd></dl>
   {% if u.note %}<p class="note">{{ u.note }}</p>{% endif %}{% if u.reason %}<p class="err">Rejected: {{ u.reason }}</p>{% endif %}</section>
 <section class="b"><h2>NOTE OF THE ADMIN</h2><form method="post" class="stack" action="{{ url_for('admin.user_action', uid=u.userid, action='note') }}">
   <input type="hidden" name="csrf" value="{{ csrf }}"><textarea name="note" rows="5" maxlength="500" aria-label="Note">{{ u.admin_note or '' }}</textarea><button>SAVE</button></form></section>

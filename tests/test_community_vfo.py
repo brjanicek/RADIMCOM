@@ -169,6 +169,8 @@ class Asking(unittest.TestCase):
         self.dano.vfo.ports[5555] = False
         self.dano.relay = 429                                           # (known as on from the last check)
         self.assertEqual(self.why(), cv.WHY["quota"])
+        self.dano.relay = 403
+        self.assertEqual(self.why(), cv.WHY["vip"])
         self.dano.relay = 503
         self.assertEqual(self.why(), cv.WHY["relay"])
         good = {"ok": True, "relay": SID, "ticket": TICKET}
