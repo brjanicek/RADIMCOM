@@ -126,6 +126,7 @@ Fixes
 - A change of the last 2 seconds (the frequency...) is no longer lost when a VFO or RADIMCOM is stopped.
 - ISM charts: a single message between two silences is drawn as a dot (it was missing).
 - ISM > TIMELINE: the interval of a device no longer runs into its bar.
+- SETTINGS > REMOTE DONGLES no longer stays empty while a VFO uses a shared VFO of another member (by Brano, brjanicek).
 
 Ver. 1.5beta2
 (test beta, GitHub branch 1.5beta2; continues 1.5beta1)

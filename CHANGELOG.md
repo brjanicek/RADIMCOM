@@ -97,6 +97,8 @@ Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
   on the frequency before it. It is saved now.
 - **ISM charts: a single message between two silences was not drawn**; it is a dot now.
 - **ISM › TIMELINE: the interval of a device ran into its bar** (↻ 5.0 min).
+- **SETTINGS › REMOTE DONGLES no longer stays empty while a VFO uses a shared VFO of another member**
+  *(by Brano, [brjanicek](https://github.com/brjanicek), PR #34)*.
 
 ## Ver. 1.5beta2
 
