@@ -126,7 +126,7 @@ the samples of their dongle, your decoders and tuning (`community_vfo.py`, `stat
 
 1. SETTINGS › NETWORK › COMMUNITY: Share my station, Show me in the list and the VFOs ticked.
 2. SETTINGS › NETWORK › SPYSERVER: **Community** at the VFO. Only a VFO with its own source has it.
-3. The port of the VFO (5555 + its order) forwarded on the router to this PC, TCP; the commands are in NETWORKING SETUP. The line shows
+3. The SpyServer port of the VFO (SETTINGS › SPYSERVER, *Port*; 5555 + its order unless you set another) forwarded on the router to this PC, TCP, to the same port number (the members are told this port); the commands are in NETWORKING SETUP. The line shows
    *reachable* when the community server got through.
 4. Without the port (no access to the router, a provider without a public IPv4 address) the **relay** of the community server does it,
    nothing is set up and the line shows *over the relay*. Then only members whom the admin of the community made a **VIP** can listen; the
@@ -180,7 +180,7 @@ use it like any shared VFO; nothing changes for them or on the server.
    and gets its **API token** (sent over your LAN, kept in `/etc/rtltcp/community.json`, mode 600): whoever controls the Pi can
    act under the account. **STOP LISTEN** takes it back.
 3. ✎ of the dongle: *Server* RADIMCOM SpyServer, tick **Community**, SAVE.
-4. Without a forwarded port the relay is used (VIP listeners). With one, forward a port of its own for every Pi and dongle.
+4. Without a forwarded port the relay is used (VIP listeners). With one, forward a port of its own for every Pi and dongle, to the same port number (the SpyServer port of the dongle: ✎ › *Port*, else its rtl_tcp port + 4321).
 
 The members see the dongle as *VFO A*, *B* … (not by its name). With Community ticked the dongle is not listed in the public
 Airspy directory, a client without a code is let in only from your LAN, and your own client on the LAN controls the dongle before
