@@ -31,6 +31,14 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
 - **SATELLITES: the TLE download waits up to 45 s** (was 15 s). CelesTrak often takes 12–20 s before it sends the first
   byte (measured 2026-12-21), so the download failed and the next try came only 15 minutes later.
 
+### COMMUNITY: switch in the decoders, VFOs of members as SDR sources (by Brano, [brjanicek](https://github.com/brjanicek), PR #36)
+
+- **COMMUNITY switch in ADS-B, SONDE and ISM:** a switch COMMUNITY beside ON sends what the VFOs decode there to the
+  community (the same as SETTINGS › COMMUNITY › I send); greyed without an active account, off by default.
+- **COMMUNITY tab:** VFOs of members who allow listening are offered in SDR SOURCES; *USE AS SDR SOURCE* instead of
+  *LISTEN…*; the TAKE OVER dialog became a card with MY VFO, TUNE and FOLLOW.
+- **rtltcp-manager:** Home Assistant MQTT discovery of the Pi is off by default.
+
 ## Ver. 1.5beta4
 
 Test beta (GitHub branch `1.5beta4`; continues 1.5beta3).

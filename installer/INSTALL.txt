@@ -96,6 +96,12 @@ Changes
 - HFDL globe: aircraft with a flight level from ADS-B are drawn above the globe (height x 40, not to scale) with a stem
   to the ground.
 - FT8: the country columns follow the message: To first, then From.
+- COMMUNITY: the decoders ADS-B, SONDE and ISM have a switch COMMUNITY beside ON. It sends what the VFOs decode there to
+  the community (the same as SETTINGS > COMMUNITY > I send); greyed without an active account, off by default (by Brano,
+  brjanicek).
+- COMMUNITY tab: VFOs of members who allow listening are offered in SDR SOURCES; USE AS SDR SOURCE instead of LISTEN...;
+  a card with MY VFO, TUNE and FOLLOW (by Brano).
+- rtltcp-manager: Home Assistant MQTT discovery of the Pi is off by default (by Brano).
 Fixes
 - Audio: the 64 ms chunks of the sound join sample by sample (resampled in the page to the sound card's rate), so their
   joins no longer click (live VFO in CW: 77 clicks in 25 s before, none after; 0.08 % of one core).
