@@ -90,6 +90,9 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
+Ver. 1.5beta5
+(test beta, GitHub branch 1.5beta5; continues 1.5beta4)
+
 Ver. 1.5beta4
 (test beta, GitHub branch 1.5beta4; continues 1.5beta3)
 Changes
