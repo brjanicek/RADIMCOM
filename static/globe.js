@@ -381,7 +381,7 @@ class Globe {
       if (it.fresh) { g.shadowColor = "#fff"; g.shadowBlur = 6; }
       if (it.shape === "plane" && GLOBE_PLANE) {
         // the heading turned to the screen: the angle of the north at this point plus the heading
-        const n = this.proj(Math.min(89.9, it.lat + 0.2), it.lon), north = Math.atan2(n.x - p.x, p.y - n.y);
+        const n = this.proj(Math.min(89.9, it.lat + 0.2), it.lon, it.alt), north = Math.atan2(n.x - p.x, p.y - n.y);
         g.save();
         g.translate(p.x, p.y); g.rotate(north + (it.hdg || 0) * GLOBE_RAD); g.scale(0.85, 0.85); g.translate(-12, -12);
         g.lineWidth = 1.6; g.stroke(GLOBE_PLANE); g.fill(GLOBE_PLANE);
