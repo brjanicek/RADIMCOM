@@ -4,6 +4,14 @@
 
 Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
 
+### Changes
+
+- **HFDL globe: aircraft at their height.** An aircraft whose flight level is known from ADS-B is drawn above the globe
+  (height × 40, not to scale: FL350 = 10.7 km → 430 km), with a stem down to its point on the ground (the end of its
+  track), as the satellites; one on the ground or without a known height stays on the ground. No measurable cost.
+- **FT8: the country columns follow the message,** To (the called station) first, then From (the sender), so they read
+  in the same order as the two calls of the message.
+
 ### Fixes
 
 - **Audio: the chunks join sample by sample.** The browser resampled each 64 ms chunk of the receiver's sound
@@ -20,6 +28,8 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
   the rows of the lower half of the spectrum (CW first, then the newest spots), so a crowd of calls close together is
   shown. Rows at a spectrum height of 230 px: 6 at the bottom, 11 memory rows (6 with the bottom rows full). No measurable
   cost (a few more rectangles per frame).
+- **SATELLITES: the TLE download waits up to 45 s** (was 15 s). CelesTrak often takes 12–20 s before it sends the first
+  byte (measured 2026-12-21), so the download failed and the next try came only 15 minutes later.
 
 ## Ver. 1.5beta4
 

@@ -92,11 +92,16 @@ Change log
 
 Ver. 1.5beta5
 (test beta, GitHub branch 1.5beta5; continues 1.5beta4)
+Changes
+- HFDL globe: aircraft with a flight level from ADS-B are drawn above the globe (height x 40, not to scale) with a stem
+  to the ground.
+- FT8: the country columns follow the message: To first, then From.
 Fixes
 - Audio: the 64 ms chunks of the sound join sample by sample (resampled in the page to the sound card's rate), so their
   joins no longer click (live VFO in CW: 77 clicks in 25 s before, none after; 0.08 % of one core).
 - Spectrum: memory tags near the passband label are no longer hidden, they move down into rows under it (as many as fit);
   the CW skimmer and DX cluster calls share the rows of the lower half, so many calls close together are all shown.
+- SATELLITES: the TLE download waits up to 45 s (CelesTrak often needs 12-20 s before it answers).
 
 Ver. 1.5beta4
 (test beta, GitHub branch 1.5beta4; continues 1.5beta3)
