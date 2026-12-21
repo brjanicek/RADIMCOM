@@ -469,11 +469,57 @@ function setZoom(z) {
   if (z === st.zoom) return;
   st.zoom = z;
   localChangeAt = Date.now();   // a state from the server sent before this does not put the old zoom back
+  zoomGlide();
   renderControls();
   clearTimeout(zoomTimer);
   const go = () => { zoomSentAt = performance.now(); send({ zoom: st.zoom }); };
   const wait = ZOOM_SEND_MS - (performance.now() - zoomSentAt);
   if (wait <= 0) go(); else zoomTimer = setTimeout(go, wait);
+}
+// ZOOM GLIDE: a new zoom is shown at once and glides to it (ZOOM_GLIDE_MS), drawn from what is on the screen (the
+// waterfall stretched / squeezed by the graphics card, wfgl.js; the spectrum's points; the scale and overlays through
+// viewNow) until the server's rows of the new section come, then from those. zoomAnim: the section shown { c, span },
+// the target { tc, tspan } (as sdr.py will cut it: centred on the tuned frequency, inside the band).
+const ZOOM_GLIDE_MS = 70, ZOOM_WAIT_MS = 1500;
+let zoomAnim = null;
+function zoomGlide() {
+  if (!view || !st.sample_rate) return;
+  const fs = st.sample_rate, span = fs / st.zoom, lo = st.center_hz - fs / 2;
+  const tc = Math.min(Math.max(st.tune_hz, lo + span / 2), lo + fs - span / 2);
+  const now = performance.now();
+  if (!zoomAnim) { const v = viewNow(); zoomAnim = { c: v.c, span: v.span, at: now, raf: 0 }; }
+  Object.assign(zoomAnim, { tc, tspan: span, since: now });
+  if (window.wfGl) wfGl.mapFn = wfGlideMap;
+  if (zoomAnim.timer) { clearTimeout(zoomAnim.timer); zoomAnim.timer = 0; zoomAnim.at = now; }
+  if (!zoomAnim.raf) zoomAnim.raf = requestAnimationFrame(zoomTick);
+}
+function zoomTick() {
+  const a = zoomAnim;
+  if (!a) return;
+  a.raf = a.timer = 0;
+  const now = performance.now(), k = 1 - Math.exp(-(now - a.at) / ZOOM_GLIDE_MS);
+  a.at = now;
+  a.span *= Math.pow(a.tspan / a.span, k);
+  a.c += (a.tc - a.c) * k;
+  const there = Math.abs(a.span / a.tspan - 1) < 0.002 && Math.abs(a.c - a.tc) < a.tspan * 0.002;
+  if (there) { a.span = a.tspan; a.c = a.tc; }
+  // the rows of the new section have come (or never will): drawn from them as before
+  const caught = there && view && Math.abs(view.span / a.span - 1) < 0.01 && Math.abs(view.c - a.c) < a.span * 0.01;
+  if (caught || now - a.since > ZOOM_WAIT_MS) zoomAnim = null;
+  drawOverlays();
+  drawSpectrum();
+  if (window.wfGl) wfGl.later();
+  if (zoomAnim && !there) a.raf = requestAnimationFrame(zoomTick);
+  else if (zoomAnim) a.timer = setTimeout(zoomTick, 50);   // glided: waits for the rows (a check 20× a second)
+}
+/** For wfgl.js: [u0, us, bg] maps the screen (0..1) of the section shown onto the waterfall's picture (centre imgC,
+ *  view.span), or null when they are the same. */
+function wfGlideMap() {
+  const a = zoomAnim;
+  if (!a || !view) return null;
+  const us = a.span / view.span, bg = wfBg();
+  return [(a.c - imgC) / view.span + 0.5 - 0.5 * us, us,
+    [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16) / 255)];
 }
 /** Index of the last preset at or below zoom z. */
 const zoomPreset = (z) => { let i = 0; while (i + 1 < st.zooms.length && st.zooms[i + 1] <= z * 1.001) i++; return i; };
@@ -1395,7 +1441,9 @@ meterKick();
 // one sharp line as in SDR#; recalculated when the window changes).
 let WF_ROWS = wfRowsWanted();
 function wfRowsWanted() {
-  const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  // one row = one point of the screen: the page is drawn scaled (uiScale), a row of 0.78 px made the browser resample the
+  // picture on every scroll (moving 1 px, then 0: it jerked)
+  const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1)) * uiScale;
   return Math.max(120, Math.min(2400, Math.round((document.querySelector(".waterfall-wrap").clientHeight || 320) * dpr)));
 }
 const wfCanvas = $("waterfall");
@@ -2111,9 +2159,12 @@ function drawSpectrum() {
     ctx.fillText(`${db} dB`, 6, yy - 3);
   }
   const n = spec.length;
+  // ZOOM GLIDE: the points (of the section around imgC) placed in the section shown
+  const za = zoomAnim && view ? zoomAnim : null;
+  const k = za ? view.span / za.span : 1, x0 = za ? ((imgC - za.c) / za.span + 0.5 - 0.5 * k) * w : 0;
   ctx.beginPath();
   for (let i = 0; i < n; i++) {
-    const xx = (i / (n - 1)) * w, yy = y(spec[i]);
+    const xx = x0 + (i / (n - 1)) * w * k, yy = y(spec[i]);
     if (i === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
   }
   ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
@@ -2141,7 +2192,7 @@ function passSnrUpdate(s) {
   } else if (x == null) passSnr.v = null;
   else passSnr.v = passSnr.v == null ? x : passSnr.v + 0.3 * (x - passSnr.v);
 }
-function viewNow() { return view || { c: st.center_hz, span: st.sample_rate }; }
+function viewNow() { return zoomAnim || view || { c: st.center_hz, span: st.sample_rate }; }
 function freqToX(f, w) { const v = viewNow(); return ((f - v.c) / v.span + 0.5) * w; }
 function xToFreq(x, w) { const v = viewNow(); return v.c + (x / w - 0.5) * v.span; }
 

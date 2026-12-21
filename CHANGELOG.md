@@ -28,13 +28,21 @@ Test beta (GitHub branch `1.5beta4`; continues 1.5beta3).
     CW stations or FT8 signals a few Hz apart. The section is then centred on the tuned frequency (it cannot be dragged aside)
     and the zoom value is green. A tuning step moves the picture at once. Cost: about +1 % of one core, only while zoomed in so far.
   - **Smooth zoom:** the mouse wheel over the zoom bar, or **Ctrl + wheel** (a touchpad pinch) over the spectrum and waterfall,
-    zooms by 15 % a notch (values like 3.4×); a cell and − / + still go to the presets. No extra CPU.
+    zooms by 15 % a notch (values like 3.4×); a cell and − / + still go to the presets. The new zoom is shown at once and
+    glides to it (about 70 ms): the waterfall is stretched or squeezed by the graphics card from the picture on the screen,
+    the spectrum and the scale with it, until the rows of the new section come from the server (before, the picture changed
+    only with them, 0.2–0.35 s later and in steps). No extra CPU of the server.
   - **A narrow carrier is no longer averaged away** when several FFT points make one point of the waterfall (1× to 8×): each
     point is the larger of the mean and the strongest of its points scaled to the noise, so the noise floor stays where it was
     (+0.4 dB) and a one-point carrier is about 6 dB stronger at 1×. Cost: +0.8 % of one core at 2 MS/s.
   - **WEBGL waterfall: PEAK squeeze.** When the waterfall has more points than its place on the screen, the graphics card shows
     the strongest point of each screen column (by its place in the palette, so also on Turbo / Navy), instead of the browser
     blending a narrow carrier with its neighbours. No CPU (graphics card only).
+  - **Smooth waterfall (60 frames a second):** with WEBGL on, a new row no longer pushes the picture down by a whole line
+    every second frame; it slides in a little on every frame (measured: 60 draws a second, each 0.53 ± 0.05 line, before
+    31 a second by a whole line). The newest row shows up to one row (~30 ms) later. Cost: under 1 % of one core of the browser.
+  - **One row of the waterfall = one point of the screen**, also on a scaled page (before, a row of 0.78 px was resampled by the
+    browser on every scroll and the picture jerked). On a scaled page the waterfall keeps correspondingly fewer rows.
   - The frequency labels of the scale are no longer drawn under the zoom bar.
 
 ### Raspberry Pi: COMMUNITY LISTEN, COMPACT, rtltcp-manager 1.5.7 (by Brano, [brjanicek](https://github.com/brjanicek), PR #35)

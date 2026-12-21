@@ -101,6 +101,9 @@ Changes
   tuned frequency, green zoom value; +1 % of one core). Smooth zoom with the wheel over the zoom bar or Ctrl + wheel over the
   spectrum. A narrow carrier is no longer averaged away when zoomed out (about +6 dB at 1x, the noise floor stays), and the
   WEBGL waterfall shows the strongest point of each screen column (ideas from SDRMe Spectrum by Luis, luisnjusa).
+- Smooth waterfall: with WEBGL it moves a little on every frame (60 a second) instead of a whole line every second frame,
+  and one row is one point of the screen also on a scaled page (no more jerking). A new zoom is shown at once and glides
+  to it (the picture on the screen stretched by the graphics card) until the rows of the new section come.
 - COMMUNITY LISTEN from a Raspberry Pi: members may listen to the dongles of a Pi ticked "Community" in DONGLE PROFILE
   (RADIMCOM SpyServer only); ALLOW LISTEN / STOP LISTEN in the COMMUNITY row of the server (by Brano, brjanicek).
 - Radiosonde decoder on a Pi: frequency (or search), sonde types, tuner gain and channels in DONGLE PROFILE (by Brano).
