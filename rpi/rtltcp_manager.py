@@ -816,7 +816,7 @@ class Mqtt:
                                          "serial": "...", "server": "rtl_tcp|spyserver|adsb|rtl433|sonde|ais"} (same as POST /run, /restart, /server, /power)
         <prefix>/cmd/dongle/<serial>     ON / OFF (start / stop serving), RESTART
         <prefix>/cmd/power               reboot | poweroff (needs POWER=1)
-    The answer of each command is <prefix>/cmd/result (JSON, not retained). With "ha" on (default) Home Assistant MQTT
+    The answer of each command is <prefix>/cmd/result (JSON, not retained). With "ha" on (off by default) Home Assistant MQTT
     discovery is published (homeassistant/switch/... one switch per dongle, buttons restart / reboot / power off).
     Settings in /etc/rtltcp/mqtt.json {"on", "server", "port", "user", "password", "tls", "prefix"}; POST /mqtt changes
     them, GET /mqtt (and "mqtt" in status.json) shows them without the password. Nothing runs while no server is set."""
@@ -850,7 +850,7 @@ class Mqtt:
             port = int(d.get("port") or (8883 if tls else 1883))
         except (TypeError, ValueError):
             port = 8883 if tls else 1883
-        return {"on": bool(d.get("on", True)), "ha": bool(d.get("ha", True)), "server": str(d.get("server") or "").strip()[:200], "port": port,
+        return {"on": bool(d.get("on", True)), "ha": bool(d.get("ha", False)), "server": str(d.get("server") or "").strip()[:200], "port": port,
                 "user": str(d.get("user") or "")[:100], "password": str(d.get("password") or "")[:200], "tls": tls,
                 "prefix": Mqtt.new_prefix(str(d.get("prefix") or "").strip().strip("/")[:100])}
 
