@@ -13,6 +13,13 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
   Measured on a live VFO in CW (sound recorded in the page, clicks above 2.5 kHz): 77 clicks in 25 s before, none after.
   Cost: 0.08 % of one core per stream, no memory. (Clicks heard in a narrow CW filter can also be real signals, e.g. ISM
   bursts at 433 MHz in the CUE of another VFO.)
+- **Spectrum: no more hidden memory, CW skimmer or DX cluster tags.** The memory tags had 4 fixed rows; the passband
+  label (frequency, mode, SNR) took the first 3 of them, so near it only one row was left and the other tags showed only
+  their ▲ mark. Now the label stays at the top and the memory tags move down into as many rows as fit, down to the tags of
+  the bottom edge. The CW skimmer and the DX cluster had 2 fixed rows each (the DX ones above the CW ones); they now share
+  the rows of the lower half of the spectrum (CW first, then the newest spots), so a crowd of calls close together is
+  shown. Rows at a spectrum height of 230 px: 6 at the bottom, 11 memory rows (6 with the bottom rows full). No measurable
+  cost (a few more rectangles per frame).
 
 ## Ver. 1.5beta4
 

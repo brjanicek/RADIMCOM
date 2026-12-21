@@ -2221,6 +2221,7 @@ function drawOverlays() {
     ctx.strokeStyle = "#ff5d5d";
     ctx.beginPath(); ctx.moveTo(xt, 0); ctx.lineTo(xt, h); ctx.stroke();
     if (spectrum) drawScanMarks(ctx, w, h);
+    if (spectrum) specBotReset(h);
     if (spectrum) drawCwMarks(ctx, w, h);
     if (spectrum) drawDxMarks(ctx, w, h);
     drawTnfMarks(ctx, w, h, spectrum);
@@ -2287,10 +2288,32 @@ function drawScanMarks(ctx, w, h) {
   ctx.restore();
 }
 
+// The rows of tags at the bottom edge of the spectrum, shared by the CW skimmer (placed first) and the DX cluster:
+// as many rows as fit in the lower half of the spectrum. specBot.top = the top of the highest one drawn (the
+// memory tags of the top edge stop above it).
+const SPEC_BOT_H = 13, SPEC_BOT_PITCH = 16;
+let specBot = { used: [], rows: 2, top: 0 };
+function specBotReset(h) {
+  specBot = { used: [], rows: Math.max(2, Math.floor((h / 2 - 25) / SPEC_BOT_PITCH) + 1), top: h - 10 };
+}
+/** A free row for a tag at bx..bx+tw: its top y, or null when all rows are full there. */
+function specBotPlace(bx, tw, h) {
+  for (let r = 0; r < specBot.rows; r++) {
+    const u = specBot.used[r] || (specBot.used[r] = []);
+    if (!u.every(([a, b]) => bx + tw + 2 < a || bx - 2 > b)) continue;
+    u.push([bx, bx + tw]);
+    const y0 = h - 25 - r * SPEC_BOT_PITCH;
+    specBot.top = Math.min(specBot.top, y0);
+    return y0;
+  }
+  return null;
+}
+
 // Memories in the spectrum: at the top edge (under the band name strip) a ▲ mark on the memory frequency
-// and a name tag under it. Tags are placed in rows so that they do not overlap (nor the bandwidth
-// label); what does not fit gets only the mark. memTagBoxes is used for click / tooltip.
-const MEM_TAG_ROWS = 4, MEM_TAG_H = 15, MEM_TAG_TOP = 7, MEM_TAG_GAP = 3, MEM_NAME_MAX = 22;
+// and a name tag under it. Tags are placed in rows so that they do not overlap; the passband label stays at the
+// top and the tags under it move down into the rows below it. Rows down to the tags of the bottom edge (CW
+// skimmer, DX cluster); what does not fit gets only the mark. memTagBoxes is used for click / tooltip.
+const MEM_TAG_H = 15, MEM_TAG_TOP = 7, MEM_TAG_GAP = 3, MEM_NAME_MAX = 22;
 const MEM_COLOR = "#7ee0a8";
 let memTagBoxes = [];
 function drawMemTags(ctx, w, modeLabel) {
@@ -2307,9 +2330,10 @@ function drawMemTags(ctx, w, modeLabel) {
   const rowY = (r) => MEM_TAG_TOP + r * (MEM_TAG_H + MEM_TAG_GAP);
   // occupied intervals in each row; the passband label (y 6 to its bottom, 3 lines with the SNR) has priority:
   // the tags go beside it or into a row under it
-  const used = Array.from({ length: MEM_TAG_ROWS }, () => []);
+  const nRows = Math.max(1, Math.floor((specBot.top - 4 - MEM_TAG_TOP - MEM_TAG_H) / (MEM_TAG_H + MEM_TAG_GAP)) + 1);
+  const used = Array.from({ length: nRows }, () => []);
   const [lx0, lx1, ly1] = modeLabel;
-  for (let r = 0; r < MEM_TAG_ROWS; r++) if (rowY(r) < ly1 + 1) used[r].push([lx0, lx1]);
+  for (let r = 0; r < nRows; r++) if (rowY(r) < ly1 + 1) used[r].push([lx0, lx1]);
   for (const m of list) {
     const x = Math.round(freqToX(m.freq_hz, w)) + 0.5;
     const name = m.name.length > MEM_NAME_MAX ? m.name.slice(0, MEM_NAME_MAX - 1) + "…" : m.name;
@@ -2317,7 +2341,7 @@ function drawMemTags(ctx, w, modeLabel) {
     const tw = ctx.measureText(name).width + 10 + (rec ? 9 : 0);
     const bx = Math.min(Math.max(x - tw / 2, 2), w - tw - 2);
     let row = -1;
-    for (let r = 0; r < MEM_TAG_ROWS && row < 0; r++) {
+    for (let r = 0; r < nRows && row < 0; r++) {
       if (used[r].every(([a, b]) => bx + tw + 2 < a || bx - 2 > b)) row = r;
     }
     const color = m.color || MEM_COLOR;
@@ -9605,7 +9629,6 @@ function drawCwMarks(ctx, w, h) {
   ctx.font = "600 10px system-ui, sans-serif";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  const used = [[], []];
   for (const c of [...i.channels].sort((a, b) => (b.id === i.cur) - (a.id === i.cur))) {
     const x = Math.round(freqToX(c.freq_hz, w)) + 0.5;
     if (x < 0 || x > w) continue;
@@ -9616,10 +9639,8 @@ function drawCwMarks(ctx, w, h) {
     if (!label) continue;
     const tw = ctx.measureText(label).width + 8;
     const bx = Math.min(Math.max(x - tw / 2, 2), w - tw - 2);
-    const row = used.findIndex((u) => u.every(([a, b]) => bx + tw + 2 < a || bx - 2 > b));
-    if (row < 0) continue;
-    used[row].push([bx, bx + tw]);
-    const y0 = h - 25 - row * 16;
+    const y0 = specBotPlace(bx, tw, h);   // rows shared with the DX cluster (app.js specBot)
+    if (y0 == null) continue;
     ctx.fillStyle = "rgba(8,12,14,.85)";
     ctx.strokeStyle = color;
     ctx.beginPath(); ctx.roundRect(bx, y0, tw, 13, 3); ctx.fill(); ctx.stroke();
@@ -24719,8 +24740,8 @@ $("dxList").addEventListener("click", (e) => {
   if (s) dxTune(s);
 });
 
-/** The spots in the shown part of the spectrum: a ▼ at the bottom edge and the DX call over it (two rows; above the
- *  rows of the CW skimmer while it runs). Fresh spots bright, older than 15 minutes fainter. dxMarkBoxes: click / tooltip. */
+/** The spots in the shown part of the spectrum: a ▼ at the bottom edge and the DX call over it (in the rows of the
+ *  lower half that the CW skimmer left free, specBot). Fresh spots bright, older than 15 minutes fainter. dxMarkBoxes: click / tooltip. */
 function drawDxMarks(ctx, w, h) {
   dxMarkBoxes = [];
   if (!st || !dxSpots || !dxSpots.length || !dxTabShown() || recall("dxMarks") === "0") return;   // dxSpots: undefined before this block ran
@@ -24731,8 +24752,6 @@ function drawDxMarks(ctx, w, h) {
   ctx.font = "600 10px system-ui, sans-serif";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  const base = st.cw ? 2 : 0;   // the CW skimmer uses the two rows at the bottom
-  const used = [[], []];
   const now = Date.now() / 1000;
   for (const s of list) {       // newest first (the order of the list): the newest get the labels
     const x = Math.round(freqToX(s.khz * 1000, w)) + 0.5;
@@ -24742,10 +24761,8 @@ function drawDxMarks(ctx, w, h) {
     dxMarkBoxes.push({ s, x0: x - 5, x1: x + 5, y0: h - 10, y1: h });
     const tw = ctx.measureText(s.dx).width + 8;
     const bx = Math.min(Math.max(x - tw / 2, 2), w - tw - 2);
-    const row = used.findIndex((u) => u.every(([a, b]) => bx + tw + 2 < a || bx - 2 > b));
-    if (row < 0) continue;
-    used[row].push([bx, bx + tw]);
-    const y0 = h - 25 - (row + base) * 16;
+    const y0 = specBotPlace(bx, tw, h);   // the rows the CW skimmer left free (app.js specBot)
+    if (y0 == null) continue;
     ctx.strokeStyle = DX_MARK + "8c";
     ctx.setLineDash([2, 2]);
     ctx.beginPath(); ctx.moveTo(x, h - 9); ctx.lineTo(x, y0 + 13); ctx.stroke();
