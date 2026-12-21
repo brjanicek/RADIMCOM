@@ -46,20 +46,58 @@
   const VS = `#version 300 es
   in vec2 aP;
   void main() { gl_Position = vec4(aP, 0.0, 1.0); }`;
+  // A waterfall wider (2048 points) than its place on the screen is squeezed here, not by the browser (which blends
+  // neighbours: a one-point carrier faded): each screen column shows the strongest of its points (PEAK). Which is the
+  // strongest is told by uRank, colour -> index in the palette (32 × 32 × 32, nearest palette colour), so palettes whose
+  // top end is darker (Turbo, Navy) are not misread by their brightness. Without a palette: every point, as before.
   const FS = `#version 300 es
   precision highp float;
-  uniform sampler2D uTex; uniform int uHead; uniform int uH;
+  precision highp sampler3D;
+  uniform sampler2D uTex; uniform sampler3D uRank;
+  uniform int uHead; uniform int uH; uniform int uW; uniform int uOut; uniform bool uPeak;
   out vec4 o;
+  float rank(vec3 c) { return texture(uRank, c * (31.0 / 32.0) + 1.0 / 64.0).r; }
   void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     int y = (uH - 1 - p.y + uHead) % uH;           // screen line from the top -> ring line
-    o = texelFetch(uTex, ivec2(p.x, y), 0);
+    int x0 = p.x * uW / uOut, x1 = max(x0 + 1, (p.x + 1) * uW / uOut);
+    vec4 best = texelFetch(uTex, ivec2(x0, y), 0);
+    if (uPeak) {
+      float br = rank(best.rgb);
+      for (int x = x0 + 1; x < x1 && x < x0 + 32; x++) {
+        vec4 c = texelFetch(uTex, ivec2(x, y), 0);
+        float r = rank(c.rgb);
+        if (r > br) { br = r; best = c; }
+      }
+    }
+    o = best;
   }`;
 
-  /** A waterfall shown by WebGL2: the 2D canvas `src` stays the store (as a ring), a GL canvas is shown in its place. */
+  /** colour (5 bits each) -> index of the nearest colour of the palette lut (256 × RGB), for uRank. ~30 ms, once. */
+  function rankTable(lut) {
+    const out = new Uint8Array(32 * 32 * 32);
+    for (let b = 0, i = 0; b < 32; b++) {
+      for (let g = 0; g < 32; g++) {
+        for (let r = 0; r < 32; r++, i++) {
+          const R = (r * 255) / 31, G = (g * 255) / 31, B = (b * 255) / 31;
+          let best = 0, bd = Infinity;
+          for (let k = 0; k < 256; k++) {
+            const dr = lut[k * 3] - R, dg = lut[k * 3 + 1] - G, db = lut[k * 3 + 2] - B, d = dr * dr + dg * dg + db * db;
+            if (d < bd) { bd = d; best = k; }
+          }
+          out[i] = best;
+        }
+      }
+    }
+    return out;
+  }
+
+  /** A waterfall shown by WebGL2: the 2D canvas `src` stays the store (as a ring), a GL canvas is shown in its place.
+   *  palette: () => the palette's LUT (256 × RGB) for the PEAK squeeze, null = none (every point, the browser scales). */
   class WfGL {
-    constructor(src) {
+    constructor(src, palette = null) {
       this.src = src;
+      this.palette = palette; this.lutSeen = null;
       this.ring = new WfRing(src);
       this.cv = null; this.gl = null; this.ok = false;
       this.full = true; this.texW = 0; this.texH = 0; this.raf = 0;
@@ -83,6 +121,8 @@
         this.src.after(cv);
         cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.ok = false; });
         cv.addEventListener("webglcontextrestored", () => { this.init(); this.later(); });
+        // PEAK: the canvas has as many points as its place on the screen; a new size is drawn at once
+        if (this.palette && window.ResizeObserver) new ResizeObserver(() => this.later()).observe(cv);
       }
       this.init();
       if (!this.ok) { this.setOn(false); return; }  // no WebGL2: the 2D path
@@ -109,6 +149,16 @@
         if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
         gl.useProgram(p);
         this.uHead = gl.getUniformLocation(p, "uHead"); this.uH = gl.getUniformLocation(p, "uH");
+        this.uW = gl.getUniformLocation(p, "uW"); this.uOut = gl.getUniformLocation(p, "uOut");
+        this.uPeak = gl.getUniformLocation(p, "uPeak");
+        gl.uniform1i(gl.getUniformLocation(p, "uTex"), 0);
+        gl.uniform1i(gl.getUniformLocation(p, "uRank"), 1);
+        this.rank = gl.createTexture();                  // colour -> palette index (PEAK), filled by draw()
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_3D, this.rank);
+        for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, k, gl.NEAREST);
+        for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, k, gl.CLAMP_TO_EDGE);
+        this.lutSeen = null;
         gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
         gl.enableVertexAttribArray(0);
@@ -155,10 +205,23 @@
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, s);
         this.texW = W; this.texH = H; this.full = false;
       }
-      if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; }
-      gl.viewport(0, 0, W, H);
+      // PEAK: as many columns as screen points when that is fewer than the waterfall's points
+      const lut = this.palette && this.palette();
+      if (lut && lut !== this.lutSeen) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, 32, 32, 32, 0, gl.RED, gl.UNSIGNED_BYTE, rankTable(lut));
+        gl.activeTexture(gl.TEXTURE0);
+        this.lutSeen = lut;
+      }
+      const px = Math.round(this.cv.clientWidth * (window.devicePixelRatio || 1) * (typeof uiScale === "number" ? uiScale : 1));
+      const out = lut && px > 0 && px < W ? px : W;
+      if (this.cv.width !== out || this.cv.height !== H) { this.cv.width = out; this.cv.height = H; }
+      gl.viewport(0, 0, out, H);
       gl.uniform1i(this.uHead, this.ring.head);
       gl.uniform1i(this.uH, H);
+      gl.uniform1i(this.uW, W);
+      gl.uniform1i(this.uOut, out);
+      gl.uniform1i(this.uPeak, out < W ? 1 : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
   }
@@ -183,6 +246,6 @@
   });
 
   // the main waterfall (app.js draws its rows through window.wfGl)
-  window.wfGl = new WfGL(wfCanvas);
+  window.wfGl = new WfGL(wfCanvas, () => LUT);   // its palette (app.js) for the PEAK squeeze
   note();
 })();

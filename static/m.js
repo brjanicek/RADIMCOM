@@ -5,7 +5,7 @@ const MODES = ["AM", "FM", "WFM", "LSB", "USB", "CW", "DSD", "DRM"];
 const STEPS_HF = [10, 100, 1000, 5000];                // below 30 MHz
 const STEPS_VHF = [1000, 6250, 12500, 25000];          // from 30 MHz
 const STEPS_WFM = [10000, 50000, 100000, 200000];
-const ZOOMS = [1, 2, 4, 8, 16, 32, 64];
+const ZOOMS = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];   // = sdr.ZOOMS (above 64× deep zoom, sdr.py _deep_rows)
 const SQL_OFF = -120;
 const S9_DBFS = -40;          // as the S-meter of the full page (its default)
 const S9_POS = 0.6;           // S9 at 60 % of the scale, +60 dB at the end (as the full page)
@@ -186,7 +186,8 @@ function render() {
   $("annRate").textContent = st.m_rate ? `MP3 ${st.m_rate / 1000} kHz` : "";
   renderModes();
   renderSteps();
-  $("zoomTxt").textContent = `${st.zoom || 1}×`;
+  const z = st.zoom || 1;
+  $("zoomTxt").textContent = `${z >= 10 || z === Math.round(z) ? Math.round(z) : z.toFixed(1)}×`;
   if (st.squelch != null && !sqlDrag) {
     $("sql").value = st.squelch;
     $("sqlTxt").textContent = st.squelch <= SQL_OFF ? "OFF" : `${Math.round(st.squelch)} dB`;
@@ -555,9 +556,9 @@ $("memSlots").addEventListener("click", async (e) => {
 $("zIn").addEventListener("click", () => zoom(1));
 $("zOut").addEventListener("click", () => zoom(-1));
 function zoom(dir) {
-  const i = ZOOMS.indexOf(st.zoom || 1);
-  const z = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + dir))];
-  if (z !== (st.zoom || 1)) { st.zoom = z; render(); send({ zoom: z }); }
+  const cur = st.zoom || 1;   // any zoom (the full page zooms smoothly): the next preset above / below it
+  const z = dir > 0 ? ZOOMS.find((p) => p > cur * 1.001) : [...ZOOMS].reverse().find((p) => p < cur / 1.001);
+  if (z) { st.zoom = z; render(); send({ zoom: z }); }
 }
 
 // the screen: tap = tune there, horizontal drag = pull the spectrum under the fixed mark (it follows the finger), wheel = steps

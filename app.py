@@ -104,7 +104,7 @@ import fr24 as fr24_mod
 import noisecancel
 from tonesq import norm_ctcss, norm_dcs
 from sdr import (WF_FFT, DSD_BW, DSD_FILTERS, SAM_SIDEBANDS, HUM_BASES, HUM_WIDTH_MIN_HZ, HUM_WIDTH_MAX_HZ, AFI_MAX_HZ, AFI_MIN_HZ, DNR_LEVEL_MAX, DNR_LEVEL_MIN, NB_LEVEL_MAX, NB_LEVEL_MIN, NB_WIDTH_MAX_US, NB_WIDTH_MIN_US, EXP_DEPTH_MAX_DB, EXP_DEPTH_MIN_DB, EXP_SENS_MAX, EXP_SENS_MIN, EXP_HOLD_MAX_MS, EXP_HOLD_MIN_MS, ALC_HANG_MIN_MS, ALC_HANG_MAX_MS, ALC_DECAY_MIN_MS, ALC_DECAY_MAX_MS, ASQ_MAX_DB, ASQ_MIN_DB, DECIM, DSD_MODE, HPF_MAX_HZ, HPF_MIN_HZ, LPF_MAX_HZ, LPF_MIN_HZ, MODES, SQUELCH_OFF,
-                 SAGC_PARAMS, UPCONV_MAX_HZ, ZOOMS, Receiver, list_devices, lowpass, sagc_params)
+                 SAGC_PARAMS, UPCONV_MAX_HZ, ZOOMS, Receiver, list_devices, lowpass, sagc_params, zoom_of)
 
 
 def vfo_from_args():
@@ -797,12 +797,11 @@ def on_raw(raw, fs, center_hz):
 def visible_view(fs, center_hz):
     """(lo, hi) Hz of the spectrum shown on the waterfall (the whole band before the first line)."""
     start = receiver.view_start
-    zoom = max(1, int(cfg.get("zoom", 1)))
     if start is None:
         return center_hz - fs / 2, center_hz + fs / 2
     bin_hz = fs / WF_FFT
     lo = center_hz - fs / 2 + start * bin_hz
-    return lo, lo + WF_FFT // zoom * bin_hz
+    return lo, lo + fs / zoom_of(cfg)
 
 
 receiver.on_raw = on_raw
@@ -3689,10 +3688,10 @@ def api_set():
         if "spy_bits" in body:                # SpyServer sample bit depth: 8 or 16
             changes["spy_bits"] = 8 if int(body["spy_bits"]) == 8 else 16
         if "zoom" in body:
-            z = int(body["zoom"])
-            if z not in ZOOMS:
+            z = float(body["zoom"])               # any zoom from 1× to the last preset (the wheel zooms smoothly)
+            if not ZOOMS[0] <= z <= ZOOMS[-1]:
                 raise ValueError("unsupported zoom")
-            changes["zoom"] = z
+            changes["zoom"] = int(z) if z == int(z) else round(z, 3)
         if "net_pause" in body:
             changes["net_pause"] = bool(body["net_pause"])   # SpyServer: disconnect / connect (network icon)
         if "bias_tee" in body:

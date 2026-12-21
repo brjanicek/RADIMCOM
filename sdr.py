@@ -43,8 +43,46 @@ UPSAMPLED_KEEP = 0.85 # an upsampled band (a narrow SpyServer): the part of it s
 # (measured on an Airspy HF+ server at FFT_DB_OFFSET -40 and 23 Hz bins: noise byte ~79 = -90 dB)
 SPY_FFT_CAL = -137.0
 WF_SEGMENTS = READ_SAMPLES // WF_FFT   # = waterfall rows per block: one row per FFT, not their average (as SDR#)
-ZOOMS = (1, 2, 4, 8, 16, 32, 64)   # at 16× the section has exactly WF_BINS points of the fine FFT
-WF_FFT2 = 2 * WF_FFT  # 32× / 64×: a finer FFT (23 Hz/point at 1.536 MS/s, 3 segments with 50 % overlap), only when needed
+# Zoom presets (the zoom bar's cells and − / +); any zoom from 1 to ZOOM_MAX is valid (the wheel zooms smoothly).
+# At 16× the section has exactly WF_BINS points of the fine FFT.
+ZOOMS = (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024)
+ZOOM_MAX = ZOOMS[-1]
+WF_FFT2 = 2 * WF_FFT  # above 16×: a finer FFT (23 Hz/point at 1.536 MS/s, 3 segments with 50 % overlap), only when needed
+# Deep zoom: when the section fits in the channel (input / DECIM, centred on the tuned frequency), its rows come from an
+# FFT of the channel instead of the whole band: WF_DEEP points of it are ~3 Hz each (8192 at 24 kS/s: a 0.34 s window,
+# the limit of a fine point is physics: B Hz needs 1 / B s of signal). Only while zoomed in that far.
+WF_DEEP = 8192
+DEEP_FILL = 0.75      # the section's half width may be at most this part of the channel filter's cutoff (flat there)
+# H_k (harmonic numbers): the mean of the strongest of k noise points is H_k × the mean noise (exponential power)
+_HARM = np.concatenate(([1.0], np.cumsum(1.0 / np.arange(1, 4097)))).astype(np.float32)
+
+
+def zoom_of(cfg):
+    """The zoom of a VFO's config as a number in [1, ZOOM_MAX] (an old config holds whole numbers)."""
+    try:
+        z = float(cfg.get("zoom", 1))
+    except (TypeError, ValueError):
+        return 1.0
+    return min(float(ZOOM_MAX), max(1.0, z)) if z == z else 1.0
+
+
+def wf_squeeze(p, n=WF_BINS):
+    """(rows, m) power -> (rows, n) power, the waterfall line's points.
+
+    m > n: each point is max(mean, strongest / H_k) of its k bins: on noise the strongest of k bins over H_k averages the
+    mean (the floor stays where it was, +0.4 dB), while a carrier in one bin is no longer diluted k times (at 1×, 16 bins a
+    point: +6 dB over the mean). A flat level (a filled band edge, repeated server points) keeps its mean.
+    m < n: the nearest bin, repeated (a section with fewer points than the line)."""
+    m = p.shape[1]
+    if m == n:
+        return p
+    if m < n:
+        return p[:, (np.arange(n) * m) // n]
+    edges = (np.arange(n) * m) // n
+    cnt = np.diff(np.append(edges, m))
+    mean = np.add.reduceat(p, edges, axis=1) / cnt.astype(np.float32)
+    peak = np.maximum.reduceat(p, edges, axis=1) / _HARM[np.minimum(cnt, len(_HARM) - 1)]
+    return np.maximum(mean, peak)
 WF_DB_MIN = -130.0
 WF_DB_STEP = 0.5
 MODES = ("AM", "FM", "WFM", "LSB", "USB", "CW", "DSD", "DRM")
@@ -2418,6 +2456,10 @@ class Receiver:
         self.dc_zi = None
         self.view_key = None
         self.view_req = None
+        self.deep_job = None                    # deep zoom: what _waterfall left for _deep_rows (after the channel)
+        self.deep_buf, self.deep_tune = None, None   # the last WF_DEEP channel samples and the frequency they were mixed to
+        self.win_deep = np.hanning(WF_DEEP).astype(np.float32)
+        self.wf_norm_deep = 1.0 / (self.win_deep.sum() ** 2)
         self.spy_cal = None                     # SpyServer FFT: dB level matched to the narrow I/Q (_spy_fft)
 
     def _apply_pending(self, sdr):
@@ -2791,13 +2833,19 @@ class Receiver:
             self.on_wide(wide_noise_db(power))
 
         c = self.cfg
-        zoom = int(c.get("zoom", 1))
-        span_bins = WF_FFT // zoom
+        zoom = zoom_of(c)
+        span_bins = max(1, int(round(WF_FFT / zoom)))
         bin_hz = self.fs / WF_FFT
         lo_edge = c["center_hz"] - self.fs / 2
         tune_bin = (c["tune_hz"] - lo_edge) / bin_hz
+        deep = self._deep_zoom(zoom)
+        self.deep_job = None
         start = self.view_start
-        if self.view_req is not None:
+        if deep:
+            # deep zoom: the channel is centred on the tuned frequency, so is the section (it moves with every step)
+            self.view_req = None
+            start = int(round(tune_bin - span_bins / 2))
+        elif self.view_req is not None:
             # A section set by dragging on the web page is valid while the tuned frequency is in it and the zoom does not change.
             req = int(round((self.view_req - lo_edge) / bin_hz - span_bins / 2))
             req = max(0, min(WF_FFT - span_bins, req))
@@ -2836,11 +2884,8 @@ class Receiver:
                                    max(self.gains) if self.gains else None)
 
         def to_rows(p):
-            """(rows, points) power -> WF_BINS bytes per row; fewer points (64×: 1024) are repeated."""
-            n = p.shape[1]
-            if n < WF_BINS:
-                p = np.repeat(p, WF_BINS // n, axis=1)
-            db = 10 * np.log10(p.reshape(len(p), WF_BINS, -1).mean(axis=2) + 1e-20) - comp     # WF GAIN COMP (wfcomp.py)
+            """(rows, points) power -> WF_BINS bytes per row (wf_squeeze: a narrow carrier is not averaged away)."""
+            db = 10 * np.log10(wf_squeeze(p) + 1e-20) - comp     # WF GAIN COMP (wfcomp.py)
             return np.clip((db - WF_DB_MIN) / WF_DB_STEP, 0, 255).astype(np.uint8).tobytes()
 
         # One row per FFT segment (SDR# draws each FFT): WF_SEGMENTS rows a block, sent together.
@@ -2856,19 +2901,67 @@ class Receiver:
             rows[:, oob[1]:] = oob[2]
         if spurs:
             rows *= self.spur_mask
-        if span_bins < WF_BINS and srv_rows is None:   # 32× / 64×: finer FFTs (32×: 1 : 1, 64×: each point doubled)
+        # Zoomed in: also coarse lines of the whole band, so the browser can show the history of the parts hidden
+        # by the zoom when zooming out. At 1× the line itself is the whole band.
+        if deep:
+            # the section's rows come from the channel once _loop has made it (_deep_rows): as many as of the band
+            self.deep_job = (to_rows(rows), len(rows), comp, c["center_hz"], self.fs)
+            return
+        if span_bins < WF_BINS and srv_rows is None:   # above 16×: finer FFTs (32×: 1 : 1, 64×: each point doubled)
             section = self._fine_section(iq, start, span_bins, spurs)
         else:
             section = rows[:, start:start + span_bins]
 
         view_center = lo_edge + (start + span_bins / 2) * bin_hz
-        # Zoomed in: also coarse lines of the whole band, so the browser can show the history of the parts hidden
-        # by the zoom when zooming out. At 1× the line itself is the whole band.
-        full = to_rows(rows[:len(section)]) if zoom > 1 else None     # as many as the section (32× / 64×: 3)
+        full = to_rows(rows[:len(section)]) if zoom > 1 else None     # as many as the section (above 16×: 3)
         self.on_row(to_rows(section), view_center, span_bins * bin_hz, full, c["center_hz"], self.fs, len(section))
 
+    def _deep_zoom(self, zoom):
+        """Is the section narrow enough for the channel (deep zoom, _deep_rows)? Not for a SpyServer without Full IQ (its
+        rows come from the server's FFT lines, not with the blocks) and not at a zoom the fine FFT still covers (64×)."""
+        if zoom <= 64 or getattr(self.sdr, "narrow", False):
+            return False
+        return self.fs / zoom / 2 <= DEEP_FILL * getattr(self, "dec_cutoff", 0.0)
+
+    def _deep_rows(self, base, tune_hz):
+        """Deep zoom: the section's rows from FFTs of the channel (base: this block's channel samples, input / DECIM,
+        centred on tune_hz), WF_DEEP points with a Hann window, one row per row of the band (hops spread over the block).
+        Sine-normalised like the band's FFT: a carrier keeps its level, the noise per point is lower (narrower points).
+        A tuning step turns the kept samples to the new frequency, so the picture does not wait 0.34 s for new ones."""
+        job, self.deep_job = self.deep_job, None
+        if job is None or not len(base):
+            return
+        full, n_rows, comp, center_hz, fs = job
+        rate = fs / DECIM
+        buf = self.deep_buf
+        if buf is None or len(buf) != WF_DEEP:
+            buf = np.zeros(WF_DEEP, np.complex64)
+        elif self.deep_tune != tune_hz:
+            d = tune_hz - self.deep_tune
+            if abs(d) < rate / 2:
+                # _loop's mixer keeps its phase over a step: the turn is 0 at the newest kept sample
+                buf = buf * np.exp(-2j * np.pi * d / rate * np.arange(-WF_DEEP, 0)).astype(np.complex64)
+            else:
+                buf = np.zeros(WF_DEEP, np.complex64)
+        self.deep_tune = tune_hz
+        n = len(base)
+        whole = np.concatenate((buf, base.astype(np.complex64, copy=False)))
+        self.deep_buf = whole[-WF_DEEP:]
+        # n_rows windows ending evenly over this block (the last one at its end)
+        ends = len(whole) - (n * (n_rows - 1 - np.arange(n_rows))) // n_rows
+        segs = np.stack([whole[e - WF_DEEP:e] for e in ends]) * self.win_deep
+        spec = np.fft.fftshift(scipy_fft.fft(segs, axis=1, overwrite_x=True), axes=1)
+        k = max(1, min(WF_DEEP, int(round(WF_DEEP / zoom_of(self.cfg) * DECIM))))   # points of the section (fs / zoom)
+        a = WF_DEEP // 2 - k // 2
+        part = spec[:, a:a + k]
+        p = (part.real ** 2 + part.imag ** 2) * self.wf_norm_deep
+        db = 10 * np.log10(wf_squeeze(p) + 1e-20) - comp
+        row = np.clip((db - WF_DB_MIN) / WF_DB_STEP, 0, 255).astype(np.uint8).tobytes()
+        point = rate / WF_DEEP
+        self.on_row(row, tune_hz + (a + k / 2 - WF_DEEP // 2) * point, k * point, full, center_hz, fs, n_rows)
+
     def _fine_section(self, iq, start, span_bins, spurs):
-        """32× / 64×: the section has fewer points of the WF_FFT spectrum than the waterfall line, so it is taken
+        """Above 16×: the section has fewer points of the WF_FFT spectrum than the waterfall line, so it is taken
         from WF_FFT2 spectra (Hann, 50 % overlap, one row each: 3 a block) instead of stretching the coarse points.
         Sine-normalised like the coarse one: a carrier keeps its level, the noise per point is 3 dB lower."""
         k = WF_FFT2 // WF_FFT
@@ -2994,6 +3087,7 @@ class Receiver:
                 # the owner VFO moved the dongle away: this VFO is silent until it is tuned into the band again;
                 # the FT-897 transmits: silent, and the demodulator's AGC / squelch keep their state for after TX
                 self.smeter = -150.0
+                self.deep_job = None                # deep zoom: no channel, no rows of the section
                 self.on_audio(bytes(n // DECIM * 4))
                 if self.on_baseband:
                     # the decoders get silence: their time keeps running (FT8 would decode the slot before TX again,
@@ -3020,6 +3114,8 @@ class Receiver:
                 base = self.spur.process(base, c["tune_hz"], self.spur_depth, *self.spur_grid, self.spur_version)
             elif self.spur.active:
                 self.spur.reset()
+            if self.deep_job is not None:
+                self._deep_rows(base, c["tune_hz"])   # deep zoom: the waterfall's section from the channel
             self._alc_link(iq, spur_on)             # AGC+ LINK (alclink.py): the ALC told where a gain step landed
             if self.on_baseband:
                 self.on_baseband(base, self.fs / DECIM, c["tune_hz"])
@@ -3543,8 +3639,9 @@ class Receiver:
             "can_tx": hasattr(self.sdr, "tx_start"),
             "tx": bool(getattr(self.sdr, "tx_on", False)),
             "tx_info": getattr(self.sdr, "tx_info", None),
-            "zoom": int(c.get("zoom", 1)),
+            "zoom": zoom_of(c) if zoom_of(c) != int(zoom_of(c)) else int(zoom_of(c)),
             "zooms": ZOOMS,
+            "deep_zoom": self._deep_zoom(zoom_of(c)),   # the section comes from the channel (_deep_rows)
             "wf": {"bins": WF_BINS, "db_min": WF_DB_MIN, "db_step": WF_DB_STEP,
                    "rows_per_s": c["sample_rate"] / READ_SAMPLES},
         }

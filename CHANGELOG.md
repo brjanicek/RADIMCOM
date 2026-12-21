@@ -21,6 +21,21 @@ Test beta (GitHub branch `1.5beta4`; continues 1.5beta3).
   settings of the server stay closed. Running on the community server for at most two listeners at a time. Measured on a small
   server (t3.small), % of one core per listener: USB 27, FM 30, WFM 66, USB + FT8 49; 135–155 MB of memory, 1.1–1.6 Mbit/s.
   Nothing changes in RADIMCOM at home, it does not run there.
+- **Waterfall: deep zoom, any zoom, narrow carriers kept** (ideas from the release notes of SDRMe Spectrum by Luis,
+  [luisnjusa](https://github.com/luisnjusa/SDRME_SDR-Releases)):
+  - **Zoom up to 1024×** (presets 1× … 1024× on the zoom bar). Above 64×, when the section fits in the channel of the VFO
+    (at 2 MS/s from 128×), its rows come from a fine FFT of the channel: points of about 3 Hz, 1024× shows 2 kHz, enough to part
+    CW stations or FT8 signals a few Hz apart. The section is then centred on the tuned frequency (it cannot be dragged aside)
+    and the zoom value is green. A tuning step moves the picture at once. Cost: about +1 % of one core, only while zoomed in so far.
+  - **Smooth zoom:** the mouse wheel over the zoom bar, or **Ctrl + wheel** (a touchpad pinch) over the spectrum and waterfall,
+    zooms by 15 % a notch (values like 3.4×); a cell and − / + still go to the presets. No extra CPU.
+  - **A narrow carrier is no longer averaged away** when several FFT points make one point of the waterfall (1× to 8×): each
+    point is the larger of the mean and the strongest of its points scaled to the noise, so the noise floor stays where it was
+    (+0.4 dB) and a one-point carrier is about 6 dB stronger at 1×. Cost: +0.8 % of one core at 2 MS/s.
+  - **WEBGL waterfall: PEAK squeeze.** When the waterfall has more points than its place on the screen, the graphics card shows
+    the strongest point of each screen column (by its place in the palette, so also on Turbo / Navy), instead of the browser
+    blending a narrow carrier with its neighbours. No CPU (graphics card only).
+  - The frequency labels of the scale are no longer drawn under the zoom bar.
 
 ### Raspberry Pi: COMMUNITY LISTEN, COMPACT, rtltcp-manager 1.5.7 (by Brano, [brjanicek](https://github.com/brjanicek), PR #35)
 

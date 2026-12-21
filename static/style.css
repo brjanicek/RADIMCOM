@@ -753,6 +753,7 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .zb-cells i.on { background: var(--yellow); border-color: var(--yellow); }
 .zb-cells i:hover { border-color: var(--yellow); }
 .zb-val { min-width: 26px; text-align: right; font: 700 11px ui-monospace, Consolas, monospace; color: var(--yellow); }
+.zb-val.deep { color: var(--green); }   /* deep zoom: the section from the channel (sdr.py _deep_rows) */
 /* waterfall speed bar: top right corner of the waterfall, over the image (above the overlay that takes the mouse) */
 /* vertical: value and + at the top, cells lit from the bottom up (faster = higher), − and the WF label at the bottom */
 .wf-zoom-bar { top: 34px; z-index: 4; cursor: default; flex-direction: column-reverse; height: auto; width: 32px; gap: 4px; padding: 5px 0; }

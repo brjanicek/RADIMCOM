@@ -279,7 +279,7 @@ class MultiWatch:
         """(low edge Hz, span Hz) of the spectrum / waterfall section shown now (Receiver's view, set while it makes
         the waterfall row); before the first row, the section around the tuned frequency."""
         rx = self.rx
-        zoom = max(1, int(c.get("zoom", 1)))
+        zoom = sdr.zoom_of(c)
         span = fs / zoom
         start, key = getattr(rx, "view_start", None), getattr(rx, "view_key", None)
         if start is not None and key == (zoom, c["center_hz"]):

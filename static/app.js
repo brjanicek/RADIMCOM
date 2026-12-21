@@ -457,11 +457,32 @@ $("steps").addEventListener("click", (e) => {
   store(STEP_KEYS[set], stepHz);
   renderControls();
 });
+// Zoom: any value from 1× to the last preset. The presets (st.zooms) are the zoom bar's cells and its − / +; the wheel over
+// the bar, and Ctrl + wheel (or a touchpad pinch) over the spectrum / waterfall, zoom smoothly by ZOOM_GLIDE a notch.
+// While the wheel glides the server gets the zoom at most every ZOOM_SEND_MS (each one cuts a new section), the last always.
+const ZOOM_GLIDE = 1.15, ZOOM_SEND_MS = 100;
+let zoomSentAt = 0, zoomTimer = 0;
 function setZoom(z) {
+  const zs = st.zooms;
+  z = Math.min(zs[zs.length - 1], Math.max(1, z));
+  z = Math.abs(z - Math.round(z)) < 0.02 ? Math.round(z) : Math.round(z * 1000) / 1000;
+  if (z === st.zoom) return;
   st.zoom = z;
+  localChangeAt = Date.now();   // a state from the server sent before this does not put the old zoom back
   renderControls();
-  send({ zoom: z });
+  clearTimeout(zoomTimer);
+  const go = () => { zoomSentAt = performance.now(); send({ zoom: st.zoom }); };
+  const wait = ZOOM_SEND_MS - (performance.now() - zoomSentAt);
+  if (wait <= 0) go(); else zoomTimer = setTimeout(go, wait);
 }
+/** Index of the last preset at or below zoom z. */
+const zoomPreset = (z) => { let i = 0; while (i + 1 < st.zooms.length && st.zooms[i + 1] <= z * 1.001) i++; return i; };
+/** The next preset above (dir 1) or below (dir -1) the zoom now. */
+function zoomPresetStep(dir) {
+  const zs = st.zooms, z = st.zoom;
+  return dir > 0 ? zs.find((p) => p > z * 1.001) : [...zs].reverse().find((p) => p < z / 1.001);
+}
+const zoomText = (z) => `${z >= 10 || z === Math.round(z) ? Math.round(z) : z.toFixed(1)}×`;
 // Wheel direction of an event, +1 up, -1 down, 0 = no step yet. A mouse wheel notch is one step. A touchpad sends many
 // small deltas (also after the fingers are lifted), so they add up and one step is taken per wheelPx of scrolling.
 // SET: touchpad wheel speed 1-10 (this browser), one step per 600 / speed px.
@@ -503,17 +524,22 @@ function wheelStep(e) {
 }
 // Zoom bar in the scale: one cell per zoom value above 1×, lit up to the current one; − / + step, a cell sets it.
 function renderZoomBar() {
-  const i = st.zooms.indexOf(st.zoom);
+  const z = Number(st.zoom) || 1, i = zoomPreset(z), max = st.zooms[st.zooms.length - 1];
   const cells = $("zoomCells");
   if (cells.children.length !== st.zooms.length - 1) {
-    cells.innerHTML = st.zooms.slice(1).map((z) => `<i data-z="${z}" title="${z}×"></i>`).join("");
+    cells.innerHTML = st.zooms.slice(1).map((p) => `<i data-z="${p}" title="${p}×"></i>`).join("");
   }
   [...cells.children].forEach((c, k) => c.classList.toggle("on", k < i));
-  $("zoomVal").textContent = `${st.zoom}×`;
+  $("zoomVal").textContent = zoomText(z);
+  $("zoomBar").title = "Zoom: a cell or − / + = the presets, the wheel here or Ctrl + wheel over the spectrum = smoothly"
+    + (deepZoom() ? ". DEEP: the section comes from the channel (finer points, centred on the tuned frequency)" : "");
+  $("zoomVal").classList.toggle("deep", deepZoom());
   const [minus, plus] = $("zoomBar").querySelectorAll(".zb-btn");
-  minus.disabled = i <= 0;
-  plus.disabled = i >= st.zooms.length - 1;
+  minus.disabled = z <= 1;
+  plus.disabled = z >= max;
 }
+/** Deep zoom (sdr.py _deep_zoom): the server takes the section from the channel. */
+const deepZoom = () => !!(st && st.deep_zoom);
 $("zoomBar").addEventListener("click", (e) => {
   e.stopPropagation();
   if (!st) return;
@@ -525,7 +551,7 @@ $("zoomBar").addEventListener("click", (e) => {
   }
   const b = e.target.closest("[data-d]");
   if (!b) return;
-  const z = st.zooms[st.zooms.indexOf(st.zoom) + Number(b.dataset.d)];
+  const z = zoomPresetStep(Number(b.dataset.d));
   if (z) setZoom(z);
 });
 $("zoomBar").addEventListener("mousedown", (e) => e.stopPropagation());
@@ -533,9 +559,7 @@ $("zoomBar").addEventListener("wheel", (e) => {
   e.preventDefault();
   e.stopPropagation();
   const dir = wheelStep(e);
-  if (!st || !dir) return;
-  const z = st.zooms[st.zooms.indexOf(st.zoom) + dir];
-  if (z) setZoom(z);
+  if (st && dir) setZoom(st.zoom * ZOOM_GLIDE ** dir);
 }, { passive: false });
 document.addEventListener("keydown", (e) => {
   if (!st || e.target.closest("input, select, textarea")) return;
@@ -2315,11 +2339,14 @@ function drawAxis() {
   ctx.fillStyle = "#d6d8dc";
   const decimals = s >= 1e5 ? 1 : s >= 1e4 ? 2 : s >= 1e3 ? 3 : 4;
   // The axis is above the spectrum: the ticks point down to the spectrum.
+  // A label is not drawn under the zoom bar in the top right corner (layout px, as w).
+  const bar = $("zoomBar"), barX = bar.offsetParent ? bar.offsetLeft - ctx.canvas.offsetLeft - 6 : Infinity;
   for (let f = Math.ceil(f0 / s) * s; f <= f1; f += s) {
     const x = Math.round(freqToX(f, w)) + 0.5;
     const top = h - AXIS_STRIP;
     ctx.beginPath(); ctx.moveTo(x, top - 5); ctx.lineTo(x, top); ctx.stroke();
-    if (x > 24 && x < w - 24) ctx.fillText(fmtMHz(f, decimals), x, top / 2);
+    const label = fmtMHz(f, decimals);
+    if (x > 24 && x < w - 24 && x + ctx.measureText(label).width / 2 < barX) ctx.fillText(label, x, top / 2);
   }
 }
 
@@ -2682,7 +2709,9 @@ for (const id of ["specOverlay", "wfOverlay"]) {
   cv.addEventListener("wheel", (e) => {
     e.preventDefault();
     const dir = wheelStep(e);
-    if (dir) { const prev = st.tune_hz; tune(st.tune_hz + dir * stepHz, true); atuSoon(prev); }
+    if (!dir || !st) return;
+    if (e.ctrlKey) { setZoom(st.zoom * ZOOM_GLIDE ** dir); return; }   // Ctrl + wheel / a touchpad pinch: smooth zoom
+    const prev = st.tune_hz; tune(st.tune_hz + dir * stepHz, true); atuSoon(prev);
   }, { passive: false });
 }
 window.addEventListener("resize", () => {
