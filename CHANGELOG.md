@@ -4,6 +4,19 @@
 
 Test beta (GitHub branch `1.5beta4`; continues 1.5beta3).
 
+### Raspberry Pi: COMMUNITY LISTEN, COMPACT, rtltcp-manager 1.5.7 (by Brano, [brjanicek](https://github.com/brjanicek), PR #35)
+
+- **COMMUNITY LISTEN from a Raspberry Pi:** members of the community can listen to the dongles of a Pi ticked "Community" in
+  DONGLE PROFILE (RADIMCOM SpyServer only). One press of ALLOW LISTEN in the COMMUNITY row of the server connects the Pi with the
+  community account; STOP LISTEN takes the token back. Such a dongle is never in the public directory.
+- **Radiosonde decoder on a Pi:** DONGLE PROFILE has the frequency (or a search of 400-406 MHz), the sonde types, the tuner gain
+  and the number of channels decoded at once.
+- **COMPACT on a Raspberry Pi (manager 1.5.7):** about 57 % less data to a member who listens to a dongle of a Pi
+  (96 500 -> 41 100 B/s measured on a Pi 3), at about +15 % of one CPU core per client and up to +1 °C.
+- **Fix:** updating the SpyServer files of a Pi (`/spyfiles`) restarts its running RADIMCOM SpyServers, so that they use the new
+  files (and COMPACT) at once.
+- **DONGLE PROFILE:** both SPY Servers (Airspy, RADIMCOM) are in the one Mode list; the separate "Server" selector is gone.
+
 ## Ver. 1.5beta3
 
 Test beta (GitHub branch `1.5beta3`; continues 1.5beta2).
