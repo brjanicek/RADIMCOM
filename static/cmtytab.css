@@ -98,3 +98,24 @@ html[data-layout="b"] .rig > .r-master .vol > #cmtyKeyB { --kc: #2fe0c0; grid-co
   color: #8fd3ff; font: 600 11px/1.2 system-ui, sans-serif; }
 .ad-news .ad-ok { border-color: #6cc6ff; color: #8fd3ff; }
 .ad-news .ad-ok:hover { background: rgba(108, 198, 255, .18); color: #fff; }
+.cmty-copy { display: flex; flex-direction: column; gap: 5px; margin-top: auto; padding-top: 12px; --kc: #2fe0c0; }
+.cmty-copy .cmty-cl { color: var(--muted); }
+.cmty-seg, .cmty-act { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.cmty-seg .key.on, .cmty-fol.on { --led: #2fe0c0; color: #2fe0c0; }
+.cmty-fol.on { --led: #3cf07c; color: #3cf07c; }
+.cmty-seg .key.cmty-srcseg { box-shadow: inset 0 -2px 0 var(--amber); }
+.cmty-act .key { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmty-use { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmty-srcrow { display: flex; align-items: center; gap: 8px; color: var(--amber); font-weight: 700; }
+.cmty-srcrow .key { color: var(--amber); }
+.cmty-copy > * { min-height: 26px; box-sizing: border-box; }
+.cmty-copy > div.cmty-use { align-self: stretch; }
+.cmty-srcrow { flex-wrap: nowrap; white-space: nowrap; }
+.cmty-srcrow .cmty-rate { font-weight: 400; color: var(--text); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cmty-seg .key:disabled { opacity: .3; }
+.cmty-act .key:disabled { opacity: .35; }
+.cmty-seg { flex-wrap: nowrap; gap: 2px; }
+.cmty-seg .cmty-cl { margin-right: 3px; white-space: nowrap; font-size: 11px; }
+.cmty-seg .key { min-width: 0; padding: 4px 5px; }
+.cmty-act { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 100%; }
+.cmty-act .key { min-width: 0; justify-content: center; text-align: center; }

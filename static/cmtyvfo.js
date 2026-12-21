@@ -11,14 +11,14 @@ const CMTY_WARN = "Let the members of the community listen to this VFO?\n\n" +
 // ----- the card of a VFO in the COMMUNITY tab -----
 
 const cmtySpyMHz = (r) => (r ? `${+(r[0] / 1e6).toFixed(3)}–${+(r[1] / 1e6).toFixed(3)} MHz` : "");
-/** The line "Listen" of a shared VFO. */
+/** The line "Listen" of a shared VFO (no longer in the card). */
 const cmtySpyText = (v) => [`${v.spy.n ?? 0} / ${v.spy.max ?? "?"}`, cmtySpyMHz(v.spy.range_hz), v.spy.ctl ? "" : "no tuning", v.spy.relay ? "relay" : ""].filter(Boolean).join(" · ");
 
 const CMTY_RELAY = "It goes over the relay of the community server, only for VIP members (ask the admin of the community): a channel of at most 160 kHz, so no WFM, DAB and VDL2";
 
 function cmtyListenKey(u, d, v) {
   const can = v.spy.open || v.spy.relay;
-  const b = cmtyEl("button", "key small", "LISTEN…", can
+  const b = cmtyEl("button", "key small cmty-use", "USE AS SDR SOURCE", can
     ? `Hear this VFO as if it were yours: it becomes the source of one of your VFOs (SETTINGS › SDR SOURCES), all over your decoders and your own tuning${v.spy.ctl ? "" : " inside the band it receives now"}. RETURN gives your VFO its own source back${v.spy.open ? "" : `.\n${CMTY_RELAY}`}`
     : "The internet does not reach the port of this VFO: its owner must forward it on the router");
   b.disabled = !can || !cmtyDevUp(d);
@@ -35,7 +35,7 @@ function cmtyListenKey(u, d, v) {
       srcsDraw();
       srcsBox("srcsSaveMsg", "info", `<b>${escHtml(x.owner)}</b>: click the VFO that shall listen to it, then APPLY. RETURN on that VFO gives its own source back.${x.relay ? " It goes over the relay of the community server: a channel of at most 160 kHz, so no WFM, DAB and VDL2." : ""}`);
     } catch (e) { cmtySay(`VFO ${v.vfo} of ${u.nick}: ${e.message}`); }
-    b.textContent = "LISTEN…";
+    b.textContent = "USE AS SDR SOURCE";
     b.disabled = false;
   });
   return b;

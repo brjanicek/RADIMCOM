@@ -18,6 +18,7 @@ function cmtyAd(km, az) {
 
 const CMTY_COLS = { nick: (u) => u.nick.toLowerCase(), km: (u) => u.km ?? 1e9, ts: (u) => -({ on: 9e9, pi: 8e9 }[cmtyState(u)] || cmtyTs(u)) };
 
+const cmtyDet = {};
 let cmtyD = { rev: 0, users: [], hidden: 0 }, cmtyK = {};                // the last answers: the tab, the key
 let cmtySel = "", cmtyOne = null, cmtySort = recall("cmtySort") || "km";
 let cmtyTick = null, cmtyKeyT = null, cmtyMap = null, cmtyLayer = null, cmtyMarks = new Map(), cmtyBusy = false;
@@ -84,7 +85,7 @@ function renderCmtyKey() {
   key.classList.toggle("on", k.status === "connected");
   key.classList.toggle("cmty-blink", !!news);
   if (cmtyAdWas !== (news ? k.ann.ts : 0)) { cmtyAdWas = news ? k.ann.ts : 0; renderAd(); }
-  key.title = `COMMUNITY: the COMMUNITY tab – the other stations with RADIMCOM: who is online, where, what their VFOs receive; their settings can be taken over to your VFO\n\n` +
+  key.title = `COMMUNITY: the COMMUNITY tab – the other stations with RADIMCOM: who is online, where, what their VFOs receive; their settings can be copied to your VFO\n\n` +
     (news ? `Announcement: ${k.ann.text}` : !k.active ? "No account yet: SETUP in the tab" : k.connect === false ? "Disconnected by you: CONNECT in SETUP" : k.status === "connected" ? "Connected" : `Not connected${k.error ? `: ${k.error}` : ""}`);
 }
 /** The additional display under the S-meter (renderAd in app.js): an announcement not seen yet, until OK or the tab is opened. */
@@ -123,6 +124,7 @@ async function cmtyPoll() {
     renderCmtyBar();
     renderCmtyRows();                                       // also without news: the ages
     if (news) { renderCmtyMap(); if (cmtySel) cmtyLoadOne(); }
+    else { const k = cmtyMine().map((x) => cmtyVst(x).cmty_src || "").join("|"); if (k !== cmtyDet._src) { cmtyDet._src = k; if (cmtyOne) renderCmtyDet(); } }
   } catch (e) {
     $("cmtyConn").textContent = e.message;
     $("cmtyConn").className = "cmty-conn err";
@@ -261,20 +263,10 @@ function renderCmtyDet() {
     const k = cmtyEl("div", "mqtt-kv");
     const g = v.sat || !v.freq_hz ? [["Satellite", v.sat], ["Antenna", v.ant ? cmtyAntText(v.ant) : ""], ["Decoder", cmtyDecs(v.decoders)]] : [["Antenna", v.ant ? cmtyAntText(v.ant) + (v.ant.rotor ? " · rotor" : "") : "—"], ["Decoder", cmtyDecs(v.decoders) || "—"],
       ["Gain", cmtyGain(v.gain) || "—"], ["Squelch", v.squelch_db == null ? "off" : `${v.squelch_db} dB`], ["Signal", v.s_dbfs == null ? "—" : `${v.s_dbfs} dBFS`]];
-    if (v.spy) g.push(["Listen", cmtySpyText(v)]);          // its owner lets the members listen to it (cmtyvfo.js)
     cmtyKv(k, v.via ? [["Listens to", v.via]] : g);
     if (v.via) f.lastChild.textContent = "";                // the VFO of another member: nothing of it is here
     c.append(t, f, k);
-    if (!me && (v.freq_hz || v.spy)) {
-      const l = cmtyEl("div", "cmty-grp");
-      if (v.freq_hz) {
-        const b = cmtyEl("button", "key small", "TAKE OVER…", "Set one of your VFOs as this one: choose the VFO and what to take");
-        b.addEventListener("click", () => cmtyTake(u, v));
-        l.append(b);
-      }
-      if (v.spy) l.append(cmtyListenKey(u, d, v));
-      c.append(l);
-    }
+    if (!me && v.freq_hz && !d.pi) { const r = cmtyCopyRow(u, d, v); c.append(r); if (r.dataset.src) c.classList.add("warn"); }
     return c;
   };
   box.replaceChildren(who, ...u.devs.flatMap((d) => {
@@ -287,7 +279,7 @@ function renderCmtyDet() {
   }));
 }
 
-// ---------- TAKE OVER: their VFO → mine, by the same request as tuning by hand (/api/set of the VFO) ----------
+// ---------- COPY TO: their VFO -> my VFO, by the same request as tuning by hand (/api/set of the VFO); FOLLOW keeps it so ----------
 const cmtyVst = (v) => (v === active ? st || v.st : v.st) || {};
 const cmtyFits = (v, hz) => { const r = cmtyVst(v).range; return !!r && hz >= r[0] && hz <= r[1]; };
 /** The best VFO: it can tune there, its antenna covers it, nothing runs on it. */
@@ -298,89 +290,124 @@ function cmtyBest(list, hz) {
   };
   return list.slice().sort((a, b) => score(b) - score(a))[0];
 }
-
-async function cmtyTake(u, v) {
-  const mine = vfos.filter((x) => x.base != null && x.st);
-  if (!mine.length) return;
-  await antLoad();                                          // the antennas of this station (a short request)
-  const dlg = cmtyEl("dialog", "cmty-dlg"), dec = v.decoders[0] || "", modeOk = CMTY_MODES.includes(v.mode);
-  let to = cmtyBest(mine, v.freq_hz);
-  dlg.append(cmtyEl("h3", "", `VFO ${v.vfo} of ${u.nick} → my VFO`));
-  const keys = cmtyEl("div", "cmty-grp");
-  for (const x of mine) {
-    const b = cmtyEl("button", "key small", x.name || "VFO", x.note || "");
-    b.addEventListener("click", () => { to = x; render(); });
-    b._v = x;
-    keys.append(b);
+const cmtyKey = (u, d, v) => `${u.uid}|${d.host}|${v.vfo}`;
+const cmtySig = (v) => `${v.freq_hz}|${v.mode || ""}|${v.bw_hz || ""}`;
+const cmtyCopyTo = new Map();                               // the VFO chosen in a card (the card is drawn again when the list changes)
+let cmtyFol = (() => { try { return JSON.parse(recall("cmtyFollow") || "{}") || {}; } catch { return {}; } })();   // key -> { to: my VFO, sig: last copied }
+const cmtyFolSave = () => store("cmtyFollow", JSON.stringify(cmtyFol));
+const cmtyMine = () => vfos.filter((x) => x.base != null && x.st);
+async function cmtyPost(x, body) {
+  const r = await fetch(`${x.base}/api/set`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+}
+/** Their VFO onto mine: frequency, mode, filter (and the decoder when asked). */
+async function cmtyApply(x, v, withDec) {
+  const a = {}, held = CMTY_HOLD.filter((k) => cmtyVst(x)[k] === true && !(withDec && k === v.decoders[0]));
+  if (!cmtyFits(x, v.freq_hz)) throw new Error(`VFO ${x.name} cannot tune to ${fmtMHz(v.freq_hz, 3)} MHz`);
+  for (const k of held) a[k] = false;
+  a.tune_hz = v.freq_hz;
+  if (CMTY_MODES.includes(v.mode)) { a.mode = v.mode; if (v.bw_hz) a.bandwidth = v.bw_hz; }
+  await cmtyPost(x, a);
+  const dec = withDec && v.decoders[0];
+  if (dec) {
+    await cmtyPost(x, dec === "ais" ? { ais_center: true } : dec === "ism" && [433920000, 868300000].includes(v.freq_hz) ? { ism: true, ism_hz: v.freq_hz } : { [dec]: true });
+    const s = await fetch(`${x.base}/api/state`).then((r) => r.json());
+    if (s[dec] !== true) throw new Error(`${CMTY_DEC[dec]} cannot run on VFO ${x.name}; the rest was set`);
   }
-  const opts = cmtyEl("div", "cmty-opts");
-  const opt = (name, on, value, can = true) => {
-    const l = cmtyEl("label", can ? "" : "off"), c = cmtyEl("input"), t = cmtyEl("span", "", value, value);
-    c.type = "checkbox";
-    c.checked = on && can;
-    c.disabled = !can;
-    c.addEventListener("change", () => render());
-    l.append(c, cmtyEl("b", "", name), t);
-    opts.append(l);
-    return c;
+}
+/** My VFOs that use this shared VFO as their source (SETTINGS › SDR SOURCES; the label is the one of the source there). */
+const cmtySrcOf = (u, v) => cmtyMine().filter((x) => (cmtyVst(x).cmty_src || "") === `${u.nick} · VFO ${v.vfo}`);
+/** The block of a card under its values: MY VFO [A][B]..., [TUNE f mode] [FOLLOW], [USE AS SDR SOURCE] or, while it is the source, SOURCE OF VFO x + STOP. */
+function cmtyCopyRow(u, d, v) {
+  const key = cmtyKey(u, d, v), mine = cmtyMine(), box = cmtyEl("div", "cmty-copy"), src = cmtySrcOf(u, v);
+  if (!mine.length) return box;
+  const fol = cmtyFol[key], want = cmtyCopyTo.get(key) || (fol && fol.to) || (src[0] && src[0].name);
+  let to = mine.find((x) => x.name === want) || cmtyBest(mine, v.freq_hz);
+  const seg = cmtyEl("div", "cmty-seg"), segs = new Map();
+  seg.append(cmtyEl("span", "cmty-cl", "MY VFO"));
+  for (const L of "ABCDEFGH") {
+    const x = mine.find((m) => m.name === L);
+    if (!x) { const g = cmtyEl("button", "key small", L, `VFO ${L}: no SDR assigned`); g.disabled = true; seg.append(g); continue; }
+    const b = cmtyEl("button", "key small", x.name, src.includes(x) ? `VFO ${x.name}: this shared VFO is its source` : `VFO ${x.name}: the one that TUNE and FOLLOW work on`);
+    b.addEventListener("click", () => {
+      to = x;
+      cmtyCopyTo.set(key, x.name);
+      if (cmtyFol[key]) { cmtyFol[key] = { to: x.name, sig: "" }; cmtyFolSave(); cmtyFollowStart(); }
+      paint();
+    });
+    segs.set(x, b);
+    seg.append(b);
+  }
+  const tune = cmtyEl("button", "key small", `TUNE ${fmtMHz(v.freq_hz, 4)}${v.mode ? ` ${v.mode}` : ""}`, "Copy the frequency, mode, filter (and decoder) of this VFO to the chosen VFO now");
+  const fk = cmtyEl("button", "key small cmty-fol");
+  const acts = cmtyEl("div", "cmty-act", null);
+  acts.append(tune, fk);
+  const paint = () => {
+    for (const [x, b] of segs) { b.classList.toggle("on", x === to); b.classList.toggle("cmty-srcseg", src.includes(x)); }
+    const on = !!cmtyFol[key];
+    fk.classList.toggle("on", on);
+    tune.disabled = on;
+    tune.title = on ? "FOLLOW is on: the chosen VFO is set by every change of this VFO by itself" : "Copy the frequency, mode, filter (and decoder) of this VFO to the chosen VFO now";
+    fk.textContent = on ? "● FOLLOWING" : "FOLLOW";
+    fk.title = on ? `VFO ${cmtyFol[key].to} follows every change of this VFO (frequency, mode, filter). Click: stop` : "The chosen VFO follows every change of this VFO (frequency, mode, filter); your own tuning stays until the next change here";
   };
-  const oF = opt("Frequency", true, `${fmtMHz(v.freq_hz, 6)} MHz`);
-  const oM = opt("Mode, filter", true, modeOk ? [v.mode, v.bw_hz ? fmtBw(v.bw_hz) : ""].filter(Boolean).join(", ") : "not shared", modeOk);
-  const oD = opt("Decoder", true, dec ? CMTY_DEC[dec] : "none", !!dec);
-  const oS = opt("Squelch", false, v.sat ? "not shared" : v.squelch_db == null ? "off" : `${v.squelch_db} dB (their signal level, not yours)`, !v.sat);
-  const oG = opt("Gain", false, v.gain ? `${v.gain.mode === "auto" ? "automatic (AGC+)" : cmtyGain(v.gain)} (another receiver: not recommended)` : "not shared", !!v.gain && (v.gain.mode === "auto" || v.gain.db != null));
-  const ants = cmtyEl("div", "mqtt-kv"), warn = cmtyEl("div", "cmty-warn"), foot = cmtyEl("div", "cmty-foot"), msg = cmtyEl("span", "note");
-  const go = cmtyEl("button", "key small accent", "TAKE OVER"), no = cmtyEl("button", "key small", "CANCEL");
-  no.addEventListener("click", () => dlg.close());
-  const held = () => { const s = cmtyVst(to); return CMTY_HOLD.filter((k) => s[k] === true && !(oD.checked && k === dec)); };
-  function render() {
-    const s = cmtyVst(to), a = antById(s.antenna), far = !cmtyFits(to, v.freq_hz), notes = [], cov = antCovers(a, v.freq_hz);
-    for (const b of keys.children) b.classList.toggle("active", b._v === to);
-    cmtyKv(ants, [["Their antenna", v.ant ? cmtyAntText(v.ant) : "not given"], [`My VFO ${to.name}`, a ? cmtyAntText(a) : "no antenna chosen", cov === false ? "err" : ""]]);
-    if (oF.checked && far) notes.push(`VFO ${to.name} cannot tune to ${fmtMHz(v.freq_hz, 3)} MHz`);
-    else if (cov === false) notes.push(`${fmtMHz(v.freq_hz, 3)} MHz is outside the range of my antenna`);
-    if (oF.checked && v.sat) notes.push(`${v.sat}: the frequency is without Doppler; the correction is in SATELLITES`);
-    if (oF.checked && held().length) notes.push(`${held().map((k) => CMTY_MUTE[k] || "DAB").join(", ")} running on VFO ${to.name} will be switched off`);
-    if (oD.checked && CMTY_MUTE[dec]) notes.push(`${CMTY_MUTE[dec]} needs the VFO for itself: its audio is muted`);
-    warn.replaceChildren(...notes.map((n) => cmtyEl("div", "", `⚠ ${n}`)));
-    go.disabled = (oF.checked && far) || ![oF, oM, oD, oS, oG].some((c) => c.checked);
-  }
-  go.addEventListener("click", async () => {
-    go.disabled = true;
-    const x = to, a = {}, post = async (body) => {
-      const r = await fetch(`${x.base}/api/set`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
-    };
-    if (oF.checked) { for (const k of held()) a[k] = false; a.tune_hz = v.freq_hz; }
-    if (oM.checked) { a.mode = v.mode; if (v.bw_hz) a.bandwidth = v.bw_hz; }
-    if (oS.checked) { a.squelch = v.squelch_db ?? -120; a.squelch_mode = oM.checked ? v.mode : cmtyVst(x).mode; }
-    if (oG.checked) Object.assign(a, v.gain.mode === "auto" ? { smart_agc: true } : { gain: v.gain.db, smart_agc: false });
-    const d = !oD.checked ? null : dec === "ais" ? { ais_center: true } : dec === "ism" && [433920000, 868300000].includes(v.freq_hz) ? { ism: true, ism_hz: v.freq_hz } : { [dec]: true };
-    msg.className = "note";
-    msg.textContent = "…";
+  tune.addEventListener("click", async () => {
+    tune.disabled = true;
     try {
-      if (Object.keys(a).length) await post(a);
-      if (d) {
-        await post(d);
-        const s = await fetch(`${x.base}/api/state`).then((r) => r.json());
-        if (s[dec] !== true) throw new Error(`${CMTY_DEC[dec]} cannot run on VFO ${x.name}; the rest was set`);
-      }
-      dlg.close();
-      cmtySay(`VFO ${x.name}: set as VFO ${v.vfo} of ${u.nick}`);
-    } catch (e) {
-      msg.className = "note err";
-      msg.textContent = msg.title = e.message;
-      go.disabled = false;
-    }
+      await cmtyApply(to, v, true);
+      if (cmtyFol[key]) { cmtyFol[key] = { to: to.name, sig: cmtySig(v) }; cmtyFolSave(); }
+      cmtySay(`VFO ${to.name}: set as VFO ${v.vfo} of ${u.nick}`);
+    } catch (e) { cmtySay(e.message); }
+    tune.disabled = false;
   });
-  foot.append(go, no, msg);
-  dlg.append(keys, opts, ants, warn, foot);
-  dlg.addEventListener("keydown", (e) => e.stopPropagation());     // SPACE and the arrows belong to the dialog, not to PTT and tuning
-  dlg.addEventListener("keyup", (e) => e.stopPropagation());
-  dlg.addEventListener("close", () => dlg.remove());
-  $("cmtyPane").append(dlg);
-  render();
-  dlg.showModal();
+  fk.addEventListener("click", () => {
+    if (cmtyFol[key]) delete cmtyFol[key]; else cmtyFol[key] = { to: to.name, sig: "" };
+    cmtyFolSave();
+    cmtyFollowStart();
+    paint();
+  });
+  box.append(seg, acts);
+  if (src.length) {
+    box.dataset.src = "1";
+    for (const x of src) {
+      const r = cmtyEl("div", "cmty-srcrow"), stop = cmtyEl("button", "key small", "✕ STOP", `VFO ${x.name}: stop listening and go back to its own source and settings`);
+      stop.addEventListener("click", () => cmtyReturn(x.name));
+      const bps = cmtyVst(x).net_bps, est = !bps && cmtyVst(x).sample_rate ? cmtyVst(x).sample_rate * 16 : 0;     // received bytes/s; else 8 bit I/Q
+      const rate = bps ? `${(bps * 8 / 1e6).toFixed(1)} Mb/s` : est ? `~${(est / 1e6).toFixed(1)} Mb/s` : "";
+      r.append(cmtyEl("span", "", `■ SOURCE OF VFO ${x.name}`), cmtyEl("span", "cmty-rate", rate, bps ? "Received from the SpyServer now" : "Estimated: sample rate × 8 bit I/Q (nothing measured yet)"), stop);
+      box.append(r);
+    }
+  } else if (v.spy) box.append(cmtyListenKey(u, d, v));
+  else box.append(cmtyEl("div", "cmty-use"));
+  paint();
+  return box;
+}
+/** Follow: one small request per followed member every 5 s; nothing runs while no VFO follows. */
+let cmtyFolT = null, cmtyFolBusy = false;
+function cmtyFollowStart() {
+  const on = Object.keys(cmtyFol).length > 0;
+  if (on && !cmtyFolT) { cmtyFolT = setInterval(cmtyFollowTick, CMTY_POLL_MS); cmtyFollowTick(); }
+  else if (on) cmtyFollowTick();
+  else if (cmtyFolT) { clearInterval(cmtyFolT); cmtyFolT = null; }
+}
+async function cmtyFollowTick() {
+  if (cmtyFolBusy) return;
+  cmtyFolBusy = true;
+  try {
+    const keys = Object.keys(cmtyFol), uids = [...new Set(keys.map((k) => k.split("|")[0]))];
+    for (const uid of uids) {
+      let u = null;
+      try { u = await mqttApi(`/api/community/user/${encodeURIComponent(uid)}`); } catch { /* gone or no answer: nothing is changed */ }
+      if (!u) continue;
+      for (const key of keys.filter((k) => k.split("|")[0] === uid)) {
+        const e = cmtyFol[key], [, host, vf] = key.split("|");
+        if (!e) continue;                                   // switched off meanwhile
+        const d = u.devs.find((x) => x.host === host), v = d && (d.vfos || []).find((x) => x.vfo === vf), x = cmtyMine().find((m) => m.name === e.to);
+        if (!d || !v || !x || !cmtyDevUp(d) || !v.on || !v.freq_hz || cmtySig(v) === e.sig) continue;     // offline, gone or unchanged: the state stays
+        try { await cmtyApply(x, v, false); e.sig = cmtySig(v); cmtyFolSave(); } catch { e.sig = cmtySig(v); cmtyFolSave(); }     // cannot tune there: not asked again until it changes
+      }
+    }
+  } finally { cmtyFolBusy = false; }
 }
 function cmtySay(text) {
   const n = cmtyEl("div", "cmty-say", text);
@@ -410,5 +437,6 @@ TAB_CLOSERS.cmty = setCmtyOn;
 renderCmtyKey();
 if (!MAP_ONLY) {
   cmtyKeyLoad();
+  cmtyFollowStart();
   if (bodyTab === "cmty") cmtyBodyTab("cmty");              // app.js restored the tab before this file was loaded
 }

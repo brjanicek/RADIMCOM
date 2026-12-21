@@ -422,7 +422,38 @@ class CommunityVfo:
                 d = out.setdefault(v["serial"], {"driver": "spyserver", "serial": v["serial"], "name": "VFO of a member of the community",
                                                  "owner": label(v["serial"]), "member": True, "init": v.get("init") or {}})
                 d["busy"] = v["name"]
+        for d in self._listed():
+            out.setdefault(d["serial"], d)
         return list(out.values())
+
+    def _listed(self):
+        """Every VFO of another member that lets the members listen (open port or relay) and runs now: a source without its settings
+        (init); the owner is asked when a VFO gets it (member_init)."""
+        com, res = self.com, []
+        if com.client is None or com.conn["status"] != "connected" or not com.cfg["receive"]:
+            return res
+        me = com.cfg["userid"]
+        for row in com.users.list((0, 0))[0]:
+            if row["uid"] == me:
+                continue
+            u = com.users.one(row["uid"]) or {}
+            for dv in u.get("devs", []):
+                if dv["pi"] or not dv["up"]:
+                    continue
+                for v in dv["vfos"] or []:
+                    spy = v.get("spy")
+                    if not (spy and (spy.get("open") or spy.get("relay")) and v.get("on")):
+                        continue
+                    src = f"{PREFIX}{row['uid']}/{dv['host']}/{v['vfo']}"
+                    name = " · ".join(x for x in (v["dev"]["model"], (v.get("ant") or {}).get("name")) if x) or "VFO of a member of the community"
+                    res.append({"driver": "spyserver", "serial": src, "name": name, "owner": label(src), "member": True})
+        return res
+
+    def member_init(self, serial):
+        m = SRC_RE.fullmatch(str(serial))
+        if not m:
+            raise RuntimeError("not a VFO of a member")
+        return self.listen(m[1], m[2], m[3])["init"]
 
 
 def register(app, com, same_host):
@@ -430,6 +461,7 @@ def register(app, com, same_host):
 
     import sources
     sources.member_devices = com.vfo.devices
+    sources.member_init = com.vfo.member_init
 
     def post(path, fn):
         def view():

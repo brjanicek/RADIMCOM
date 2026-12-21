@@ -42,6 +42,11 @@ def member_devices(vfos):
     return []
 
 
+def member_init(serial):
+    """The settings of a VFO of a member for a new source (replaced by community_vfo.register); RuntimeError = cannot be reached."""
+    raise RuntimeError("the community is not available")
+
+
 class Procs:
     """The VFO receiver processes of the launcher (app.py --vfo X), by VFO name."""
 
@@ -624,6 +629,12 @@ def build(rows, devs):
         except ValueError:
             errors.append(f"VFO {name}: ppm must be a whole number")
             continue
+        if dev.get("member") and not dev.get("init"):       # offered in the list only: the owner is asked now
+            try:
+                dev = dict(dev, init=member_init(dev["serial"]))
+            except RuntimeError as e:
+                errors.append(f"VFO {name}: {e}")
+                continue
         if dev.get("member") and community_vfo.rig_vfo() == name:
             errors.append(f"VFO {name}: the FT-897 follows it, it cannot listen to a receiver elsewhere (SETTINGS › TRANSCEIVER)")
             continue
