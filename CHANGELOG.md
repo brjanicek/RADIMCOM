@@ -4,6 +4,16 @@
 
 Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
 
+### Fixes
+
+- **Audio: the chunks join sample by sample.** The browser resampled each 64 ms chunk of the receiver's sound
+  (32 kHz) to the sound card (48 kHz) on its own, and played a staying surplus faster by `playbackRate`; the joins fell
+  between two samples of the card and could click (as the dongle's clock drifts to the card's, e.g. every ~1.35 s). The
+  page now resamples the sound itself, continuously over the joins, and starts every chunk on a whole sample of the card.
+  Measured on a live VFO in CW (sound recorded in the page, clicks above 2.5 kHz): 77 clicks in 25 s before, none after.
+  Cost: 0.08 % of one core per stream, no memory. (Clicks heard in a narrow CW filter can also be real signals, e.g. ISM
+  bursts at 433 MHz in the CUE of another VFO.)
+
 ## Ver. 1.5beta4
 
 Test beta (GitHub branch `1.5beta4`; continues 1.5beta3).

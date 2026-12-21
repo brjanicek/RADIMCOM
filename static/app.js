@@ -16134,6 +16134,32 @@ function setCue(v, on) {
 
 // (the CUE key of the AUDIO group is gone since 1.0beta2: CUE of each VFO is the key under its VFO window)
 
+/** The chunk of the server (its audio rate) resampled to the sound card's rate by linear interpolation, continuous
+ *  over the chunk boundaries (the last samples and the fractional position kept in me), so that the chunks, started on
+ *  whole frames, join sample by sample. step = input samples per output frame (audio rate / card rate × the faster play).
+ *  Before, the browser resampled each chunk by itself (32 kHz in a 48 kHz card, and playbackRate for the faster play):
+ *  the joins fell between two frames and clicked, at the drift of the dongle's clock to the card's (~every 1.35 s). */
+function audioResample(ctx, me, buf, step) {
+  const n = buf.length, chans = buf.numberOfChannels;
+  const p0 = me.rsPh || 0;                         // position of the first output frame in the input, -1 … 1 (-1 = last of the previous chunk)
+  const m = Math.max(1, Math.floor((n - 1 - p0) / step) + 1);
+  const out = ctx.createBuffer(chans, m, ctx.sampleRate);
+  const last = me.rsLast || [];
+  for (let c = 0; c < chans; c++) {
+    const x = buf.getChannelData(c), y = out.getChannelData(c);
+    const prev = last[c] != null ? last[c] : x[0];
+    for (let k = 0; k < m; k++) {
+      const p = p0 + k * step, i = Math.floor(p), f = p - i;
+      const a = i < 0 ? prev : x[i], b = i + 1 < n ? x[i + 1] : a;
+      y[k] = a + (b - a) * f;
+    }
+    last[c] = x[n - 1];
+  }
+  me.rsLast = last;
+  me.rsPh = p0 + m * step - n;
+  return out;
+}
+
 /** Reads the stream and schedules playback; returns true if the stream was stopped on purpose. */
 async function pumpStream(ctx, base, me, isMain) {
   const { gain, ctrl } = me;
@@ -16207,18 +16233,22 @@ async function pumpStream(ctx, base, me, isMain) {
       // the faster play of a staying surplus: 0.03 per second of surplus (40 ms → 0.12 %), at most 0.3 %
       const speed = 1 + Math.min(0.003, (me.exHold || 0) * 0.03);
       const XF = 0.008;
+      const R = ctx.sampleRate;
       let play = buf, start = me.playTime;
       if (skip && me.lastG && n - skip > XF * rate) {
         play = ctx.createBuffer(chans, n - skip, rate);
         for (let c = 0; c < chans; c++) play.getChannelData(c).set(buf.getChannelData(c).subarray(skip));
-        start = me.playTime - XF;                    // over the end of the scheduled sound, which fades out there
+        start = Math.round((me.playTime - XF) * R) / R;   // over the end of the scheduled sound, which fades out there
         me.lastG.gain.setValueAtTime(1, start);
         me.lastG.gain.linearRampToValueAtTime(0, me.playTime);
+        me.rsPh = 0; me.rsLast = null;               // a jump anyway (crossfaded): nothing to join smoothly
       } else skip = 0;
+      start = Math.round(start * R) / R;             // on a whole frame of the sound card (see audioResample)
+      if (Math.abs(start - me.playTime) > 0.5 / R) { me.rsPh = 0; me.rsLast = null; }   // after a dropout / a cut: a new start
+      play = audioResample(ctx, me, play, rate / R * speed);
       if (isMain && typeof audioLatPlay === "function") audioLatPlay(me, base, me.rx - bytes.length + skip * frame, even - skip * frame, now, ctx, start);   // audiolat.js
       const src = ctx.createBufferSource();
       src.buffer = play;
-      if (speed !== 1) src.playbackRate.value = speed;
       const g = ctx.createGain();                    // each chunk its own gain: the crossfade of a later cut needs it
       if (skip) { g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(1, start + XF); }
       src.connect(g);
@@ -16226,7 +16256,7 @@ async function pumpStream(ctx, base, me, isMain) {
       src.onended = () => g.disconnect();
       src.start(start);
       me.lastG = g;
-      me.playTime = start + play.duration / speed;
+      me.playTime = start + play.length / R;          // the next chunk starts on the frame right after this one
     }
   } catch (e) {
     if (e.name === "AbortError") return true;
