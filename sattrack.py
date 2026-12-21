@@ -34,7 +34,7 @@ GROUPS_PATH = data("sat_groups.json")     # {group: [norad]}: which group each s
 SETUP_PATH = data("sat_setup.json")
 TLE_MAX_AGE_S = 24 * 3600
 TLE_RETRY_S = 15 * 60          # after a failed download, the next try is not sooner than this
-TLE_TIMEOUT_S = 15
+TLE_TIMEOUT_S = 45             # CelesTrak often takes 12-20 s before the first byte (measured 2026-12-21)
 TLE_MAX_BYTES = 2_000_000
 TLE_OLD_DAYS = 7               # elements older than this are marked on the page
 
