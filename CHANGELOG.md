@@ -4,6 +4,24 @@
 
 Test beta (GitHub branch `1.5beta4`; continues 1.5beta3).
 
+### Changes
+
+- **COMPACT: the VFO of another member takes about 1/4 of the data.** The I/Q is cut to what the channel needs and follows each
+  tuning step, its samples get only as many bits as their signal needs, and the spectrum lines are coded without loss. Measured
+  per listener: SSB / CW 0.91 → 0.25 Mbit/s, NFM 1.51 → 0.37 Mbit/s, WFM (not over the relay) 19.5 → 3.9 Mbit/s; it saves the
+  upload of the owner and the monthly data of a VIP on the relay. A decoder that needs more of the channel (CW, RTTY, PACKET, SONDE,
+  ACARS…) gets its band by itself. It is used only for a member with a code; when one of the two RADIMCOMs is older, the plain
+  SpyServer protocol goes on as before. SETTINGS › VFO › *Sample bit depth* shows *compact*. Cost for the owner, % of one core
+  per listener: SSB 7.8 → 5.1, NFM 7.5 → 5.1, WFM 8.6 → 11.1; the listener about the same as before. Checked with two RADIMCOMs on
+  one PC; from a Raspberry Pi see below.
+- **FT8: the search for signals is about 90 times faster** (~30 ms instead of ~2.7 s of CPU per 15 s slot), with the same
+  candidates as before. On a slow PC or a small server more of the slot is left for the decoding itself.
+- **WebRC, first stage (for the community server):** RADIMCOM on a server, used in the browser by invited members without their
+  own dongle. Each user logs in with an access code and gets one VFO with a SpyServer as its source; transmitting, files and
+  settings of the server stay closed. Running on the community server for at most two listeners at a time. Measured on a small
+  server (t3.small), % of one core per listener: USB 27, FM 30, WFM 66, USB + FT8 49; 135–155 MB of memory, 1.1–1.6 Mbit/s.
+  Nothing changes in RADIMCOM at home, it does not run there.
+
 ### Raspberry Pi: COMMUNITY LISTEN, COMPACT, rtltcp-manager 1.5.7 (by Brano, [brjanicek](https://github.com/brjanicek), PR #35)
 
 - **COMMUNITY LISTEN from a Raspberry Pi:** members of the community can listen to the dongles of a Pi ticked "Community" in

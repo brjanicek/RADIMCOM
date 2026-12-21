@@ -93,6 +93,10 @@ Change log
 Ver. 1.5beta4
 (test beta, GitHub branch 1.5beta4; continues 1.5beta3)
 Changes
+- COMPACT: the VFO of another member takes about 1/4 of the data (SSB 0.91 -> 0.25 Mbit/s, NFM 1.51 -> 0.37 Mbit/s); used
+  by itself between two RADIMCOMs of this version, an older one gets the plain SpyServer protocol.
+- FT8: the search for signals is about 90 times faster (~30 ms instead of ~2.7 s of CPU per slot), same results.
+- WebRC, first stage: RADIMCOM on the community server, used in the browser by invited members (nothing changes at home).
 - COMMUNITY LISTEN from a Raspberry Pi: members may listen to the dongles of a Pi ticked "Community" in DONGLE PROFILE
   (RADIMCOM SpyServer only); ALLOW LISTEN / STOP LISTEN in the COMMUNITY row of the server (by Brano, brjanicek).
 - Radiosonde decoder on a Pi: frequency (or search), sonde types, tuner gain and channels in DONGLE PROFILE (by Brano).
