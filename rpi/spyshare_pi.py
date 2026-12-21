@@ -13,6 +13,7 @@ import ctypes
 import json
 import os
 import signal
+import socket
 import sys
 import threading
 import time
@@ -120,6 +121,55 @@ class Dongle:
                 raise RuntimeError(f"reading the dongle failed ({r})")        # the manager starts it again
 
 
+RELAY_BW = 160000               # as community_vfo.RELAY_BW: the I/Q over the relay of the community server at most so wide
+
+
+def community(share, port, key):
+    """A dongle the members may listen to: the manager (community_pi.py) asks here for their tickets, on the loopback, with the
+    key of this start. -> the port it listens on. A thread that sleeps until somebody asks."""
+    share.lan_first = True
+    account = {}
+    tunnels = []                # community_tunnel.Owner, made at the first session of the relay
+
+    def answer(j):
+        if j.get("key") != key:
+            return {"ok": False, "why": "off"}
+        if j.get("op") == "kick":
+            share.kick(uid=str(j.get("uid") or ""))
+            return {"ok": True}
+        relay = j.get("relay")
+        d = share.ticket(str(j["uid"]), str(j["nick"]), RELAY_BW if relay else 0)
+        if d.get("ok") and relay:
+            import community_tunnel
+            account.update(server=str(relay["server"]), token=str(relay["token"]))
+            community_tunnel._account = lambda: (account["server"], account["token"])    # not data\\community.json here
+            if not tunnels:
+                tunnels.append(community_tunnel.Owner())
+            tunnels[0].serve(str(relay["sid"]), port)
+        return d
+
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(4)
+
+    def run():
+        while True:
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                return
+            try:
+                c.settimeout(3)
+                with c, c.makefile("rwb") as f:
+                    out = answer(json.loads(f.readline(4096)))
+                    f.write(json.dumps(out).encode() + b"\n")
+            except Exception as e:  # noqa: BLE001 - one bad request ends nothing
+                print(f"community: {type(e).__name__}: {e}", flush=True)
+
+    threading.Thread(target=run, name="community", daemon=True).start()
+    return srv.getsockname()[1]
+
+
 def main(path):
     with open(path) as f:
         cfg = json.load(f)
@@ -139,6 +189,7 @@ def main(path):
     if share.sock is None:
         sys.exit(share.error_tip or share.error or "cannot listen")
     share.log_line(f"RADIMCOM SpyServer of {cfg['serial']} on port {cfg['port']}")
+    ctl = community(share, int(cfg["port"]), cfg["key"]) if cfg["spyshare"].get("community") else 0
     stop = threading.Event()
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *a: (stop.set(), dongle.lib.rtlsdr_cancel_async(dongle.dev)))
@@ -147,7 +198,7 @@ def main(path):
         while not stop.is_set():
             try:
                 with open(cfg["status"] + ".tmp", "w") as f:
-                    json.dump(share.info(), f)
+                    json.dump(dict(share.info(), ctl_port=ctl, member=share.member_state()) if ctl else share.info(), f)
                 os.replace(cfg["status"] + ".tmp", cfg["status"])
             except Exception as e:  # noqa: BLE001 - only the page misses it
                 print(f"status: {e}", flush=True)

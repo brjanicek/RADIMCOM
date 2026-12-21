@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Radiosonde decoder of one dongle on the Pi (rtltcp-manager 1.4.7+, server "sonde"): finds the sondes in 400-406 MHz
-by itself and decodes them with the programs of rs1729 (/opt/rtltcp-sonde, rpi/build_sonde_pi.sh).
+by itself (or listens on one fixed frequency) and decodes them with the programs of rs1729 (/opt/rtltcp-sonde, rpi/build_sonde_pi.sh).
 
 Run by the manager as  sonde_pi.py <config.json>: it starts its own rtl_tcp on 127.0.0.1 (retuning needs no restart),
 and writes JSON lines to stdout: {"frame": {...}} for every decoded frame, {"state": {...}} every STATE_S.
@@ -10,6 +10,10 @@ kept while it has a channel. A signal that is at least WIDE_ON_DB above the nois
 (at most max_channels, one unknown at a time): the decoders of all chosen types listen on it until one decodes a frame (sonde_ext.ExtChannel).
 A channel without a frame for TRY_S is dropped and its frequency left alone for MUTE_S (a spur must not hold the search).
 Without channels only a 2048 bin spectrum is computed (cheap); the channelizer FFT runs only while a channel exists.
+
+With "freq_hz" set there is no search: one channel stays on exactly that frequency all the time, so a sonde too weak to
+be found in the spectrum is still given to the decoders (cost: the decoders of the chosen types run all the time until
+one of them decodes; choose the type when it is known).
 
 For tests: {"file": <uint8 I/Q>, "file_center_hz": …} reads a recording instead of the dongle.
 
@@ -150,9 +154,9 @@ class Channel:
 class Scanner:
     def __init__(self, cfg, tune, out):
         self.cfg, self.tune, self.out = cfg, tune, out
-        fixed = int(cfg.get("freq_hz") or 0)
-        # a fixed frequency: the window sits 200 kHz below it (the DC spike of the dongle is left out of the search)
-        self.centers = (fixed - 200000,) if fixed else CENTERS
+        self.fixed = int(cfg.get("freq_hz") or 0)
+        # a fixed frequency: the window sits 200 kHz below it, away from the DC spike of the dongle
+        self.centers = (self.fixed - 200000,) if self.fixed else CENTERS
         self.max_ch = max(1, min(6, int(cfg.get("max_channels") or 2)))
         self.chz = Channelizer()
         self.chans = []
@@ -176,6 +180,8 @@ class Scanner:
             self.center = center
             self.chz.prev = np.zeros(NFFT // 2, np.complex64)
             self.tune(center)
+        if self.fixed and not self.chans:
+            self.chans.append(Channel(self.fixed, 0.0, self.chz, center, self.clock))
 
     def block(self, iq):
         now = self.clock = self.clock + len(iq) / FS
@@ -210,6 +216,10 @@ class Scanner:
         freqs = self.center + (np.arange(SEG) - SEG / 2 + 0.5) * FS / SEG
         self.found = find_signals(self.acc, freqs)
         self.acc, self.t = None, 0.0
+        if self.fixed:                                  # the channel stays; only its level is read off the spectrum
+            for c in self.chans:
+                c.level = max((l for hz, l in self.found if abs(hz - c.hz) <= MATCH_HZ), default=0.0)
+            return
         self.muted = {k: t for k, t in self.muted.items() if t > now}
         for hz, lvl in sorted(self.found, key=lambda x: -x[1]):
             if abs(hz - self.center) < 5000 or any(abs(hz / 1000 - k) < MATCH_HZ / 1000 for k in self.muted):

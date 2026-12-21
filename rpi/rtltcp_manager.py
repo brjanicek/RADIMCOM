@@ -121,6 +121,7 @@ SERVERS_FILE = os.path.join(CONF_DIR, "servers.conf")        # serial = rtl_tcp 
 SPY_DIR = os.path.join(CONF_DIR, "spyserver")                # generated spyserver configs, one per dongle
 SPY_TEMPLATE = os.path.join(CONF_DIR, "spyserver.template")  # the rest of spyserver.config (gain, fft ...)
 OWN_FILES = ("spyshare_pi.py", "spyshare.py", "spyserver.py")  # RADIMCOM's own SpyServer (1.4.5)
+OWN_EXTRA = ("community_tunnel.py", "compact.py")   # may come with them: the relay of the community server (1.5.5), COMPACT (1.5.7)
 OWN_DIR = os.path.dirname(os.path.abspath(__file__))
 OWN_RUN = "/dev/shm/rtltcp-spy"    # its config and state per dongle, in RAM
 OWN_FILE_MAX = 256 * 1024
@@ -253,7 +254,7 @@ DEFAULTS = {"BIND": "0.0.0.0", "FIRST_PORT": "1234", "HTTP_PORT": "1233", "BUFFE
             "SPY_CLIENTS": "4", "SYSUPDATE": "0", "SYS_HELPER": "/usr/local/sbin/rtltcp-sys",
             "ADSB_BIN": "/usr/bin/dump1090-mutability", "RTL433": "/usr/bin/rtl_433",
             "AIS_BIN": "/usr/bin/rtl_ais"}
-VERSION = "1.5.4"        # numbering: the branch of RADIMCOM + a patch counter (1.4.N); the older 1.x / 2.x managers count as older
+VERSION = "1.5.7"        # numbering: the branch of RADIMCOM + a patch counter (1.4.N); the older 1.x / 2.x managers count as older
 ANNOUNCE_PORT = 1232         # UDP: RADIMCOM listens here for the announcements of the servers in the LAN
 ANNOUNCE_S = 10              # one small broadcast datagram this often (no reply is expected)
 HISTORY = 200                # samples of data rate and WiFi signal (every SCAN_S, 3 s -> 10 min)
@@ -424,6 +425,7 @@ def clean_spy(s):
         raise ValueError("spy gain must be true or false")
     center = _num(s.get("center_hz"), 0, 6e9, "SPY Server centre")
     return {"engine": engine, "gain": bool(s.get("gain")), "center_hz": center or None,
+            "community": engine == "radimcom" and bool(s.get("community")),     # 1.5.5: members of the community may listen
             "port": int(port), "max_clients": int(n) if n else None,
             "max_bw": int(_num(s.get("max_bw"), 0, 3.2e6, "SPY Server bandwidth", True) or 0),
             "control": s.get("control") is not False, "list": bool(s.get("list")), "fmin_hz": fmin, "fmax_hz": fmax,
@@ -1251,6 +1253,7 @@ class Manager:
         self.stopped = {k for k, v in read_kv(STOPPED_FILE).items() if v == "stopped"}
         self.profiles = load_profiles()     # serial -> profile (1.8+)
         self.spy_ports = {}                 # serial -> port its running spyserver listens on
+        self.own_keys = {}                  # serial -> the key of its running own SpyServer (community, 1.5.5)
         self.sys_job = {"state": "idle", "kind": None, "log": collections.deque(maxlen=5), "started": None, "ended": None,
                         "unpacked": 0, "setup": 0, "total": None}
         self.paused = set()                 # dongles stopped for an upgrade (2.1): in memory only, a restart serves them
@@ -1695,12 +1698,13 @@ class Manager:
         """POST /spyfiles: stores the files of RADIMCOM's own SpyServer next to this program."""
         if self.cfg["UPDATE"] != "1":
             return 403, {"error": "updates are off (UPDATE=0 in /etc/rtltcp/rtltcp.conf)"}
-        if not isinstance(files, dict) or set(files) != set(OWN_FILES) \
+        if not isinstance(files, dict) or not set(OWN_FILES) <= set(files) <= set(OWN_FILES + OWN_EXTRA) \
                 or not all(isinstance(c, str) and len(c) <= OWN_FILE_MAX for c in files.values()):
             return 400, {"error": "files must be " + ", ".join(OWN_FILES)}
         changed = []
         try:
-            for name in OWN_FILES:
+            # compact.py and community_tunnel.py first, so that nothing that starts meanwhile imports a half-updated set
+            for name in sorted(files, key=lambda n: n not in OWN_EXTRA):
                 compile(files[name], name, "exec")
                 path = os.path.join(OWN_DIR, name)
                 old = None
@@ -1718,7 +1722,16 @@ class Manager:
             return 500, {"error": f"cannot save the SpyServer files: {e}"}
         if changed:
             log("SpyServer files updated: " + ", ".join(changed))
+            self.spy_reload()
         return 200, {"ok": True, "changed": changed, "own": self.own_ready()}
+
+    def spy_reload(self):
+        """After ALL files are stored: the running own SpyServers hold the old modules (e.g. no COMPACT), restart them;
+        tick() starts them again at once with the new files."""
+        for s in list(self.procs):
+            if self.server_of(s) == "spyserver" and self.spy_engine(s) == "radimcom":
+                self.stop(s, "SpyServer files updated")
+                self.started.pop(s, None)
 
     def own_config(self, serial, port):
         """The config file of spyshare_pi.py for one dongle (only checked values of the profile)."""
@@ -1737,11 +1750,32 @@ class Manager:
                             "antenna": spy.get("antenna") or ant.get("name") or str(ant.get("type") or "").replace("_", " "),
                             "description": spy.get("description") or ""},
                "station": {}}
+        if spy.get("community"):                        # 1.5.5: never in the public directory, strangers are turned away
+            cfg["spyshare"].update(community=True, list=False)
+            cfg["key"] = self.own_keys[serial] = os.urandom(16).hex()
         os.makedirs(OWN_RUN, exist_ok=True)
         path = os.path.join(OWN_RUN, f"{serial}.json")
         with open(path, "w") as f:
             json.dump(cfg, f)
         return path
+
+    def community_dongles(self):
+        """1.5.5: the dongles the members may listen to: [(serial, port, running, state of its SpyServer, key)]."""
+        with self.lock:
+            state = [dict(d) for d in self.state]
+        out = []
+        for d in state:
+            s = d.get("serial")
+            spy = (self.profiles.get(s) or {}).get("spy") or {}
+            if not s or d.get("server") != "spyserver" or not spy.get("community") or self.spy_engine(s) != "radimcom":
+                continue
+            try:
+                with open(os.path.join(OWN_RUN, f"{s}.status.json")) as f:
+                    st = json.load(f)
+            except (OSError, ValueError):
+                st = {}
+            out.append((s, d.get("port"), bool(d.get("running")), st, self.own_keys.get(s, "")))
+        return out
 
     def own_stats(self, serial, running):
         """State and client table of the own SpyServer of a dongle for status.json."""

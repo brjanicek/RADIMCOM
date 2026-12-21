@@ -25,7 +25,7 @@ import numpy as np
 
 try:
     import compact
-except ImportError:          # the Raspberry Pi gets only spyshare_pi.py, spyshare.py and spyserver.py: no COMPACT there
+except ImportError:          # a Raspberry Pi with a manager older than 1.5.7 has no compact.py: no COMPACT there
     compact = None
 
 DEFAULT_PORT = 5555

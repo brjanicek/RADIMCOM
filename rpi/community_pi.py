@@ -29,8 +29,15 @@ Topics (QoS 0 data, QoS 1 state), all below this device, <D> = radimcom/v1/commu
         status         the state is published again
     Nothing else is run: no reboot, no power off, no update, no shell. Retained commands are ignored; at most 6 a 10 s.
 CW, RTTY, POCSAG, SSTV, WEFAX, DAB, DSD and satellites are never sent (this server has no such decoder and none can be
-enabled here)."""
+enabled here).
 
+1.5.5 LISTEN (as community_vfo.py of RADIMCOM): a dongle served by RADIMCOM's own SpyServer with "community" ticked may be
+listened to by members. Its station-state row is named by a letter (A, B …: a member asks for <D>/vfo/<letter>/req/<who>, the
+answer goes to .../ans/<who>); the ticket comes from spyshare_pi.py. It needs "api_server" and "api_token" of the account
+(sent by RADIMCOM, ALLOW LISTEN): the community server checks the port and, for a VIP member, joins both over its relay.
+Nothing of this runs without a token and a shared dongle."""
+
+import calendar
 import collections
 import copy
 import json
@@ -39,6 +46,7 @@ import re
 import socket
 import threading
 import time
+import urllib.request
 import uuid
 
 COMMUNITY_FILE = "/etc/rtltcp/community.json"
@@ -65,6 +73,21 @@ FORGET_S = 600                          # an object not heard this long is new a
 # (an aircraft below the 60 s a receiver keeps a silent one)
 REFRESH_S = {"adsb": 50, "sonde": 60, "ism": 600}
 STATION_FIELDS = ("dist_km", "dist", "az", "el", "bearing", "distance", "azimuth", "elevation")   # tell the place of the station
+
+
+UID_RE = re.compile(r"[A-Za-z0-9_]{2,16}-\d{4}")
+PORTS_S, PORTS_BAD_S = 1800, 300        # the port check of the community server: all right / not reachable
+MAX_AGE_S, PER_MIN, ALL_PER_MIN = 300, 6, 60     # LISTEN requests, as community_vfo.py
+
+
+def lan_ip():
+    """The address of this Pi on its own network ("" = none); nothing is sent."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))
+            return s.getsockname()[0]
+    except OSError:
+        return ""
 
 
 def _len(n):
@@ -130,6 +153,8 @@ class Community:
         self.adsb_at = {}                       # when each ADS-B dongle was last summed up
         self.cmd_times = collections.deque(maxlen=6)
         self.pid = 0
+        self.ports, self.ports_at, self.ip, self.relay, self.ports_err = {}, None, "", False, ""      # LISTEN: the port check
+        self.checking, self.seen, self.listen_sig = False, [], ""
 
     # ---- settings ----
     @staticmethod
@@ -157,10 +182,16 @@ class Community:
                 "userid": str(d.get("userid") or "")[:40], "grid6": str(d.get("grid6") or "").upper()[:6], "loc": loc,
                 "prec": d.get("prec") if d.get("prec") in PRECS else "grid6",
                 "decoders": [x for x in (d.get("decoders") or []) if x in DECODERS] if isinstance(d.get("decoders"), list) else [],
-                "ctl_enabled": bool(d.get("ctl_enabled", False))}
+                "ctl_enabled": bool(d.get("ctl_enabled", False)),
+                "api_server": str(d.get("api_server") or "").strip().rstrip("/")[:200], "api_token": str(d.get("api_token") or "")[:200],
+                "blocked": [x for x in (d.get("blocked") or [])[-500:] if isinstance(x, str) and UID_RE.fullmatch(x)]
+                if isinstance(d.get("blocked"), list) else [],
+                "letters": {str(k)[:64]: v for k, v in d["letters"].items() if isinstance(v, str) and re.fullmatch("[A-Z]", v)}
+                if isinstance(d.get("letters"), dict) else {}}
 
     def public(self):
-        c = dict(self.cfg, password="", has_password=bool(self.cfg["password"]), host=self.host(), available=True,
+        c = dict(self.cfg, password="", has_password=bool(self.cfg["password"]), api_token="",
+                 has_token=bool(self.cfg["api_token"]), listen_error=self.ports_err, host=self.host(), available=True,
                  loc_sent=self.loc(), topics=self.topics(), rates=dict(self.rates))
         return dict(c, **{"state": dict(self.state, queued=len(self.q))})
 
@@ -213,6 +244,24 @@ class Community:
                 if not isinstance(dec, list) or not all(x in DECODERS for x in dec):
                     raise ValueError("decoders: only " + ", ".join(DECODERS) + " can be shared")
                 new["decoders"] = list(dict.fromkeys(dec))
+            # LISTEN: the token goes only where it was sent for: another server or account drops it
+            if any(new[k] != self.cfg[k] for k in ("server", "userid")):
+                new["api_token"] = ""
+            if "api_server" in j:
+                a = str(j["api_server"] or "").strip().rstrip("/")[:200]
+                if a and not re.match(r"https://|http://(127\.0\.0\.1|localhost)[:/]", a + "/"):
+                    raise ValueError("the address of the community server must start with https://")
+                if a != new["api_server"]:
+                    new["api_token"] = ""
+                new["api_server"] = a
+            if j.get("api_token"):
+                new["api_token"] = str(j["api_token"])[:200]
+            if j.get("clear_api_token"):
+                new["api_token"] = ""
+            if "blocked" in j:
+                if not isinstance(j["blocked"], list):
+                    raise ValueError("blocked must be a list")
+                new["blocked"] = [x for x in j["blocked"][-500:] if isinstance(x, str) and UID_RE.fullmatch(x)]
         except (ValueError, TypeError, KeyError) as e:
             return 400, {"error": str(e) or "bad settings"}
         if re.search(r"[#+\x00/]", new["userid"]):
@@ -222,20 +271,25 @@ class Community:
         if new["on"] and new["prec"] != "hidden" and not (new["grid6"] or new["loc"]):
             return 400, {"error": "a locator (grid6) or lat / lon is needed, or the precision hidden"}
         try:
-            tmp = COMMUNITY_FILE + ".tmp"
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as f:
-                json.dump(new, f, indent=1)
-            os.replace(tmp, COMMUNITY_FILE)
+            self._save(new)
         except OSError as e:
             return 500, {"error": f"cannot save {COMMUNITY_FILE}: {e}"}
         self.cfg = self.load()
+        self.ports, self.ports_at, self.ports_err, self.relay = {}, None, "", False
         self.sent.clear()                       # other settings can mean another server: send whole again
         self.gen += 1
         self.dirty = True
         self.wake.set()
         self.log("community settings changed: " + ("on" if self.cfg["on"] else "off"))
         return 200, {"ok": True, "community": self.public()}
+
+    @staticmethod
+    def _save(cfg):
+        tmp = COMMUNITY_FILE + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(cfg, f, indent=1)
+        os.replace(tmp, COMMUNITY_FILE)
 
     def log(self, msg):
         try:
@@ -408,7 +462,157 @@ class Community:
             if ant.get("type"):
                 row["ant"] = {"type": ant["type"]}
             out.append({k: v for k, v in row.items() if v is not None})
+        shared = self.shared()
+        for row in out:
+            d = shared.get(row["vfo"][len(host) + 1:])
+            if d:
+                row.update(d)
         return out
+
+    # ---- LISTEN (1.5.5) ----
+    def _dongles(self):
+        """[(serial, port, running, state of the SpyServer, key)] of the dongles the members may listen to."""
+        f = getattr(self.mgr, "community_dongles", None)
+        return f() if f and self.cfg["api_token"] and self.cfg["api_server"] else []
+
+    def letter(self, serial):
+        """The name of a shared dongle for the members: a letter it keeps (kept in the settings)."""
+        have = self.cfg["letters"]
+        if serial not in have:
+            free = [c for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if c not in have.values()]
+            have[serial] = free[0] if free else "Z"
+            try:
+                self._save(self.cfg)
+            except OSError as e:
+                self.log(f"community: cannot save {COMMUNITY_FILE}: {e}")
+        return have[serial]
+
+    def shared(self):
+        """serial -> what its row gets while the members may listen to it (the "spy" of community_users.clean_vfo)."""
+        out, ports = {}, []
+        for serial, port, running, st, _key in self._dongles():
+            m = st.get("member")
+            if not running or not m or not port:
+                continue
+            ports.append(m["port"])
+            reach = self.ports.get(m["port"]) is True
+            out[serial] = {"name": self.letter(serial), "freq_hz": round(st.get("center_hz") or 0),
+                           "spy": {"max": m["max"], "n": m["n"], "range_hz": m["range_hz"], "ctl": m["ctl"], "open": reach,
+                                   "relay": self.relay and not reach}}
+        if ports:
+            self._check_due(ports)
+        return out
+
+    def _check_due(self, ports):
+        bad = self.ports_err or not all(self.ports.get(p) for p in ports)
+        due = self.ports_at is None or (any(p not in self.ports for p in ports) and not self.ports_err) \
+            or time.monotonic() - self.ports_at > (PORTS_BAD_S if bad else PORTS_S)
+        if due and not self.checking:
+            self.checking = True
+
+            def run():
+                try:
+                    self._check(ports)
+                finally:
+                    self.checking = False
+                    self.dirty = True
+            threading.Thread(target=run, name="community-ports", daemon=True).start()
+
+    def api(self, path, body):
+        """POST <api_server>/api/v1/<path> with the token of the account."""
+        c = self.cfg
+        req = urllib.request.Request(f"{c['api_server']}/api/v1/{path}", data=json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "User-Agent": "RADIMCOM",
+                                              "Authorization": "Bearer " + c["api_token"]})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read(200000))
+
+    def _check(self, ports):
+        """Which of the ports the internet reaches, our public address, whether the server has a relay."""
+        try:
+            d = self.api("me/portcheck", {"ports": sorted(set(ports))[:8]})
+            self.relay = d.get("relay") is True
+            self.ip = str(d["ip"])
+            self.ports = {**self.ports, **{int(k): v is True for k, v in d["ports"].items()}}
+            self.ports_err = ""
+        except Exception as e:  # noqa: BLE001 - shown on the page, tried again
+            self.ports_err = str(e)[:200]
+            self.log(f"community: port check: {self.ports_err}")
+        self.ports_at = time.monotonic()
+
+    def _take(self, who, m):
+        try:
+            ts = calendar.timegm(time.strptime(str(m.get("ts"))[:19], "%Y-%m-%dT%H:%M:%S"))
+        except ValueError:
+            return False
+        now = time.monotonic()
+        if time.time() - ts > MAX_AGE_S:
+            return False
+        self.seen = [x for x in self.seen if now - x[0] < 60]
+        if len(self.seen) >= ALL_PER_MIN or sum(x[1] == who for x in self.seen) >= PER_MIN:
+            return False
+        self.seen.append((now, who))
+        return True
+
+    def request(self, topic, payload):
+        """<D>/vfo/<letter>/req/<who>: answered in a thread of its own (it asks the community server)."""
+        p = topic[len(self.device()) + 1:].split("/")
+        if len(payload) > 2000 or len(p) != 4 or p[0] != "vfo" or p[2] != "req":
+            return None
+        letter, who = p[1], p[3]
+        try:
+            m = json.loads(payload.decode("utf-8", "replace"))
+        except (ValueError, RecursionError):
+            return None
+        if not isinstance(m, dict) or not isinstance(m.get("id"), str) or len(m["id"]) > 40 \
+                or who == self.cfg["userid"] or not UID_RE.fullmatch(who) or not self._take(who, m):
+            return None
+        t = threading.Thread(target=self.answer, args=(letter, who, m["id"]), name="community-listen", daemon=True)
+        t.start()
+        return t
+
+    def _ctl(self, st, key, msg):
+        with socket.create_connection(("127.0.0.1", st["ctl_port"]), timeout=4) as s, s.makefile("rwb") as f:
+            f.write(json.dumps(dict(msg, key=key)).encode() + b"\n")
+            f.flush()
+            return json.loads(f.readline(4096))
+
+    def answer(self, letter, who, rid):
+        try:
+            d = self._answer(letter, who)
+        except Exception as e:  # noqa: BLE001 - one bad request must not be silent, nor end anything
+            self.log(f"community: the request of {who} failed ({type(e).__name__}: {e})")
+            d = {"ok": False, "why": "off"}
+        self.put(f"{self.device()}/vfo/{letter}/ans/{who}", {"v": 1, "id": rid, **d}, qos=1)
+        self.log(f"community: {who} asks to listen to {letter}: " + ("yes" if d["ok"] else d["why"]))
+
+    def _answer(self, letter, who):
+        if who in self.cfg["blocked"]:
+            return {"ok": False, "why": "blocked"}
+        x = next((x for x in self._dongles() if self.letter(x[0]) == letter and x[2] and x[3].get("member")), None)
+        if x is None:
+            return {"ok": False, "why": "off"}
+        _serial, _port, _running, st, key = x
+        port = st["member"]["port"]
+        if self.ports_at is None or port not in self.ports or time.monotonic() - self.ports_at > PORTS_BAD_S:
+            self._check([port])                             # the public address may have changed
+        msg = {"op": "ticket", "uid": who, "nick": who.rsplit("-", 1)[0]}
+        sid = ""
+        if self.relay and self.ports.get(port) is not True:
+            try:
+                sid = str(self.api("me/relay", {"vfo": f"Pi-{self.host()[:61]}/{letter}", "listener": who})["id"])
+            except (OSError, ValueError, KeyError) as e:
+                self.log(f"community: no relay for {who} ({e})")
+                return {"ok": False, "why": {403: "vip", 429: "quota"}.get(getattr(e, "code", 0), "relay")}
+            msg["relay"] = {"sid": sid, "server": self.cfg["api_server"], "token": self.cfg["api_token"]}
+        elif not self.ip:
+            return {"ok": False, "why": "off"}
+        d = self._ctl(st, key, msg)
+        if not d.get("ok"):
+            return {"ok": False, "why": d.get("why") or "off"}
+        if sid:
+            return {"ok": True, "relay": sid, "ticket": d["ticket"]}
+        return {"ok": True, "host": self.ip, "lan": lan_ip(), "port": d["port"], "ticket": d["ticket"]}
 
     def snapshot(self):
         c = self.cfg
@@ -605,6 +809,8 @@ class Community:
                 verb = topic[len(pre):]
                 if topic == f"{TOP}/sys/config":
                     self.server_config(body[pos:])
+                elif topic.startswith(f"{self.device()}/vfo/") and not first & 1:
+                    self.request(topic, body[pos:])
                 elif self.cfg["ctl_enabled"] and topic.startswith(pre) and not first & 1 and re.fullmatch(r"[a-z]{1,10}", verb) and verb != "ack":
                     try:
                         self.command(verb, body[pos:])       # retained messages (first & 1) are never commands
@@ -632,16 +838,22 @@ class Community:
                 dev = self.device()
                 self._publish(sock, f"{dev}/status", "online", 1, True)
                 self.rates = {k: v[0] for k, v in RATES.items()}     # the retained message of the server comes again
-                wanted = [f"{TOP}/sys/config"] + ([f"{dev}/cmd/#"] if c["ctl_enabled"] else [])
+                wanted = [f"{TOP}/sys/config"] + ([f"{dev}/cmd/#"] if c["ctl_enabled"] else []) \
+                    + ([f"{dev}/vfo/+/req/+"] if c["api_token"] and c["api_server"] else [])
                 sub = b"".join(_str(t) + b"\x00" for t in wanted)
                 sock.sendall(b"\x82" + _len(2 + len(sub)) + b"\x00\x01" + sub)
                 self.state.update(status="connected", error="", since=time.time())
                 self.active = bool(c["decoders"])
                 self.log(f"community connected to {c['server']}:{c['port']} as {u}")
                 self.dirty = True
-                rx, last_ping, last_hb, last_adsb = b"", time.monotonic(), 0.0, 0.0
+                rx, last_ping, last_hb, last_adsb, last_listen = b"", time.monotonic(), 0.0, 0.0, 0.0
                 while gen == self.gen:
                     now = time.monotonic()
+                    if c["api_token"] and now - last_listen >= 5:      # a listener came or went, the port check ended
+                        last_listen = now
+                        sig = json.dumps(self.shared(), sort_keys=True)
+                        if sig != self.listen_sig:
+                            self.listen_sig, self.dirty = sig, True
                     if self.dirty or now - last_hb >= self.rates["state_s"]:
                         self.dirty = False
                         last_hb = now

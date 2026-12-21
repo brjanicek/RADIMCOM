@@ -3919,7 +3919,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <b title="One choice for the dongle: served to the VFOs (rtl_tcp, SPY Server) or a decoder running on the server itself (rtltcp-manager 1.4.1 or newer), which takes the whole dongle and sends only its results (a few kB/s)">SERVER / DECODER</b>
       <div class="rtlpf-grid">
         <label>Mode</label>
-        <span class="rtlpf-mode"><select name="mode"><option value="rtl_tcp">rtl_tcp</option><option value="spyserver">SPY SERVER</option><option value="adsb">ADS-B 1090 MHz (dump1090)</option><option value="rtl433">ISM 433 / 868 MHz (rtl_433)</option><option value="sonde">RADIOSONDE decoder</option><option value="ais">AIS decoder</option></select>
+        <span class="rtlpf-mode"><select name="mode"><option value="rtl_tcp">rtl_tcp</option><option value="spyserver">SPY SERVER · Airspy</option><option value="spyserver_own">SPY SERVER · RADIMCOM</option><option value="adsb">ADS-B 1090 MHz (dump1090)</option><option value="rtl433">ISM 433 / 868 MHz (rtl_433)</option><option value="sonde">RADIOSONDE decoder</option><option value="ais">AIS decoder</option></select>
           <button class="key small" type="button" id="rtlProfDecInstall" hidden>INSTALL</button></span>
         <label>PPM</label><input type="number" name="ppm" min="-1000" max="1000" step="1">
         <label data-mode="rtl_tcp spyserver" title="Sample rate of the dongle for a VFO that gets it (empty = the VFO's default)">Sample rate</label>
@@ -3927,8 +3927,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <p class="rtlpf-warn" id="rtlProfRateWarn" data-mode="rtl_tcp spyserver" hidden></p>
         <label data-mode="rtl_tcp spyserver">Upconverter</label>
         <span data-mode="rtl_tcp spyserver"><input type="checkbox" name="up" title="An upconverter in front of the dongle (HF)"> LO <input type="text" name="lo" inputmode="decimal"> MHz</span>
-        <label data-mode="spyserver" title="Which SPY Server runs on the Pi">Server</label>
-        <select name="spy_engine" data-mode="spyserver"><option value="airspy">Airspy SPY Server</option><option value="radimcom">RADIMCOM SpyServer</option></select>
+        <select name="spy_engine" hidden><option value="airspy">Airspy SPY Server</option><option value="radimcom">RADIMCOM SpyServer</option></select>
         <p class="rtlpf-warn" id="rtlProfSpyCost" data-mode="spyserver" hidden></p>
         <label data-mode="spyserver" data-own title="Centre of the dongle when the SPY Server starts, in MHz (without Control the clients tune only around it)">Center MHz</label>
         <input type="text" name="spy_center" data-mode="spyserver" data-own inputmode="decimal" placeholder="100">
@@ -3943,6 +3942,9 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <label class="switch" title="On: a client may move the centre frequency and set the gain (also RADIMCOM's VFO). Off: the clients tune only inside the band the server holds"><input type="checkbox" name="spy_control"><span></span> Control</label>
           <label class="switch" title="List this server in the public Airspy directory (the map and list in SDR#, airspy.com/directory)"><input type="checkbox" name="spy_list"><span></span> Directory</label>
           <label class="switch" data-own title="On: the controlling client may set the gain of the dongle (needs Control). Off: the tuner's AGC stays"><input type="checkbox" name="spy_gain"><span></span> Gain</label></span>
+        <label data-mode="spyserver" data-own>Members</label>
+        <span data-mode="spyserver" data-own class="rtlpf-sw">
+          <label class="switch" title="LISTEN: members of the community may listen to this dongle (first press ALLOW LISTEN in the COMMUNITY row of this server). From outside your LAN only they get in, the Directory is off; your own client on the LAN comes first"><input type="checkbox" name="spy_cmty"><span></span> Community</label></span>
         <label data-mode="spyserver" title="Frequency range offered to the clients, in MHz (empty = the limit of the dongle)">MHz</label>
         <span data-mode="spyserver"><input type="text" name="spy_fmin" inputmode="decimal"> – <input type="text" name="spy_fmax" inputmode="decimal"></span>
         <label data-mode="spyserver" title="Antenna shown in the directory (empty = the antenna above)">Antenna</label>
@@ -3961,6 +3963,14 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <select name="ism_snr" data-mode="rtl433"><option value="0">off</option><option value="6">6 dB</option><option value="9">9 dB</option><option value="12">12 dB</option></select>
         <label data-mode="rtl433" title="rtl_433's pulse analyzer (-A): packages no decoder read are listed as RAW rows (a pulse view link, modulation guess). Costs a little more CPU">RAW packages</label>
         <label data-mode="rtl433" class="rtlpf-chk"><input type="checkbox" name="ism_raw"> show packages no decoder read</label>
+        <label data-mode="sonde" title="Empty: the decoder searches 400–406 MHz by itself. A frequency: no search, it listens exactly there all the time">Frequency MHz</label>
+        <input type="text" name="sonde_mhz" data-mode="sonde" inputmode="decimal" placeholder="search 400–406">
+        <label data-mode="sonde" title="The types the decoder listens for; none ticked = all. Each ticked type costs about 1/9 of the CPU of all of them">Sonde types</label>
+        <span data-mode="sonde" class="rtlpf-types" id="rtlProfSondeTypes"></span>
+        <label data-mode="sonde" title="Tuner gain of the dongle for the decoder (dB); AGC = the tuner's automatic gain">Tuner gain</label>
+        <select name="sonde_gain" data-mode="sonde"></select>
+        <label data-mode="sonde" title="Sondes decoded at once while searching (each takes CPU); a fixed frequency is one channel">Max channels</label>
+        <select name="sonde_max" data-mode="sonde"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
         <label title="Applied once after each boot of the server (not when only its service restarts), with the server / decoder chosen above. START / STOP change the running state at once; it lasts until the next boot.">After boot</label>
         <select name="boot"><option value="on">ON</option><option value="off">OFF</option><option value="">Last state</option></select>
         <p class="rtlpf-warn" id="rtlProfDecWarn" hidden></p>

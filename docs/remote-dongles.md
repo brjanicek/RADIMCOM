@@ -176,6 +176,8 @@ Log: `journalctl -u rtltcp-manager -f`. After editing a file: `sudo systemctl re
   one client, % of one core (Airspy's spyserver in brackets): idle 0.4 (1.4); full rate 8 bit 4 (25); full rate 16 bit 30
   (24); 256 kS/s 42 (39); 32 kS/s 40 (32); 32 kS/s with spectrum 70 (45). RAM ~115 MB (~9 MB). Airspy's stays the
   default.
+- **LISTEN of the community (rtltcp-manager 1.5.5+):** members may listen to a dongle of the Pi like to a shared VFO
+  ([Community](community.md#listen-to-a-dongle-of-a-pi)), with the PC switched off.
 - A VFO with `serial@host` follows the switch by itself: it reconnects in a few seconds with the other protocol.
 - The VFO icon is a network icon: green = running, orange = the network does not carry all samples (< 97 %), red =
   no connection, ⚡ = a server warning (under-voltage, heat) or *listen only* (another spyserver client controls the dongle).

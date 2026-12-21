@@ -170,6 +170,27 @@ id as `relay`. Both sides open `https://<server>/relay/v1/<id>` (port 443, `Upgr
 server joins the two connections; the owner keeps a spare one ready while the session lives (10 minutes after the last use).
 Measured on one PC without TLS: the tunnel 0.2–0.6 % of one core at each side; nothing without a session.
 
+### Listen to a dongle of a Pi
+
+rtltcp-manager 1.5.5+, a dongle served by **RADIMCOM's own SpyServer** (Airspy's cannot check the code of a member). The members
+use it like any shared VFO; nothing changes for them or on the server.
+
+1. SETTINGS › SPYSERVER share of the station as above (Share my station, Show me in the list, Share my VFOs).
+2. REMOTE DONGLES, COMMUNITY row of the Pi: **ALLOW LISTEN**. The Pi joins the community with the account of this RADIMCOM
+   and gets its **API token** (sent over your LAN, kept in `/etc/rtltcp/community.json`, mode 600): whoever controls the Pi can
+   act under the account. **STOP LISTEN** takes it back.
+3. ✎ of the dongle: *Server* RADIMCOM SpyServer, tick **Community**, SAVE.
+4. Without a forwarded port the relay is used (VIP listeners). With one, forward a port of its own for every Pi and dongle.
+
+The members see the dongle as *VFO A*, *B* … (not by its name). With Community ticked the dongle is not listed in the public
+Airspy directory, a client without a code is let in only from your LAN, and your own client on the LAN controls the dongle before
+the members (when all places are taken and your client comes, the newest member is disconnected). The list of blocked members is
+the one of RADIMCOM at the time of ALLOW LISTEN.
+
+Cost on the Pi: while nobody listens, one look at the state every 5 s (0.5 ms on a PC, estimated 0.1 % of one core of a Pi 3B+)
+and a port check every 30 min. A listener costs what a client of this SpyServer costs ([Remote dongles](remote-dongles.md)),
+over the relay plus the TLS tunnel (estimated 3-8 % of one core; not yet measured on a Pi).
+
 ## Commands (only with *Commands* on)
 
 The manager subscribes `<D>/cmd/#` and runs **only** this list. Retained messages are ignored, at most 6 commands

@@ -6508,6 +6508,8 @@ body.map-only .hl-mapbox.map-only-box { flex-direction: column; gap: 4px; }
 .rtlpf-sec { margin: 6px 0; gap: 5px; }
 .rtlpf-sec > .rtlpf-grid { margin-bottom: 0; }
 .rtlpf-sw { gap: 14px !important; }
+.rtlpf-grid > span.rtlpf-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 8px; }
+.rtlpf-types label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
 .rtlpf-grid .rtlpf-sw label { color: var(--text); }
 .rtlpf-addr { font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rtlpf-grid > input:disabled, .rtlpf-grid > span input:disabled { opacity: .4; }
