@@ -121,7 +121,11 @@
       // (lineMs, measured from the rows coming), drawn every frame (60 Hz) while some of it is still to slide (sh lines)
       this.sh = 0; this.lineMs = 0; this.putAt = 0; this.frameAt = 0;
       this.mapFn = null;                                // ZOOM GLIDE: () => [u0, us, [r, g, b]] or null (set by app.js)
-      this.frame = () => { this.raf = 0; this.slide(); this.draw(); if (this.sh > 0) this.later(); };
+      this.frame = () => {
+        this.raf = 0; this.slide(); this.draw();
+        if (this === window.wfGl && typeof spec3dFrame === "function") spec3dFrame();   // the 3D SPECTRUM glides with it
+        if (this.sh > 0) this.later();
+      };
       all.push(this);
       this.setOn(on);
     }

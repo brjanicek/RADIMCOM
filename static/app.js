@@ -2040,7 +2040,8 @@ function onRow(center, span, b64, replay = false, full = null, more = false) {
   if (own) specDirty = true;
   if (more) return;                           // the rest once an event, not once a row
   if (typeof spec3dPush === "function") spec3dPush();   // a row of the 3D SPECTRUM history (spectrum3d.js)
-  if (!own) drawSpectrum();
+  // the 3D SPECTRUM with the WebGL waterfall is drawn in the waterfall's frames (spec3dFrame), not once more here
+  if (!own && !(window.wfGl && wfGl.ok && typeof spec3dActive === "function" && spec3dActive())) drawSpectrum();
 }
 
 /** Moves the shown section to centre c: the waterfall and spectrum images move by whole points. */

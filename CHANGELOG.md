@@ -41,6 +41,8 @@ Test beta (GitHub branch `1.5beta4`; continues 1.5beta3).
   - **Smooth waterfall (60 frames a second):** with WEBGL on, a new row no longer pushes the picture down by a whole line
     every second frame; it slides in a little on every frame (measured: 60 draws a second, each 0.53 ± 0.05 line, before
     31 a second by a whole line). The newest row shows up to one row (~30 ms) later. Cost: under 1 % of one core of the browser.
+    The **3D SPECTRUM** glides back with it on every frame (60 draws a second, before 31; +1.6 % of one core of the browser
+    while 3D is on) and zooms with the zoom glide.
   - **One row of the waterfall = one point of the screen**, also on a scaled page (before, a row of 0.78 px was resampled by the
     browser on every scroll and the picture jerked). On a scaled page the waterfall keeps correspondingly fewer rows.
   - The frequency labels of the scale are no longer drawn under the zoom bar.
